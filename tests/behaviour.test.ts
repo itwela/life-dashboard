@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
+import { convexToken } from "../app/convexToken";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
 
@@ -105,6 +106,52 @@ describe("files", () => {
   });
 });
 
+describe("making old file links stop working", () => {
+  test("moves every file, keeps its contents, deletes the original", async () => {
+    const { t, owner } = setup();
+    const old = await t.run(async (ctx) => {
+      const ids = [];
+      for (const body of ["diploma", "credit", "photo"]) ids.push(await ctx.storage.store(new Blob([body])));
+      await ctx.db.insert("documents", { title: "Diploma", storageId: ids[0], addedAt: 1 });
+      await ctx.db.insert("financeFiles", { name: "Credit", storageId: ids[1], addedAt: 1 });
+      await ctx.db.insert("profile", { avatarStorageId: ids[2] });
+      return ids;
+    });
+    expect(await t.action(internal.fileRotation.rotate, { dryRun: true })).toMatchObject({ files: 3, rotated: 0 });
+    expect(await t.action(internal.fileRotation.rotate, { dryRun: false })).toEqual({ files: 3, rotated: 3, failed: [], unattached: 0 });
+    await t.run(async (ctx) => {
+      for (const id of old) expect(await ctx.db.system.get(id)).toBeNull();
+      const doc = await ctx.db.query("documents").first();
+      expect(await (await ctx.storage.get(doc!.storageId))!.text()).toBe("diploma");
+    });
+    expect(await owner.query(api.dashboard.getDocuments, {})).toHaveLength(1);
+  });
+
+  test("leaves a row alone when the copy differs", async () => {
+    const { t } = setup();
+    const [row, from, to] = await t.run(async (ctx) => {
+      const a = await ctx.storage.store(new Blob(["real"]));
+      const b = await ctx.storage.store(new Blob(["different"]));
+      return [await ctx.db.insert("documents", { title: "x", storageId: a, addedAt: 1 }), a, b] as const;
+    });
+    expect(await t.mutation(internal.fileRotation.swap, { row, from, to })).toBe(false);
+    expect(await t.run(async (ctx) => [(await ctx.db.get(row))?.storageId, await ctx.db.system.get(to)])).toEqual([from, null]);
+  });
+});
+
+describe("keeping the sign-in through a bad connection", () => {
+  test("retries a failed request, gives up only on a real no", async () => {
+    vi.useFakeTimers();
+    const flaky = vi.fn().mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce({ status: 503 }).mockResolvedValue("token");
+    const pending = convexToken(flaky, true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await pending).toBe("token");
+    expect(await convexToken(vi.fn().mockRejectedValue({ status: 401 }), true)).toBeNull();
+    expect(await convexToken(vi.fn().mockResolvedValue(null), true)).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
 describe("the assistant", () => {
   test("saves what the model asks for, as the owner", async () => {
     const { owner } = setup();
@@ -125,12 +172,21 @@ describe("the assistant", () => {
     }
   });
 
+  test("says so when it stops early", async () => {
+    const { owner } = setup();
+    modelSays(JSON.stringify({ actions: Array.from({ length: 12 }, (_, i) => ({ action: "add_book", payload: { title: `B${i}`, author: "A", status: "reading" } })) }));
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Send the last 2 again");
+    expect(await owner.query(api.dashboard.getBooks, {})).toHaveLength(10);
+  });
+
   test("polish leaves the journal alone when the reply is cut off or fails", async () => {
     const { owner } = setup();
     modelSays("Fixed.");
     expect(await owner.action(api.aiAssistant.polishJournal, { journal: "fixd" })).toEqual({ text: "Fixed." });
-    modelSays("Half a sen", "length");
-    expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
+    for (const reason of ["length", "error", "content_filter"]) {
+      modelSays("Half a sen", reason);
+      expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
+    }
     vi.stubGlobal("fetch", vi.fn(async () => new Response("secret provider detail", { status: 500 })));
     expect(JSON.stringify(await owner.action(api.aiAssistant.polishJournal, { journal: "x" }))).not.toContain("secret");
   });

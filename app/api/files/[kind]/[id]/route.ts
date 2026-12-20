@@ -2,14 +2,31 @@ import { auth } from "@clerk/nextjs/server";
 import { fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
 
-// Types a browser may show on this site. Everything else downloads, so an uploaded
-// page or script can never run here.
-const INLINE = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "image/heic", "image/heif"];
+// Types a browser may show on this site, and the ending each download gets. Any type
+// not marked inline downloads, so an uploaded page or script can never run here.
+const TYPES: Record<string, { ext: string; inline: boolean }> = {
+  "application/pdf": { ext: "pdf", inline: true },
+  "image/png": { ext: "png", inline: true },
+  "image/jpeg": { ext: "jpg", inline: true },
+  "image/webp": { ext: "webp", inline: true },
+  "image/gif": { ext: "gif", inline: true },
+  "image/heic": { ext: "heic", inline: true },
+  "image/heif": { ext: "heif", inline: true },
+  "application/msword": { ext: "doc", inline: false },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { ext: "docx", inline: false },
+};
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
-/** Streams one of the owner's files. Convex checks the sign-in; the storage link stays on the server. */
-export async function GET(_req: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
+function downloadName(title: string, ext?: string): string {
+  // By character, not by code unit: half an emoji cannot be encoded.
+  const base = Array.from(title).slice(0, 120).join("").replace(/[\uD800-\uDFFF]/gu, "") || "file";
+  const name = ext && !base.toLowerCase().endsWith(`.${ext}`) ? `${base}.${ext}` : base;
+  return encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** Streams one of the owner's files. Convex checks the sign-in on every request. */
+export async function GET(req: Request, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind, id } = await params;
   const { getToken } = await auth();
   const token = await getToken();
@@ -23,18 +40,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ kind: s
   }
   if (!file) return notFound();
 
-  const upstream = await fetch(file.url, { cache: "no-store" });
+  // Passing the range through lets a browser jump around a large PDF.
+  const range = req.headers.get("Range");
+  const upstream = await fetch(file.url, { cache: "no-store", headers: range ? { Range: range } : {} });
   if (!upstream.ok || !upstream.body) return notFound();
 
   const type = (file.contentType ?? "").split(";")[0].trim().toLowerCase();
-  const inline = INLINE.includes(type);
-  const name = encodeURIComponent(file.name.slice(0, 120)).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return new Response(upstream.body, {
-    headers: {
-      "Content-Type": inline ? type : "application/octet-stream",
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
+  const known = TYPES[type];
+  const headers = new Headers({
+    "Content-Type": known ? type : "application/octet-stream",
+    "Content-Disposition": `${known?.inline ? "inline" : "attachment"}; filename*=UTF-8''${downloadName(file.name, known?.ext)}`,
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
   });
+  for (const name of ["Content-Length", "Content-Range", "Accept-Ranges"]) {
+    const value = upstream.headers.get(name);
+    // fetch has already unpacked a compressed body, so its length no longer matches.
+    if (value && !(name === "Content-Length" && upstream.headers.has("Content-Encoding"))) headers.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
 }

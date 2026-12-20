@@ -48,8 +48,8 @@ export async function askModel(
     };
     const choice = data.choices?.[0];
     const text = choice?.message?.content?.trim();
-    // A reply cut off at the limit is worse than none: it would replace his own words.
-    if (!text || choice?.finish_reason === "length") {
+    // Only a finished reply counts. Half of one would replace the owner's own words.
+    if (!text || choice?.finish_reason !== "stop") {
       console.error(`OpenRouter reply unusable (${choice?.finish_reason ?? "empty"})`);
       return { ok: false, error: UNAVAILABLE };
     }

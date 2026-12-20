@@ -4,9 +4,9 @@ import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
 import { ownerMutation, ownerQuery } from "./lib/owner";
 import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
 
-// Files are never handed out as storage links, which work for anyone, forever.
-// The interface gets an address on this site that checks the sign-in every time
-// (app/api/files), and only that route asks for the real one.
+// A storage link works for anyone, until the file is deleted. So lists return an
+// address on this site that checks the sign-in every time (app/api/files) and only
+// that route calls getFile for the real link.
 
 // ─── Queries ───────────────────────────────────────────────────────────────
 
@@ -717,7 +717,7 @@ export const addCalendarEvent = ownerMutation({
     if (!date) throw new Error("An event needs a date");
     checkDay(date, "Date");
     checkDay(endDate, "End date");
-    checkText(title, "Title");
+    checkText(title, "Title", NOTES);
     checkText(note, "Note", NOTES);
     checkLink(link);
     await ctx.db.insert("calendarEvents", {
@@ -746,7 +746,7 @@ export const addCalendarEventsBulk = internalMutation({
     for (const e of events) {
       if (!e.date) throw new Error("An event needs a date");
       checkDay(e.date, "Date");
-      checkText(e.title, "Title");
+      checkText(e.title, "Title", NOTES);
       checkText(e.note, "Note", NOTES);
       checkLink(e.link);
     }
@@ -798,7 +798,7 @@ export const updateCalendarEvent = ownerMutation({
     if (date === "") throw new Error("An event needs a date");
     checkDay(date, "Date");
     checkDay(endDate, "End date");
-    checkText(title, "Title");
+    checkText(title, "Title", NOTES);
     checkText(note, "Note", NOTES);
     checkLink(link);
     const existing = await ctx.db.get(id);

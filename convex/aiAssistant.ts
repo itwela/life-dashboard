@@ -118,11 +118,13 @@ export const chat = ownerAction({
     });
     if (!reply.ok) return { success: false, text: reply.error };
     let actions: ActionItem[];
+    let skipped = 0;
     try {
       const parsed = parseJson(reply.text) as { actions?: unknown } | null;
-      actions = (Array.isArray(parsed?.actions) ? parsed.actions : [])
-        .filter((a): a is ActionItem => !!a && typeof a === "object")
-        .slice(0, MAX_ACTIONS);
+      const asked = (Array.isArray(parsed?.actions) ? parsed.actions : [])
+        .filter((a): a is ActionItem => !!a && typeof a === "object");
+      actions = asked.slice(0, MAX_ACTIONS);
+      skipped = asked.length - actions.length;
     } catch {
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
@@ -225,7 +227,8 @@ export const chat = ownerAction({
           }
           case "add_accounts_bulk": {
             const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
-            const list = (Array.isArray(p.accounts) ? p.accounts : []).slice(0, MAX_ACCOUNTS);
+            const all = Array.isArray(p.accounts) ? p.accounts : [];
+            const list = all.slice(0, MAX_ACCOUNTS);
             const invTypes = ["brokerage", "401k", "ira", "crypto", "other"];
             const accounts = list
               .filter((a) => a && typeof a === "object")
@@ -242,6 +245,7 @@ export const chat = ownerAction({
             if (accounts.length > 0) {
               const changes = await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
               results.push(...changes);
+              if (all.length > list.length) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${all.length - list.length} again.`);
             }
             break;
           }
@@ -252,6 +256,7 @@ export const chat = ownerAction({
         results.push(`I couldn't save "${String(act).slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
+    if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);
     if (results.length === 0 && actions.length === 0) {
       return { success: true, text: "I didn't catch that. Try: 'Log a 30 min run', 'Add Chase checking $500', 'Add book Clean Code by Robert Martin', 'I finished reading X'." };
     }

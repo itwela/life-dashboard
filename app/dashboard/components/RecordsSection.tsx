@@ -4,6 +4,7 @@ import { AppPanel } from "@/app/dashboard/os/ui";
 import { useRef, useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { SaveResult } from "@/convex/lib/files";
+import { uploadFile } from "@/app/dashboard/uploadFile";
 import { Upload, Trash2, FileText, X } from "lucide-react";
 
 type DocItem = {
@@ -50,10 +51,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
     setUploading(true);
     setUploadError("");
     try {
-      const url = await generateUploadUrl();
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
-      if (!res.ok) throw new Error();
-      const { storageId } = await res.json();
+      const storageId = await uploadFile(file, generateUploadUrl);
       const saved = await saveDocument({
         title: title.trim() || file.name.replace(/\.[^.]+$/, ""),
         category,

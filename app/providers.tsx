@@ -3,6 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ReactNode, useCallback, useMemo } from "react";
+import { convexToken } from "./convexToken";
 
 const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
@@ -14,13 +15,7 @@ const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 function useClerkForConvex() {
   const { isLoaded, isSignedIn, getToken, sessionId } = useAuth();
   const fetchAccessToken = useCallback(
-    async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
-      try {
-        return await getToken({ skipCache: forceRefreshToken });
-      } catch {
-        return null;
-      }
-    },
+    ({ forceRefreshToken }: { forceRefreshToken: boolean }) => convexToken(getToken, forceRefreshToken),
     // getToken changes identity on every render; the session is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sessionId],

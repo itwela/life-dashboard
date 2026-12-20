@@ -38,7 +38,7 @@ import "./os/os.css";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const WGU_DEFAULTS = { totalCU: 119, earnedCU: 43, activeCount: 13, termsCompleted: 5, termsTotal: 11 };
+const WGU_DEFAULTS = { totalCU: 0, earnedCU: 0, activeCount: 0, termsCompleted: 0, termsTotal: 0 };
 // The three assistants share one app, switched by these tabs.
 type MemberTab = "schedule" | "todos" | "checkin";
 const MEMBER_TABS: { tab: MemberTab; label: string }[] = [

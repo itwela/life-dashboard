@@ -4,6 +4,7 @@ import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useRef } from "react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { SaveResult } from "@/convex/lib/files";
+import { uploadFile } from "@/app/dashboard/uploadFile";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
 
 const ACCENT = "#1ba25c";
@@ -124,14 +125,7 @@ export default function FinancesSection({
     setFileUploading(true);
     setFileError("");
     try {
-      const url = await generateUploadUrl();
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+      const storageId = await uploadFile(file, generateUploadUrl);
       const saved = await saveFinanceFile({
         name: newFileName.trim() || file.name,
         storageId,

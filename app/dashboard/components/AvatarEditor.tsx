@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { SaveResult } from "@/convex/lib/files";
+import { uploadFile } from "@/app/dashboard/uploadFile";
 import { Upload, X } from "lucide-react";
 
 interface Props {
@@ -45,10 +46,7 @@ export default function AvatarEditor({
     setUploading(true);
     setError("");
     try {
-      const url = await generateUploadUrl();
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
-      if (!res.ok) throw new Error();
-      const { storageId } = await res.json();
+      const storageId = await uploadFile(file, generateUploadUrl);
       setPendingStorageId(storageId);
       setImgUrl(URL.createObjectURL(file));
       setScale(1); setTx(0); setTy(0);
