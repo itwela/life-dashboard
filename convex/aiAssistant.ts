@@ -20,16 +20,17 @@ const SYSTEM_PROMPT = `You are an assistant for a life dashboard. The user will 
 
 Supported actions and payloads (use exact keys, numbers for numeric fields):
 - add_workout: { "exerciseType": string, "duration": number, "notes": optional string, "date": optional number (ms, for specific day) }
-- add_account: { "name": string, "type": "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" (when type is investment) }
+- add_account: { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" (when type is investment) }
 - add_book: { "title": string, "author": string, "status": "want_to_read"|"reading"|"completed", "notes": optional string }
 - add_content: { "title": string, "platform": string, "type": "beat"|"video"|"article"|"other", "status": "idea"|"in_progress"|"published" }
 - add_project: { "name": string, "description": optional string, "status": "active"|"paused"|"shipped", "revenue": optional number, "notes": optional string }
 - set_school_progress: { "totalCU": number, "earnedCU": number, "activeCount": number, "termsCompleted": number, "termsTotal": number }
 - add_missed_day: { "date": number } — date = start of day in ms (user's timezone)
 - remove_missed_day: { "date": number }
-- add_accounts_bulk: { "accounts": [ { "name": string, "type": "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" } ] } — for multiple accounts in one message
+- add_accounts_bulk: { "accounts": [ { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" } ] } — for multiple accounts in one message
 
 If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use multiple actions or add_accounts_bulk.
+For accounts, include "type" only when the user says or clearly implies it (a credit card or loan is "debt"). Never guess it.
 If unclear or just chat, return { "actions": [] }.
 Today's date for "today" or "this morning": use current day start in UTC for date fields if needed.`;
 
@@ -107,12 +108,17 @@ export const polishJournal = ownerAction({
 const ACCOUNT_TYPES = ["checking", "savings", "investment", "debt", "other"] as const;
 const INVESTMENT_TYPES = ["brokerage", "401k", "ira", "crypto", "other"];
 
-/** An account as the model wrote it. No name or no balance is an error, never a guess. */
+/**
+ * An account as the model wrote it. No name, no balance or a type we do not have is an
+ * error: dropping an odd type would match on the name alone and overwrite another account.
+ */
 function toAccount(raw: unknown) {
   if (!raw || typeof raw !== "object") throw new Error("not an account");
   const p = raw as { name?: unknown; type?: unknown; balance?: unknown; investmentType?: unknown };
-  if (typeof p.name !== "string" || !p.name.trim()) throw new Error("no account name");
-  const type = ACCOUNT_TYPES.find((t) => t === p.type);
+  if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 200) throw new Error("no account name");
+  const said = p.type == null ? "" : String(p.type).trim().toLowerCase();
+  const type = ACCOUNT_TYPES.find((t) => t === said);
+  if (said && !type) throw new Error("unknown account type");
   const kind = type === "investment" && INVESTMENT_TYPES.includes(String(p.investmentType)) ? String(p.investmentType) : undefined;
   return { name: p.name, balance: num(p.balance), ...(type && { type }), ...(kind && { investmentType: kind }) };
 }
@@ -232,7 +238,7 @@ export const chat = ownerAction({
               try {
                 accounts.push(toAccount(a));
               } catch {
-                results.push(`I couldn't read the balance for ${String((a as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
+                results.push(`I couldn't read the details for ${String((a as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
               }
             }
             if (accounts.length > 0) {

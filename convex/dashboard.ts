@@ -133,6 +133,7 @@ export const upsertAccountsFromDump = internalMutation({
     const changes: string[] = [];
     const rows = await ctx.db.query("accounts").collect();
     const key = (name: string) => name.trim().toLowerCase();
+    const done = new Set<string>();
     for (const { name, type, balance, investmentType } of toUpsert) {
       // "Chase checking" and "Chase savings" are two accounts, so a stated type has to match.
       const matches = rows.filter((r) => key(r.name) === key(name) && (!type || r.type === type));
@@ -142,14 +143,19 @@ export const upsertAccountsFromDump = internalMutation({
       }
       const data = { balance, updatedAt: now, ...(investmentType != null && { investmentType }) };
       const [existing] = matches;
-      if (existing) {
+      if (existing && done.has(existing._id)) {
+        changes.push(`You gave ${existing.name} twice. I kept $${existing.balance}, not $${balance}.`);
+      } else if (existing) {
+        done.add(existing._id);
         await ctx.db.patch(existing._id, data);
-        changes.push(`Updated ${existing.name}: $${existing.balance} to $${balance}`);
+        changes.push(`Updated ${existing.name} (${existing.type}): $${existing.balance} to $${balance}`);
         existing.balance = balance;
       } else {
         const id = await ctx.db.insert("accounts", { name: name.trim(), type: type ?? "other", ...data });
-        rows.push((await ctx.db.get(id))!);
-        changes.push(`Added ${name.trim()}: $${balance}`);
+        const row = (await ctx.db.get(id))!;
+        rows.push(row);
+        done.add(id);
+        changes.push(`Added ${row.name} (${row.type}): $${balance}`);
       }
     }
     return changes;

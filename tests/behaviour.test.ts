@@ -50,6 +50,7 @@ describe("the owner", () => {
     for (const link of ["javascript:alert(1)", "data:text/html,x", "nonsense"]) {
       await expect(owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-12-20", title: "x", link })).rejects.toThrow();
     }
+    await expect(owner.mutation(api.dashboard.updateCalendarEvent, { id: event._id, link: "javascript:alert(1)" })).rejects.toThrow();
     await expect(owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-02-30", title: "x" })).rejects.toThrow();
   });
 
@@ -128,6 +129,9 @@ describe("files", () => {
     expect(result.ok).toBe(false);
     expect(await t.run(async (ctx) => await ctx.db.system.get(storageId))).toBeNull();
     expect(await owner.query(api.dashboard.getDocuments, {})).toHaveLength(0);
+    const second = await t.run((ctx) => ctx.storage.store(new Blob(["<script>"], { type: "text/html" })));
+    expect((await owner.mutation(api.dashboard.saveFinanceFile, { name: "x", storageId: second })).ok).toBe(false);
+    expect(await owner.query(api.dashboard.getFinanceFiles, {})).toHaveLength(0);
   });
 });
 
@@ -153,6 +157,21 @@ describe("making old file links stop working", () => {
     expect(await state(t, f)).toEqual({ uses: f.to, from: false, to: true });
     expect(await t.mutation(internal.fileRotation.swap, { ...f, from: f.to })).toBe(false);
     expect(await state(t, f)).toEqual({ uses: f.to, from: false, to: true });
+  });
+
+  test("keeps each file's type, and a file too big to move does not stop the rest", async () => {
+    const { t } = setup();
+    const big = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob([new Uint8Array(20 * 1024 * 1024 + 1)], { type: "application/pdf" }));
+      await ctx.db.insert("documents", { title: "big", storageId: id, addedAt: 1 });
+      await ctx.db.insert("documents", { title: "small", storageId: await ctx.storage.store(new Blob(["x"], { type: "application/pdf" })), addedAt: 1 });
+      return id;
+    });
+    const result = await t.action(internal.fileRotation.rotate, { before: LATER, dryRun: false });
+    expect(result).toMatchObject({ files: 2, rotated: 1, problems: [{ why: "too big to move here" }] });
+    const [first, small] = await t.run(async (ctx) => await ctx.db.query("documents").collect());
+    expect(first.storageId).toBe(big);
+    expect((await t.run(async (ctx) => await ctx.db.system.get(small.storageId)))?.contentType).toBe("application/pdf");
   });
 
   test("compares contents, not just size", async () => {
@@ -264,7 +283,7 @@ describe("the assistant", () => {
     for (const balance of [100, 250]) {
       modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Amex", type: "debt", balance }] } }] }));
       const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      expect(text).toBe(balance === 100 ? "Added Amex: $100" : "Updated Amex: $100 to $250");
+      expect(text).toBe(balance === 100 ? "Added Amex (debt): $100" : "Updated Amex (debt): $100 to $250");
     }
   });
 
@@ -293,15 +312,30 @@ describe("the assistant", () => {
       modelSays(JSON.stringify({ actions: [{ action, payload }] }));
       return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
     };
-    expect(await say("add_account", { name: "Chase", type: "checking", balance: 500 })).toBe("Added Chase: $500");
-    expect(await say("add_account", { name: "chase ", type: "checking", balance: 600 })).toBe("Updated Chase: $500 to $600");
-    expect(await say("add_accounts_bulk", { accounts: [{ name: "Chase", balance: 700 }] })).toBe("Updated Chase: $600 to $700");
-    expect(await say("add_account", { name: "Chase", type: "savings", balance: 50 })).toBe("Added Chase: $50");
+    expect(await say("add_account", { name: "Chase", type: "checking", balance: 500 })).toBe("Added Chase (checking): $500");
+    expect(await say("add_account", { name: "chase ", type: "checking", balance: 600 })).toBe("Updated Chase (checking): $500 to $600");
+    expect(await say("add_accounts_bulk", { accounts: [{ name: "Chase", balance: 700 }] })).toBe("Updated Chase (checking): $600 to $700");
+    expect(await say("add_account", { name: "Chase", type: "savings", balance: 50 })).toBe("Added Chase (savings): $50");
     expect(await say("add_account", { name: "Chase", balance: 1 })).toContain("2 accounts called Chase");
     expect(await say("add_account", { type: "debt", balance: 1 })).toContain("couldn't save");
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance]).sort()).toEqual([
       ["Chase", "checking", 700],
       ["Chase", "savings", 50],
+    ]);
+  });
+
+  test("an account type we do not have never overwrites another account", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 5000 });
+    const say = async (...accounts: unknown[]) => {
+      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
+      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    };
+    expect(await say({ name: "Chase", type: "credit card", balance: 1200 })).toContain("couldn't read the details for Chase");
+    expect(await say({ name: "Chase", type: "Savings", balance: 70 })).toBe("Added Chase (savings): $70");
+    expect(await say({ name: "x".repeat(600), balance: 1 }, { name: "Amex", type: "debt", balance: 5 }, { name: "Amex", type: "debt", balance: 9 })).toContain("You gave Amex twice. I kept $5, not $9.");
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance])).toEqual([
+      ["Chase", "checking", 5000], ["Chase", "savings", 70], ["Amex", "debt", 5],
     ]);
   });
 
@@ -315,7 +349,7 @@ describe("the assistant", () => {
       { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
     ] }));
     const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "balance for Odd", "balance for one account", "Added Good: $5"]) {
+    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "details for Odd", "details for one account", "Added Good (debt): $5"]) {
       expect(text).toContain(line);
     }
   });

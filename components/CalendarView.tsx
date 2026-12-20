@@ -178,6 +178,8 @@ export default function CalendarView({
     const raw = newTitle.trim();
     if (!raw || adding.current) return;
     adding.current = true;
+    // Cleared at once, so the next thing typed starts fresh. Put back if it fails.
+    setNewTitle("");
     setSaving(true);
     setAddError("");
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
@@ -186,9 +188,8 @@ export default function CalendarView({
     const title = (link ? raw.replace(link, "").trim() : raw).replace(/\s+/g, " ") || "Link";
     try {
       await addEvent({ date: selected, title, note: link ? raw : undefined, link });
-      // Cleared once it is saved, and only if nothing new was typed meanwhile.
-      setNewTitle((now) => (now === newTitle ? "" : now));
     } catch {
+      setNewTitle((now) => (now ? `${raw} ${now}` : raw));
       setAddError("That didn't save. Check the link and try again.");
     } finally {
       adding.current = false;
@@ -582,6 +583,7 @@ export default function CalendarView({
                 <Plus size={19} />
               </button>
             </div>
+            {saving && <p role="status" className={`text-sm mt-2 ${text60}`}>Saving…</p>}
             {addError && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{addError}</p>}
             <p className={`text-[11px] mt-2 ${text60}`}>
               Red came from the vault, green was added or moved here. Your edits to a vault event are kept.
