@@ -5,7 +5,10 @@ import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ReactNode, useCallback, useMemo } from "react";
 import { convexToken } from "./convexToken";
 
-const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+// Without initialAuthTokenReuse the client asks for a second token straight after the
+// first. If both come back identical it stops refreshing, and the next save after the
+// token runs out fails.
+const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { initialAuthTokenReuse: true });
 
 /**
  * Hands Clerk's session token to Convex, which verifies it (convex/auth.config.ts).

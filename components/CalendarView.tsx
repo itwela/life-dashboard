@@ -64,6 +64,7 @@ export default function CalendarView({
   const [month, setMonth] = useState(now.getMonth());
   const [selected, setSelected] = useState<string>(fmt(now.getFullYear(), now.getMonth(), now.getDate()));
   const [newTitle, setNewTitle] = useState("");
+  const [addError, setAddError] = useState("");
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [editingId, setEditingId] = useState<Id<"calendarEvents"> | null>(null);
@@ -173,12 +174,18 @@ export default function CalendarView({
   const submitNew = async () => {
     const raw = newTitle.trim();
     if (!raw) return;
-    setNewTitle("");
+    setAddError("");
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
     const urlMatch = raw.match(/https?:\/\/\S+/);
     const link = urlMatch ? urlMatch[0] : undefined;
     const title = (link ? raw.replace(link, "").trim() : raw).replace(/\s+/g, " ") || "Link";
-    await addEvent({ date: selected, title, note: link ? raw : undefined, link });
+    try {
+      await addEvent({ date: selected, title, note: link ? raw : undefined, link });
+      // Cleared once it is saved, and only if nothing new was typed meanwhile.
+      setNewTitle((now) => (now === newTitle ? "" : now));
+    } catch {
+      setAddError("That didn't save. Check the link and try again.");
+    }
   };
 
   // Apply a drop onto a day cell: move an event to that day, or turn a todo into an event.
@@ -567,6 +574,7 @@ export default function CalendarView({
                 <Plus size={19} />
               </button>
             </div>
+            {addError && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{addError}</p>}
             <p className={`text-[11px] mt-2 ${text60}`}>
               Red came from the vault, green was added or moved here. Your edits to a vault event are kept.
             </p>

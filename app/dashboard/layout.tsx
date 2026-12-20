@@ -39,7 +39,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <main style={screen}>
           <h1 style={title}>Your sign-in needs refreshing</h1>
           <button type="button" style={button} onClick={() => window.location.reload()}>Try again</button>
-          <button type="button" style={button} onClick={() => void signOut({ redirectUrl: "/sign-in" })}>Sign in again</button>
+          <button type="button" style={button} onClick={() => void signOut({ redirectUrl: "/sign-in" }).finally(() => window.location.assign("/sign-in"))}>Sign in again</button>
         </main>
       </Unauthenticated>
       <Authenticated>{children}</Authenticated>

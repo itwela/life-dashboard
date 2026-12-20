@@ -457,7 +457,7 @@ export default function DashboardPage() {
           <button type="button" onClick={toggleTheme}>Theme <em>{isDark ? <><Moon size={16} /> Night</> : <><Sun size={16} /> Day</>}</em></button>
           <button type="button" onClick={() => setNetWorthHidden((h) => !h)}>Balance on the home screen <em>{netWorthHidden ? "Hidden" : "Shown"}</em></button>
           <button type="button" onClick={() => setScreen("locked")}>Lock screen <em><ChevronRight size={17} /></em></button>
-          <button type="button" onClick={() => void signOut({ redirectUrl: "/sign-in" })}>Sign out <em><ChevronRight size={17} /></em></button>
+          <button type="button" onClick={() => void signOut({ redirectUrl: "/sign-in" }).finally(() => window.location.assign("/sign-in"))}>Sign out <em><ChevronRight size={17} /></em></button>
         </div>
       )}
       {showAvatarEditor && (
