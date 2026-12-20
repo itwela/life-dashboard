@@ -109,6 +109,7 @@ const INVESTMENT_TYPES = ["brokerage", "401k", "ira", "crypto", "other"];
 
 /** An account as the model wrote it. No name or no balance is an error, never a guess. */
 function toAccount(raw: unknown) {
+  if (!raw || typeof raw !== "object") throw new Error("not an account");
   const p = raw as { name?: unknown; type?: unknown; balance?: unknown; investmentType?: unknown };
   if (typeof p.name !== "string" || !p.name.trim()) throw new Error("no account name");
   const type = ACCOUNT_TYPES.find((t) => t === p.type);
@@ -142,8 +143,8 @@ export const chat = ownerAction({
     }
     const results: string[] = [];
     for (const { action: act, payload } of actions) {
-      if (!payload || typeof payload !== "object") continue;
       try {
+        if (!payload || typeof payload !== "object") throw new Error("no details");
         switch (act) {
           case "add_workout": {
             const p = payload as { exerciseType?: string; duration?: number; notes?: string; date?: number };
@@ -211,39 +212,41 @@ export const chat = ownerAction({
           }
           case "add_missed_day": {
             const p = payload as { date?: number };
-            const date = Number(p.date);
-            if (Number.isFinite(date)) {
-              await ctx.runMutation(api.dashboard.addMissedDay, { date });
-              results.push("Marked day as missed.");
-            }
+            await ctx.runMutation(api.dashboard.addMissedDay, { date: num(p.date, 0, 1e14) });
+            results.push("Marked day as missed.");
             break;
           }
           case "remove_missed_day": {
             const p = payload as { date?: number };
-            const date = Number(p.date);
-            if (Number.isFinite(date)) {
-              await ctx.runMutation(api.dashboard.removeMissedDay, { date });
-              results.push("Unmarked missed day.");
-            }
+            await ctx.runMutation(api.dashboard.removeMissedDay, { date: num(p.date, 0, 1e14) });
+            results.push("Unmarked missed day.");
             break;
           }
           case "add_accounts_bulk": {
             const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
             const all = Array.isArray(p.accounts) ? p.accounts : [];
             const list = all.slice(0, MAX_ACCOUNTS);
-            const accounts = list.filter((a) => a && typeof a === "object").map(toAccount);
+            // One account the model got wrong does not stop the others.
+            const accounts: ReturnType<typeof toAccount>[] = [];
+            for (const a of list) {
+              try {
+                accounts.push(toAccount(a));
+              } catch {
+                results.push(`I couldn't read the balance for ${String((a as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
+              }
+            }
             if (accounts.length > 0) {
               const changes = await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
               results.push(...changes);
-              if (all.length > list.length) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${all.length - list.length} again.`);
             }
+            if (all.length > list.length) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${all.length - list.length} again.`);
             break;
           }
           default:
-            break;
+            throw new Error("not something the assistant can do");
         }
       } catch {
-        results.push(`I couldn't save "${String(act).slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
+        results.push(`I couldn't save "${String(act ?? "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
     if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);

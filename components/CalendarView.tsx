@@ -67,6 +67,7 @@ export default function CalendarView({
   const [addError, setAddError] = useState("");
   // Enter and the button both add; one press at a time, or the event is saved twice.
   const adding = useRef(false);
+  const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [editingId, setEditingId] = useState<Id<"calendarEvents"> | null>(null);
@@ -177,6 +178,7 @@ export default function CalendarView({
     const raw = newTitle.trim();
     if (!raw || adding.current) return;
     adding.current = true;
+    setSaving(true);
     setAddError("");
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
     const urlMatch = raw.match(/https?:\/\/\S+/);
@@ -190,6 +192,7 @@ export default function CalendarView({
       setAddError("That didn't save. Check the link and try again.");
     } finally {
       adding.current = false;
+      setSaving(false);
     }
   };
 
@@ -575,7 +578,7 @@ export default function CalendarView({
                 className={`flex-1 min-w-0 px-4 py-3 rounded-xl text-base outline-none ${textMain}`}
                 style={{ background: rowFill, border: rowBorder }}
               />
-              <button onClick={submitNew} className="px-4 rounded-xl flex items-center justify-center" style={{ background: ACCENT, color: "#fff" }}>
+              <button onClick={submitNew} disabled={saving} aria-label={saving ? "Saving" : "Add to this day"} className="px-4 rounded-xl flex items-center justify-center disabled:opacity-40" style={{ background: ACCENT, color: "#fff" }}>
                 <Plus size={19} />
               </button>
             </div>

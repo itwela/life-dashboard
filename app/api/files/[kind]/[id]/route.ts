@@ -45,11 +45,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   // Passing the range through lets a browser jump around a large PDF.
   // One range only: several come back as a multipart body, and no viewer needs that.
   const asked = req.headers.get("Range");
-  const range = asked && /^bytes=(\d+-\d*|-\d+)$/.test(asked) ? asked : null;
+  const range = asked && /^bytes=\d+-\d*$/.test(asked) ? asked : null;
   const upstream = await fetch(file.url, { cache: "no-store", headers: range ? { Range: range } : {} });
-  if (upstream.status === 416) {
-    const size = upstream.headers.get("Content-Range");
-    return new Response(null, { status: 416, headers: { "Cache-Control": "no-store", ...(size && { "Content-Range": size }) } });
+  // Storage can answer a start past the end with an empty 206 and a nonsense range.
+  const size = upstream.headers.get("Content-Range")?.split("/")[1];
+  if (upstream.status === 416 || (range && size && Number(range.slice(6).split("-")[0]) >= Number(size))) {
+    return new Response(null, { status: 416, headers: { "Cache-Control": "no-store", ...(size && { "Content-Range": `bytes */${size}` }) } });
   }
   if (!upstream.ok || !upstream.body) return notFound();
 

@@ -155,6 +155,13 @@ describe("making old file links stop working", () => {
     expect(await state(t, f)).toEqual({ uses: f.to, from: false, to: true });
   });
 
+  test("compares contents, not just size", async () => {
+    const { t } = setup();
+    const f = await twoFiles(t, "aaaa", "bbbb");
+    expect(await t.mutation(internal.fileRotation.swap, f)).toBe(false);
+    expect(await state(t, f)).toEqual({ uses: f.from, from: true, to: false });
+  });
+
   test("leaves a row alone when it changed meanwhile", async () => {
     const { t } = setup();
     const f = await twoFiles(t);
@@ -229,6 +236,14 @@ describe("keeping the sign-in through a bad connection", () => {
     expect(await pending).toBe("token");
     expect(await convexToken(vi.fn().mockRejectedValue({ status: 401 }), true)).toBeNull();
     expect(await convexToken(vi.fn().mockResolvedValue(null), true)).toBeNull();
+    const busy = convexToken(vi.fn().mockRejectedValueOnce({ status: 429 }).mockResolvedValue("token"), true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await busy).toBe("token");
+    // Offline, "no token" is not an answer.
+    vi.stubGlobal("navigator", { onLine: false });
+    const offline = convexToken(vi.fn().mockResolvedValueOnce(null).mockResolvedValue("token"), true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await offline).toBe("token");
     vi.useRealTimers();
   });
 });
@@ -288,6 +303,31 @@ describe("the assistant", () => {
       ["Chase", "checking", 700],
       ["Chase", "savings", 50],
     ]);
+  });
+
+  test("says what it could not do, and saves the rest", async () => {
+    const { owner } = setup();
+    modelSays(JSON.stringify({ actions: [
+      { action: "add_book", payload: { title: "B", author: "A", status: "reading" } },
+      { action: "delete_everything", payload: {} },
+      { action: "add_workout" },
+      { action: "add_missed_day", payload: { date: "soon" } },
+      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
+    ] }));
+    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "balance for Odd", "balance for one account", "Added Good: $5"]) {
+      expect(text).toContain(line);
+    }
+  });
+
+  test("asks for providers that do not keep the text, and refuses a huge message", async () => {
+    const { owner } = setup();
+    modelSays("ok");
+    await owner.action(api.aiAssistant.polishJournal, { journal: "x" });
+    const sent = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(sent).toMatchObject({ provider: { data_collection: "deny" }, max_tokens: expect.any(Number) });
+    expect((await owner.action(api.aiAssistant.chat, { message: "x".repeat(4_001) })).success).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   test("stops for the day at the daily allowance", async () => {

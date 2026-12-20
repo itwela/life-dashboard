@@ -186,7 +186,7 @@ export default function DashboardPage() {
   });
   const wgu                 = schoolProgress && "totalCU" in schoolProgress ? schoolProgress : WGU_DEFAULTS;
   const wguPct              = wgu.totalCU > 0 ? Math.round((earnedCU/wgu.totalCU)*100) : 0;
-  const wguCuLeft           = wgu.totalCU - earnedCU;
+  const wguCuLeft           = Math.max(0, wgu.totalCU - earnedCU);
 
   const todayStart = useMemo(() => new Date(`${dayKey}T00:00:00`), [dayKey]);
 

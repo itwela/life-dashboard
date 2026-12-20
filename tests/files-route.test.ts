@@ -66,9 +66,15 @@ test.each([
 test("one range goes through, several do not, and an impossible one says so", async () => {
   await get({ Range: "bytes=0-9" });
   expect(upstream.mock.calls[0][1].headers).toEqual({ Range: "bytes=0-9" });
-  await get({ Range: "bytes=0-9,20-29" });
-  expect(upstream.mock.calls[1][1].headers).toEqual({});
+  for (const Range of ["bytes=0-9,20-29", "bytes=-50", "lines=1-2"]) {
+    await get({ Range });
+    expect(upstream.mock.lastCall![1].headers).toEqual({});
+  }
   upstream.mockResolvedValueOnce(new Response(null, { status: 416, headers: { "Content-Range": "bytes */5" } }));
   const res = await get({ Range: "bytes=99-" });
   expect([res.status, res.headers.get("Content-Range")]).toEqual([416, "bytes */5"]);
+  // What Convex storage really sends for that.
+  upstream.mockResolvedValueOnce(new Response("", { status: 206, headers: { "Content-Range": "bytes 99-4/5" } }));
+  const odd = await get({ Range: "bytes=99-" });
+  expect([odd.status, odd.headers.get("Content-Range")]).toEqual([416, "bytes */5"]);
 });
