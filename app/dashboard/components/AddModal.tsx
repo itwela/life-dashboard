@@ -27,7 +27,10 @@ export default function AddModal({
 }: AddModalProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // The app listens for Escape too. Once this dialog is gone it would close as well.
+      e.stopImmediatePropagation();
+      onClose();
     };
     if (open) window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
