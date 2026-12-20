@@ -190,6 +190,8 @@ export default function CalendarView({
       await addEvent({ date: selected, title, note: link ? raw : undefined, link });
     } catch {
       setNewTitle((now) => (now ? `${raw} ${now}` : raw));
+      // The text goes back with its day, or the next Enter would add it to another one.
+      setSelected(selected);
       setAddError("That didn't save. Check the link and try again.");
     } finally {
       adding.current = false;

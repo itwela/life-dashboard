@@ -339,6 +339,32 @@ describe("the assistant", () => {
     ]);
   });
 
+  test("a 401k and an IRA at one bank stay apart, and a type learned later is filled in", async () => {
+    const { owner } = setup();
+    const say = async (payload: unknown, action = "add_account") => {
+      modelSays(JSON.stringify({ actions: [{ action, payload }] }));
+      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    };
+    const fidelity = { name: "Fidelity", type: "investment" };
+    expect(await say({ ...fidelity, investmentType: "401k", balance: 50000 })).toBe("Added Fidelity (401k): $50000");
+    expect(await say({ ...fidelity, investmentType: "IRA", balance: 7000 })).toBe("Added Fidelity (ira): $7000");
+    expect(await say({ ...fidelity, investmentType: "Roth IRA", balance: 1 })).toContain("couldn't save");
+    expect(await say({ ...fidelity, balance: 1 })).toContain("2 accounts called Fidelity");
+    expect(await say({ name: "Chase", balance: 500 })).toBe("Added Chase (other): $500");
+    expect(await say({ name: "Chase", type: "checking", balance: 600 })).toBe("Updated Chase (checking): $500 to $600");
+    expect(await say({ name: "Chase", balance: 700 })).toBe("Updated Chase (checking): $600 to $700");
+    expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("couldn't save");
+    await say({ name: "Ally", balance: 10 });
+    expect(await say({ accounts: [{ name: "Ally", type: "checking", balance: 20 }, { name: "Ally", type: "savings", balance: 30 }] }, "add_accounts_bulk")).toBe(
+      "Updated Ally (checking): $10 to $20\nAdded Ally (savings): $30",
+    );
+    expect(await say({ accounts: [{ name: "Chase", balance: 1 }, { name: "Chase", balance: 2 }] }, "add_accounts_bulk")).toContain("I kept $1, not $2");
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.investmentType, a.balance])).toEqual([
+      ["Fidelity", "investment", "401k", 50000], ["Fidelity", "investment", "ira", 7000], ["Chase", "checking", undefined, 1],
+      ["Ally", "checking", undefined, 20], ["Ally", "savings", undefined, 30],
+    ]);
+  });
+
   test("says what it could not do, and saves the rest", async () => {
     const { owner } = setup();
     modelSays(JSON.stringify({ actions: [

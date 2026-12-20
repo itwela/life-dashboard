@@ -119,7 +119,8 @@ function toAccount(raw: unknown) {
   const said = p.type == null ? "" : String(p.type).trim().toLowerCase();
   const type = ACCOUNT_TYPES.find((t) => t === said);
   if (said && !type) throw new Error("unknown account type");
-  const kind = type === "investment" && INVESTMENT_TYPES.includes(String(p.investmentType)) ? String(p.investmentType) : undefined;
+  const kind = type !== "investment" || p.investmentType == null ? "" : String(p.investmentType).trim().toLowerCase();
+  if (kind && !INVESTMENT_TYPES.includes(kind)) throw new Error("unknown investment type");
   return { name: p.name, balance: num(p.balance), ...(type && { type }), ...(kind && { investmentType: kind }) };
 }
 
@@ -230,7 +231,8 @@ export const chat = ownerAction({
           }
           case "add_accounts_bulk": {
             const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
-            const all = Array.isArray(p.accounts) ? p.accounts : [];
+            if (!Array.isArray(p.accounts) || !p.accounts.length) throw new Error("no accounts");
+            const all = p.accounts;
             const list = all.slice(0, MAX_ACCOUNTS);
             // One account the model got wrong does not stop the others.
             const accounts: ReturnType<typeof toAccount>[] = [];

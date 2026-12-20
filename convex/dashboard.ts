@@ -136,26 +136,32 @@ export const upsertAccountsFromDump = internalMutation({
     const done = new Set<string>();
     for (const { name, type, balance, investmentType } of toUpsert) {
       // "Chase checking" and "Chase savings" are two accounts, so a stated type has to match.
-      const matches = rows.filter((r) => key(r.name) === key(name) && (!type || r.type === type));
+      // Same for a 401k and an IRA at one bank. A row saved before its type was known takes it now.
+      const named = rows.filter((r) => key(r.name) === key(name));
+      const exact = named.filter(
+        (r) => (!type || r.type === type) && (!investmentType || !r.investmentType || r.investmentType === investmentType),
+      );
+      const matches = !exact.length && named.length === 1 && named[0].type === "other" ? named : exact;
       if (matches.length > 1) {
         changes.push(`You have ${matches.length} accounts called ${name}. Change that one in Finances.`);
         continue;
       }
-      const data = { balance, updatedAt: now, ...(investmentType != null && { investmentType }) };
+      const label = (r: { type: string; investmentType?: string }) => r.investmentType ?? r.type;
+      const data = { balance, updatedAt: now, ...(type && { type }), ...(investmentType != null && { investmentType }) };
       const [existing] = matches;
       if (existing && done.has(existing._id)) {
         changes.push(`You gave ${existing.name} twice. I kept $${existing.balance}, not $${balance}.`);
       } else if (existing) {
         done.add(existing._id);
         await ctx.db.patch(existing._id, data);
-        changes.push(`Updated ${existing.name} (${existing.type}): $${existing.balance} to $${balance}`);
-        existing.balance = balance;
+        changes.push(`Updated ${existing.name} (${label({ ...existing, ...data })}): $${existing.balance} to $${balance}`);
+        Object.assign(existing, data);
       } else {
         const id = await ctx.db.insert("accounts", { name: name.trim(), type: type ?? "other", ...data });
         const row = (await ctx.db.get(id))!;
         rows.push(row);
         done.add(id);
-        changes.push(`Added ${row.name} (${row.type}): $${balance}`);
+        changes.push(`Added ${row.name} (${label(row)}): $${balance}`);
       }
     }
     return changes;
