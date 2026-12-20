@@ -136,17 +136,21 @@ export const upsertAccountsFromDump = internalMutation({
     const done = new Set<string>();
     for (const { name, type, balance, investmentType } of toUpsert) {
       // "Chase checking" and "Chase savings" are two accounts, so a stated type has to match.
-      // Same for a 401k and an IRA at one bank. A row saved before its type was known takes it now.
+      // Same for a 401k and an IRA at one bank.
       const named = rows.filter((r) => key(r.name) === key(name));
-      const exact = named.filter(
-        (r) => (!type || r.type === type) && (!investmentType || !r.investmentType || r.investmentType === investmentType),
-      );
-      const matches = !exact.length && named.length === 1 && named[0].type === "other" ? named : exact;
+      const matches = named.filter((r) => (!type || r.type === type) && (!investmentType || r.investmentType === investmentType));
       if (matches.length > 1) {
         changes.push(`You have ${matches.length} accounts called ${name}. Change that one in Finances.`);
         continue;
       }
-      const label = (r: { type: string; investmentType?: string }) => r.investmentType ?? r.type;
+      const label = (r: { type: string; investmentType?: string }) => (r.type === "investment" && r.investmentType) || r.type;
+      // Saved as "other", or as an investment of no stated kind: it could be this account or
+      // a different one. Only its owner knows, so nothing changes.
+      const unclear = named.find((r) => r.type === "other" || (r.type === "investment" && type === "investment" && !r.investmentType));
+      if (!matches.length && unclear) {
+        changes.push(`You already have ${unclear.name} saved as ${label(unclear)}. If it's the same account, change its type in Finances. If not, add the new one there.`);
+        continue;
+      }
       const data = { balance, updatedAt: now, ...(type && { type }), ...(investmentType != null && { investmentType }) };
       const [existing] = matches;
       if (existing && done.has(existing._id)) {

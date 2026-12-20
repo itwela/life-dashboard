@@ -52,6 +52,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   const [brainstorm, setBrainstorm] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError]     = useState("");
+  const [addError, setAddError]     = useState("");
   // Which opening of the editor a reply belongs to. A late one must not land on another post.
   const editSession = useRef(0);
 
@@ -80,7 +81,13 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   async function handleAdd() {
     if (!title.trim()) return;
-    await addContentPost({ title: title.trim(), platform: platform || "Other", type, status });
+    setAddError("");
+    try {
+      await addContentPost({ title: title.trim(), platform: platform || "Other", type, status });
+    } catch {
+      setAddError("That didn't save. Try again.");
+      return;
+    }
     setAddOpen(false); setTitle(""); setPlatform(""); setType("video"); setStatus("idea");
   }
 
@@ -103,14 +110,26 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   async function handleEdit() {
     if (!editingPost) return;
-    await updateContentPost({
-      id: editingPost._id,
-      status: editStatus,
-      publishedDate: editStatus === "published" ? Date.now() : undefined,
-      title: editTitle.trim() || editingPost.title,
-      notes: editNotes,
-    });
-    setEditOpen(false);
+    const session = editSession.current;
+    setGenError("");
+    try {
+      await updateContentPost({
+        id: editingPost._id,
+        status: editStatus,
+        publishedDate: editStatus === "published" ? Date.now() : undefined,
+        title: editTitle.trim() || editingPost.title,
+        notes: editNotes,
+      });
+      // Another post may be open by now. Saving this one must not close that one.
+      if (session === editSession.current) setEditOpen(false);
+    } catch {
+      if (session !== editSession.current) {
+        setGenError(`"${editingPost.title}" didn't save. Open it and try again.`);
+        return;
+      }
+      setEditOpen(true);
+      setGenError("That didn't save. Try again.");
+    }
   }
 
   async function handleGenerate() {
@@ -144,7 +163,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   return (
     <AppPanel
       note={`${ideas} idea${ideas === 1 ? "" : "s"}, ${inProgress} in progress, ${published} published`}
-      actions={<button type="button" className="os-btn" onClick={() => { setAddOpen(true); setTitle(""); setPlatform(""); setType("video"); setStatus("idea"); }}>Add content</button>}
+      actions={<button type="button" className="os-btn" onClick={() => { setAddOpen(true); setAddError(""); setTitle(""); setPlatform(""); setType("video"); setStatus("idea"); }}>Add content</button>}
     >
       {/* 2-col layout */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
@@ -312,6 +331,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
         <FormField label="Platform" isDark={isDark}><FormInput value={platform} onChange={setPlatform} placeholder="YouTube, TikTok, LinkedIn..." isDark={isDark} /></FormField>
         <FormField label="Type" isDark={isDark}><FormSelect value={type} onChange={(v) => setType(v as typeof type)} options={[{ value: "beat", label: "Beat" }, { value: "video", label: "Video" }, { value: "article", label: "Article" }, { value: "other", label: "Other" }]} isDark={isDark} /></FormField>
         <FormField label="Status" isDark={isDark}><FormSelect value={status} onChange={(v) => setStatus(v as typeof status)} options={[{ value: "idea", label: "Idea" }, { value: "in_progress", label: "In Progress" }, { value: "published", label: "Published" }]} isDark={isDark} /></FormField>
+        {addError && <p role="alert" className="text-xs text-[var(--os-bad)] mt-1">{addError}</p>}
       </AddModal>
 
       {/* Edit / Brainstorm Modal */}
@@ -348,7 +368,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
                   isDark={isDark}
                 />
               </FormField>
-              {genError && <p className="text-xs text-[var(--os-bad)] mt-1">{genError}</p>}
+              {genError && <p role="alert" className="text-xs text-[var(--os-bad)] mt-1">{genError}</p>}
               <button
                 type="button"
                 onClick={handleGenerate}

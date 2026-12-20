@@ -116,11 +116,13 @@ function toAccount(raw: unknown) {
   if (!raw || typeof raw !== "object") throw new Error("not an account");
   const p = raw as { name?: unknown; type?: unknown; balance?: unknown; investmentType?: unknown };
   if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 200) throw new Error("no account name");
-  const said = p.type == null ? "" : String(p.type).trim().toLowerCase();
+  const kind = p.investmentType == null ? "" : String(p.investmentType).trim().toLowerCase();
+  if (kind && !INVESTMENT_TYPES.includes(kind)) throw new Error("unknown investment type");
+  // "An IRA" already says it is an investment.
+  const said = (p.type == null ? "" : String(p.type).trim().toLowerCase()) || (kind && "investment");
   const type = ACCOUNT_TYPES.find((t) => t === said);
   if (said && !type) throw new Error("unknown account type");
-  const kind = type !== "investment" || p.investmentType == null ? "" : String(p.investmentType).trim().toLowerCase();
-  if (kind && !INVESTMENT_TYPES.includes(kind)) throw new Error("unknown investment type");
+  if (kind && type !== "investment") throw new Error("two different types");
   return { name: p.name, balance: num(p.balance), ...(type && { type }), ...(kind && { investmentType: kind }) };
 }
 
@@ -149,6 +151,18 @@ export const chat = ownerAction({
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
     const results: string[] = [];
+    // Every account in the reply is saved together at the end, so a repeat is always noticed.
+    const accounts: ReturnType<typeof toAccount>[] = [];
+    let accountsAsked = 0;
+    const addAccount = (raw: unknown) => {
+      if (++accountsAsked > MAX_ACCOUNTS) return;
+      // One account the model got wrong does not stop the others.
+      try {
+        accounts.push(toAccount(raw));
+      } catch {
+        results.push(`I couldn't read the details for ${String((raw as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
+      }
+    };
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");
@@ -165,7 +179,7 @@ export const chat = ownerAction({
             break;
           }
           case "add_account":
-            results.push(...(await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts: [toAccount(payload)] })));
+            addAccount(payload);
             break;
           case "add_book": {
             const p = payload as { title?: string; author?: string; status?: string; notes?: string };
@@ -230,24 +244,9 @@ export const chat = ownerAction({
             break;
           }
           case "add_accounts_bulk": {
-            const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
+            const p = payload as { accounts?: unknown };
             if (!Array.isArray(p.accounts) || !p.accounts.length) throw new Error("no accounts");
-            const all = p.accounts;
-            const list = all.slice(0, MAX_ACCOUNTS);
-            // One account the model got wrong does not stop the others.
-            const accounts: ReturnType<typeof toAccount>[] = [];
-            for (const a of list) {
-              try {
-                accounts.push(toAccount(a));
-              } catch {
-                results.push(`I couldn't read the details for ${String((a as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
-              }
-            }
-            if (accounts.length > 0) {
-              const changes = await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
-              results.push(...changes);
-            }
-            if (all.length > list.length) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${all.length - list.length} again.`);
+            p.accounts.forEach(addAccount);
             break;
           }
           default:
@@ -257,6 +256,14 @@ export const chat = ownerAction({
         results.push(`I couldn't save "${String(act ?? "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
+    if (accounts.length > 0) {
+      try {
+        results.push(...(await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts })));
+      } catch {
+        results.push("I couldn't save your accounts. Try again.");
+      }
+    }
+    if (accountsAsked > MAX_ACCOUNTS) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${accountsAsked - MAX_ACCOUNTS} again.`);
     if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);
     if (results.length === 0 && actions.length === 0) {
       return { success: true, text: "I didn't catch that. Try: 'Log a 30 min run', 'Add Chase checking $500', 'Add book Clean Code by Robert Martin', 'I finished reading X'." };

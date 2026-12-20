@@ -13,8 +13,12 @@ export async function signOutForReal(getClerk: () => Clerk, go: (to: string) => 
   const tooLong = new Promise<never>((_, fail) => {
     timer = setTimeout(() => fail(new Error("timed out")), 10_000);
   });
+  let over = false;
   const leave = () => {
-    if (getClerk().client?.signedInSessions.length) throw new Error("still signed in");
+    if (over) return;
+    // No client at all means Clerk never loaded, so nothing was signed out.
+    if (getClerk().client?.signedInSessions.length !== 0) throw new Error("still signed in");
+    over = true;
     go("/sign-in");
   };
   try {
@@ -22,6 +26,7 @@ export async function signOutForReal(getClerk: () => Clerk, go: (to: string) => 
     // Clerk skips the callback when the session was already gone.
     leave();
   } finally {
+    over = true;
     clearTimeout(timer);
   }
 }

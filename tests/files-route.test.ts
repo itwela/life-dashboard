@@ -63,10 +63,17 @@ test.each([
   expect(decodeURIComponent(header.split("UTF-8''")[1])).toBe(expected);
 });
 
+test("a part of a file comes back as that part", async () => {
+  upstream.mockResolvedValueOnce(new Response("yte", { status: 206, headers: { "Content-Range": "bytes 1-3/5", "Content-Length": "3", "Accept-Ranges": "bytes" } }));
+  const res = await get({ Range: "bytes=1-3" });
+  expect([res.status, await res.text()]).toEqual([206, "yte"]);
+  expect(["Content-Range", "Content-Length", "Accept-Ranges"].map((h) => res.headers.get(h))).toEqual(["bytes 1-3/5", "3", "bytes"]);
+});
+
 test("one range goes through, several do not, and an impossible one says so", async () => {
   await get({ Range: "bytes=0-9" });
   expect(upstream.mock.calls[0][1].headers).toEqual({ Range: "bytes=0-9" });
-  for (const Range of ["bytes=0-9,20-29", "bytes=-50", "lines=1-2"]) {
+  for (const Range of ["bytes=0-9,20-29", "bytes=-50", "lines=1-2", "bytes=4-2"]) {
     await get({ Range });
     expect(upstream.mock.lastCall![1].headers).toEqual({});
   }
