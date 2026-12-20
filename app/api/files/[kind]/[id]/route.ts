@@ -20,8 +20,10 @@ const notFound = () => new Response("Not found", { status: 404, headers: { "Cach
 
 function downloadName(title: string, ext?: string): string {
   // By character, not by code unit: half an emoji cannot be encoded.
-  const base = Array.from(title).slice(0, 120).join("").replace(/[\uD800-\uDFFF]/gu, "") || "file";
-  const name = ext && !base.toLowerCase().endsWith(`.${ext}`) ? `${base}.${ext}` : base;
+  const base = Array.from(title.replace(/[\u0000-\u001f\u007f/\\]/g, " ").trim()).slice(0, 120).join("").replace(/[\uD800-\uDFFF]/gu, "") || "file";
+  const ending = base.toLowerCase().split(".").pop();
+  const hasIt = ending === ext || (ext === "jpg" && ending === "jpeg");
+  const name = ext && !hasIt ? `${base}.${ext}` : base;
   return encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
@@ -41,8 +43,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   if (!file) return notFound();
 
   // Passing the range through lets a browser jump around a large PDF.
-  const range = req.headers.get("Range");
+  // One range only: several come back as a multipart body, and no viewer needs that.
+  const asked = req.headers.get("Range");
+  const range = asked && /^bytes=(\d+-\d*|-\d+)$/.test(asked) ? asked : null;
   const upstream = await fetch(file.url, { cache: "no-store", headers: range ? { Range: range } : {} });
+  if (upstream.status === 416) {
+    const size = upstream.headers.get("Content-Range");
+    return new Response(null, { status: 416, headers: { "Cache-Control": "no-store", ...(size && { "Content-Range": size }) } });
+  }
   if (!upstream.ok || !upstream.body) return notFound();
 
   const type = (file.contentType ?? "").split(";")[0].trim().toLowerCase();

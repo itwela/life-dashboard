@@ -104,6 +104,18 @@ export const polishJournal = ownerAction({
   },
 });
 
+const ACCOUNT_TYPES = ["checking", "savings", "investment", "debt", "other"] as const;
+const INVESTMENT_TYPES = ["brokerage", "401k", "ira", "crypto", "other"];
+
+/** An account as the model wrote it. No name or no balance is an error, never a guess. */
+function toAccount(raw: unknown) {
+  const p = raw as { name?: unknown; type?: unknown; balance?: unknown; investmentType?: unknown };
+  if (typeof p.name !== "string" || !p.name.trim()) throw new Error("no account name");
+  const type = ACCOUNT_TYPES.find((t) => t === p.type);
+  const kind = type === "investment" && INVESTMENT_TYPES.includes(String(p.investmentType)) ? String(p.investmentType) : undefined;
+  return { name: p.name, balance: num(p.balance), ...(type && { type }), ...(kind && { investmentType: kind }) };
+}
+
 export const chat = ownerAction({
   args: { message: v.string() },
   handler: async (ctx, { message }): Promise<{ success: boolean; text: string }> => {
@@ -144,19 +156,9 @@ export const chat = ownerAction({
             results.push(`Logged workout: ${p.exerciseType ?? "Workout"} ${p.duration ?? 0} min`);
             break;
           }
-          case "add_account": {
-            const p = payload as { name?: string; type?: string; balance?: number; investmentType?: string };
-            const type = ["checking", "savings", "investment", "debt", "other"].includes(String(p.type)) ? p.type : "other";
-            const invType = ["brokerage", "401k", "ira", "crypto", "other"].includes(String(p.investmentType)) ? p.investmentType : undefined;
-            await ctx.runMutation(api.dashboard.upsertAccount, {
-              name: String(p.name ?? "Account"),
-              type: type as "checking" | "savings" | "investment" | "debt" | "other",
-              balance: num(p.balance),
-              investmentType: type === "investment" && invType ? invType : undefined,
-            });
-            results.push(`Added account: ${p.name ?? "Account"} (${type}${invType ? ` ${invType}` : ""}) $${num(p.balance)}`);
+          case "add_account":
+            results.push(...(await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts: [toAccount(payload)] })));
             break;
-          }
           case "add_book": {
             const p = payload as { title?: string; author?: string; status?: string; notes?: string };
             const status = ["want_to_read", "reading", "completed"].includes(String(p.status)) ? p.status : "want_to_read";
@@ -229,19 +231,7 @@ export const chat = ownerAction({
             const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
             const all = Array.isArray(p.accounts) ? p.accounts : [];
             const list = all.slice(0, MAX_ACCOUNTS);
-            const invTypes = ["brokerage", "401k", "ira", "crypto", "other"];
-            const accounts = list
-              .filter((a) => a && typeof a === "object")
-              .map((a) => {
-                const type = ["checking", "savings", "investment", "debt", "other"].includes(String(a.type)) ? (a.type as "checking" | "savings" | "investment" | "debt" | "other") : "other";
-                const invType = type === "investment" && invTypes.includes(String(a.investmentType)) ? a.investmentType : undefined;
-                return {
-                  name: String(a.name ?? "Account"),
-                  type,
-                  balance: num(a.balance),
-                  ...(invType != null && { investmentType: invType }),
-                };
-              });
+            const accounts = list.filter((a) => a && typeof a === "object").map(toAccount);
             if (accounts.length > 0) {
               const changes = await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
               results.push(...changes);

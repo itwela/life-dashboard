@@ -65,6 +65,31 @@ describe("the owner", () => {
 });
 
 describe("files", () => {
+  test("the owner can look each kind up, and nothing else", async () => {
+    const { t, owner } = setup();
+    const ids = await t.run(async (ctx) => {
+      const put = () => ctx.storage.store(new Blob(["x"], { type: "application/pdf" }));
+      return {
+        record: await ctx.db.insert("documents", { title: "Diploma", storageId: await put(), addedAt: 1 }),
+        finance: await ctx.db.insert("financeFiles", { name: "Credit", storageId: await put(), addedAt: 1 }),
+        avatar: await ctx.db.insert("profile", { avatarStorageId: await put() }),
+      };
+    });
+    const names = { record: "Diploma", finance: "Credit", avatar: "avatar" };
+    for (const kind of ["record", "finance", "avatar"] as const) {
+      expect(await owner.query(api.dashboard.getFile, { kind, id: ids[kind] })).toMatchObject({ name: names[kind], url: expect.any(String) });
+    }
+    expect(await owner.query(api.dashboard.getFile, { kind: "finance", id: ids.record })).toBeNull();
+    expect(await owner.query(api.dashboard.getFile, { kind: "other", id: "x" })).toBeNull();
+  });
+
+  test("a photo over the limit is refused and deleted", async () => {
+    const { t, owner } = setup();
+    const avatarStorageId = await t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)], { type: "image/png" })));
+    expect((await owner.mutation(api.dashboard.setAvatar, { avatarStorageId, scale: 1, tx: 0, ty: 0 })).ok).toBe(false);
+    expect(await t.run((ctx) => ctx.db.system.get(avatarStorageId))).toBeNull();
+  });
+
   test("lists never contain a storage link or id", async () => {
     const { t, owner } = setup();
     await t.run(async (ctx) => {
@@ -106,7 +131,63 @@ describe("files", () => {
   });
 });
 
+const LATER = Date.now() + 86_400_000;
 describe("making old file links stop working", () => {
+  const twoFiles = (t: ReturnType<typeof setup>["t"], a = "same", b = "same") =>
+    t.run(async (ctx) => {
+      const from = await ctx.storage.store(new Blob([a]));
+      const to = await ctx.storage.store(new Blob([b]));
+      return { from, to, row: await ctx.db.insert("documents", { title: "x", storageId: from, addedAt: 1 }) };
+    });
+  const state = (t: ReturnType<typeof setup>["t"], f: Awaited<ReturnType<typeof twoFiles>>) =>
+    t.run(async (ctx) => ({
+      uses: (await ctx.db.get(f.row))?.storageId,
+      from: !!(await ctx.db.system.get(f.from)),
+      to: !!(await ctx.db.system.get(f.to)),
+    }));
+
+  test("repeating a step never deletes the file in use", async () => {
+    const { t } = setup();
+    const f = await twoFiles(t);
+    for (let i = 0; i < 3; i++) expect(await t.mutation(internal.fileRotation.swap, f)).toBe(true);
+    expect(await state(t, f)).toEqual({ uses: f.to, from: false, to: true });
+    expect(await t.mutation(internal.fileRotation.swap, { ...f, from: f.to })).toBe(false);
+    expect(await state(t, f)).toEqual({ uses: f.to, from: false, to: true });
+  });
+
+  test("leaves a row alone when it changed meanwhile", async () => {
+    const { t } = setup();
+    const f = await twoFiles(t);
+    const newer = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["newer"]));
+      await ctx.db.patch(f.row, { storageId: id });
+      return id;
+    });
+    expect(await t.mutation(internal.fileRotation.swap, f)).toBe(false);
+    expect(await state(t, f)).toEqual({ uses: newer, from: true, to: false });
+  });
+
+  test("two rows sharing a file both keep it, a missing file is reported, a second run has nothing to do", async () => {
+    const { t } = setup();
+    const before = Date.now() + 1_000;
+    await t.run(async (ctx) => {
+      const shared = await ctx.storage.store(new Blob(["shared"]));
+      const gone = await ctx.storage.store(new Blob(["gone"]));
+      for (const title of ["a", "b"]) await ctx.db.insert("documents", { title, storageId: shared, addedAt: 1 });
+      await ctx.db.insert("financeFiles", { name: "gone", storageId: gone, addedAt: 1 });
+      await ctx.storage.delete(gone);
+    });
+    vi.useFakeTimers({ now: before + 1_000 });
+    const first = await t.action(internal.fileRotation.rotate, { before, dryRun: false });
+    expect(first).toMatchObject({ rotated: 2, problems: [{ why: "the stored file is missing" }], unattached: 0 });
+    expect(await t.action(internal.fileRotation.rotate, { before, dryRun: false })).toMatchObject({ files: 1, rotated: 0 });
+    vi.useRealTimers();
+    const texts = await t.run(async (ctx) =>
+      Promise.all((await ctx.db.query("documents").collect()).map(async (d) => await (await ctx.storage.get(d.storageId))!.text())),
+    );
+    expect(texts).toEqual(["shared", "shared"]);
+  });
+
   test("moves every file, keeps its contents, deletes the original", async () => {
     const { t, owner } = setup();
     const old = await t.run(async (ctx) => {
@@ -117,8 +198,8 @@ describe("making old file links stop working", () => {
       await ctx.db.insert("profile", { avatarStorageId: ids[2] });
       return ids;
     });
-    expect(await t.action(internal.fileRotation.rotate, { dryRun: true })).toMatchObject({ files: 3, rotated: 0 });
-    expect(await t.action(internal.fileRotation.rotate, { dryRun: false })).toEqual({ files: 3, rotated: 3, failed: [], unattached: 0 });
+    expect(await t.action(internal.fileRotation.rotate, { before: LATER, dryRun: true })).toMatchObject({ files: 3, rotated: 0, problems: [] });
+    expect(await t.action(internal.fileRotation.rotate, { before: LATER, dryRun: false })).toEqual({ files: 3, rotated: 3, problems: [], unattached: 0 });
     await t.run(async (ctx) => {
       for (const id of old) expect(await ctx.db.system.get(id)).toBeNull();
       const doc = await ctx.db.query("documents").first();
@@ -189,6 +270,32 @@ describe("the assistant", () => {
     }
     vi.stubGlobal("fetch", vi.fn(async () => new Response("secret provider detail", { status: 500 })));
     expect(JSON.stringify(await owner.action(api.aiAssistant.polishJournal, { journal: "x" }))).not.toContain("secret");
+  });
+
+  test("one account per name and type, whichever way it is said", async () => {
+    const { owner } = setup();
+    const say = async (action: string, payload: unknown) => {
+      modelSays(JSON.stringify({ actions: [{ action, payload }] }));
+      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    };
+    expect(await say("add_account", { name: "Chase", type: "checking", balance: 500 })).toBe("Added Chase: $500");
+    expect(await say("add_account", { name: "chase ", type: "checking", balance: 600 })).toBe("Updated Chase: $500 to $600");
+    expect(await say("add_accounts_bulk", { accounts: [{ name: "Chase", balance: 700 }] })).toBe("Updated Chase: $600 to $700");
+    expect(await say("add_account", { name: "Chase", type: "savings", balance: 50 })).toBe("Added Chase: $50");
+    expect(await say("add_account", { name: "Chase", balance: 1 })).toContain("2 accounts called Chase");
+    expect(await say("add_account", { type: "debt", balance: 1 })).toContain("couldn't save");
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance]).sort()).toEqual([
+      ["Chase", "checking", 700],
+      ["Chase", "savings", 50],
+    ]);
+  });
+
+  test("stops for the day at the daily allowance", async () => {
+    const { t } = setup();
+    const now = Date.now();
+    await t.run((ctx) => ctx.db.insert("aiUsage", { minuteStart: 0, minuteCount: 0, dayStart: now, dayCount: 299 }));
+    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
+    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(false);
   });
 
   test("stops when the allowance is used up", async () => {

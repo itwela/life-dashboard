@@ -1,7 +1,7 @@
 // components/CalendarView.tsx
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -65,6 +65,8 @@ export default function CalendarView({
   const [selected, setSelected] = useState<string>(fmt(now.getFullYear(), now.getMonth(), now.getDate()));
   const [newTitle, setNewTitle] = useState("");
   const [addError, setAddError] = useState("");
+  // Enter and the button both add; one press at a time, or the event is saved twice.
+  const adding = useRef(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [editingId, setEditingId] = useState<Id<"calendarEvents"> | null>(null);
@@ -173,7 +175,8 @@ export default function CalendarView({
 
   const submitNew = async () => {
     const raw = newTitle.trim();
-    if (!raw) return;
+    if (!raw || adding.current) return;
+    adding.current = true;
     setAddError("");
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
     const urlMatch = raw.match(/https?:\/\/\S+/);
@@ -185,6 +188,8 @@ export default function CalendarView({
       setNewTitle((now) => (now === newTitle ? "" : now));
     } catch {
       setAddError("That didn't save. Check the link and try again.");
+    } finally {
+      adding.current = false;
     }
   };
 

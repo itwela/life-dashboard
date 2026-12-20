@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 
-const modules = import.meta.glob("../convex/*.ts", { eager: true }) as Record<string, Record<string, unknown>>;
+const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/_generated/**"], { eager: true }) as Record<string, Record<string, unknown>>;
 
 type Registered = {
   isPublic?: boolean;
@@ -35,6 +35,12 @@ const strangers = {
   "another account": { subject: "user_stranger", issuer: CLERK_ISSUER },
   "the owner's id from another sign-in service": { subject: OWNER_CLERK_USER_ID, issuer: "https://evil.example" },
 };
+
+// Written out again on purpose: changing who owns the app should have to be done twice.
+test("the owner is the owner", () => {
+  expect(OWNER_CLERK_USER_ID).toBe("user_3GMy9BnfSYC1M4RGNiEEzdUGYkn");
+  expect(CLERK_ISSUER).toBe("https://open-weevil-11.clerk.accounts.dev");
+});
 
 describe("every function a browser can call", () => {
   test("is found by this test", () => {

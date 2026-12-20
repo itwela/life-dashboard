@@ -1,7 +1,7 @@
 "use client";
 
 import { AppPanel } from "@/app/dashboard/os/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Clapperboard, FileText, Music, Shapes, X } from "lucide-react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import AddModal, { FormField, FormInput, FormSelect, FormTextarea } from "./AddModal";
@@ -52,6 +52,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   const [brainstorm, setBrainstorm] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError]     = useState("");
+  // Which opening of the editor a reply belongs to. A late one must not land on another post.
+  const editSession = useRef(0);
 
   const textMain  = "text-[var(--os-ink)]";
   const text80    = "text-[var(--os-ink)]";
@@ -88,6 +90,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   }
 
   function openEdit(p: Doc<"contentPosts">) {
+    editSession.current++;
+    setGenerating(false);
     setEditingPost(p);
     setEditTitle(p.title);
     setEditNotes(p.notes ?? "");
@@ -111,6 +115,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   async function handleGenerate() {
     if (!editingPost || !brainstorm.trim()) return;
+    const session = editSession.current;
+    const stale = () => session !== editSession.current;
     setGenerating(true);
     setGenError("");
     try {
@@ -120,14 +126,16 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
         type: editingPost.type,
         brainstorm: brainstorm.trim(),
       });
+      if (stale()) return;
       if (!result.ok) { setGenError(result.error); return; }
-      setEditTitle(result.betterTitle);
-      setEditNotes(result.plan);
-      setBrainstorm("");
+      // Anything typed during the wait stays.
+      setEditTitle((now) => (now === editTitle ? result.betterTitle : now));
+      setEditNotes((now) => (now === editNotes ? result.plan : `${now}\n\n${result.plan}`));
+      setBrainstorm((now) => (now === brainstorm ? "" : now));
     } catch {
-      setGenError("Failed to generate. Try again.");
+      if (!stale()) setGenError("Failed to generate. Try again.");
     } finally {
-      setGenerating(false);
+      if (!stale()) setGenerating(false);
     }
   }
 

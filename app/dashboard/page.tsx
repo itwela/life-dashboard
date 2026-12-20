@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
-import { useClerk } from "@clerk/nextjs";
+import { SIGN_OUT_FAILED, useSignOut } from "../useSignOut";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { prettyTime } from "../../convex/memberLogic";
@@ -68,7 +68,7 @@ export default function DashboardPage() {
   const now = useClock();
   const searchRef = useRef<HTMLInputElement>(null);
   const gardenLog = useGardenLog();
-  const { signOut } = useClerk();
+  const { leave, failed: signOutFailed } = useSignOut();
   const [netWorthHidden, setNetWorthHidden] = useState(true);
   /**
    * Id of the to-do currently showing its completion tick. The row leaves the
@@ -457,7 +457,8 @@ export default function DashboardPage() {
           <button type="button" onClick={toggleTheme}>Theme <em>{isDark ? <><Moon size={16} /> Night</> : <><Sun size={16} /> Day</>}</em></button>
           <button type="button" onClick={() => setNetWorthHidden((h) => !h)}>Balance on the home screen <em>{netWorthHidden ? "Hidden" : "Shown"}</em></button>
           <button type="button" onClick={() => setScreen("locked")}>Lock screen <em><ChevronRight size={17} /></em></button>
-          <button type="button" onClick={() => void signOut({ redirectUrl: "/sign-in" }).finally(() => window.location.assign("/sign-in"))}>Sign out <em><ChevronRight size={17} /></em></button>
+          <button type="button" onClick={() => void leave()}>Sign out <em><ChevronRight size={17} /></em></button>
+          {signOutFailed && <p role="alert" className="text-sm" style={{ color: "var(--os-bad)" }}>{SIGN_OUT_FAILED}</p>}
         </div>
       )}
       {showAvatarEditor && (
