@@ -1,17 +1,15 @@
-import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { ownerMutation, ownerQuery } from "./lib/owner";
+import { checkNumber, checkText, MONEY, NOTES } from "./lib/validate";
 
 /**
  * Savings goals for the dashboard card and its full-view editor.
- *
- * Auth matches the rest of this app: Clerk guards every page in proxy.ts, and
- * the Convex functions themselves do not add a second identity check.
  *
  * `target: null` on update clears the target (it was unknown, or no longer is).
  * Omitting `target` leaves it alone. The same null-vs-omit rule applies to notes.
  */
 
-export const getSavingsGoals = query({
+export const getSavingsGoals = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const goals = await ctx.db.query("savingsGoals").withIndex("by_order").collect();
@@ -21,7 +19,7 @@ export const getSavingsGoals = query({
   },
 });
 
-export const addSavingsGoal = mutation({
+export const addSavingsGoal = ownerMutation({
   args: {
     name: v.string(),
     target: v.optional(v.number()),
@@ -29,6 +27,10 @@ export const addSavingsGoal = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { name, target, current, notes }) => {
+    checkText(name, "Goal name");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(target, "Target", 0, MONEY);
+    checkNumber(current, "Saved amount");
     const trimmed = name.trim();
     if (!trimmed) throw new Error("Goal name cannot be empty");
     const trimmedNotes = notes?.trim();
@@ -47,7 +49,7 @@ export const addSavingsGoal = mutation({
   },
 });
 
-export const updateSavingsGoal = mutation({
+export const updateSavingsGoal = ownerMutation({
   args: {
     id: v.id("savingsGoals"),
     name: v.optional(v.string()),
@@ -57,6 +59,10 @@ export const updateSavingsGoal = mutation({
     notes: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { id, name, target, current, notes }) => {
+    checkText(name, "Goal name");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(target, "Target", 0, MONEY);
+    checkNumber(current, "Saved amount");
     const existing = await ctx.db.get(id);
     if (!existing) throw new Error("Savings goal not found");
 
@@ -89,7 +95,7 @@ export const updateSavingsGoal = mutation({
   },
 });
 
-export const deleteSavingsGoal = mutation({
+export const deleteSavingsGoal = ownerMutation({
   args: { id: v.id("savingsGoals") },
   handler: async (ctx, { id }) => {
     const existing = await ctx.db.get(id);

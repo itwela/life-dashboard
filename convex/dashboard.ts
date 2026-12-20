@@ -1,16 +1,23 @@
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
+import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
+import { ownerMutation, ownerQuery } from "./lib/owner";
+import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
+
+// Files are never handed out as storage links, which work for anyone, forever.
+// The interface gets an address on this site that checks the sign-in every time
+// (app/api/files), and only that route asks for the real one.
 
 // ─── Queries ───────────────────────────────────────────────────────────────
 
-export const getAccounts = query({
+export const getAccounts = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("accounts").collect();
   },
 });
 
-export const getTransactions = query({
+export const getTransactions = internalQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db
@@ -21,7 +28,7 @@ export const getTransactions = query({
   },
 });
 
-export const getFinanceFiles = query({
+export const getFinanceFiles = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const files = await ctx.db
@@ -29,23 +36,18 @@ export const getFinanceFiles = query({
       .withIndex("by_added")
       .order("desc")
       .collect();
-    return Promise.all(
-      files.map(async (f) => ({
-        ...f,
-        url: await ctx.storage.getUrl(f.storageId),
-      }))
-    );
+    return files.map(({ storageId: _file, ...f }) => ({ ...f, url: `/api/files/finance/${f._id}` }));
   },
 });
 
-export const getCourses = query({
+export const getCourses = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("courses").collect();
   },
 });
 
-export const getSchoolProgress = query({
+export const getSchoolProgress = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const doc = await ctx.db.query("schoolProgress").first();
@@ -53,14 +55,14 @@ export const getSchoolProgress = query({
   },
 });
 
-export const getBooks = query({
+export const getBooks = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("books").collect();
   },
 });
 
-export const getWorkouts = query({
+export const getWorkouts = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db
@@ -71,7 +73,7 @@ export const getWorkouts = query({
   },
 });
 
-export const getWorkoutSchedule = query({
+export const getWorkoutSchedule = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const doc = await ctx.db.query("workoutSchedule").first();
@@ -79,7 +81,7 @@ export const getWorkoutSchedule = query({
   },
 });
 
-export const getWorkoutMissedDays = query({
+export const getWorkoutMissedDays = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const docs = await ctx.db.query("workoutMissedDays").collect();
@@ -87,14 +89,14 @@ export const getWorkoutMissedDays = query({
   },
 });
 
-export const getContentPosts = query({
+export const getContentPosts = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("contentPosts").collect();
   },
 });
 
-export const getProjects = query({
+export const getProjects = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("projects").collect();
@@ -121,25 +123,32 @@ export const upsertAccountsFromDump = internalMutation({
     ),
   },
   handler: async (ctx, { accounts: toUpsert }) => {
+    checkCount(toUpsert, "accounts", 50);
+    for (const a of toUpsert) {
+      checkText(a.name, "Account name");
+      checkNumber(a.balance, "Balance");
+    }
     const now = Date.now();
-    let updated = 0;
+    // One line per account, with the old balance, so an overwrite is never silent.
+    const changes: string[] = [];
     for (const { name, type, balance, investmentType } of toUpsert) {
       const existing = await ctx.db.query("accounts").filter((q) => q.eq(q.field("name"), name)).first();
       const data = { type, balance, updatedAt: now, ...(investmentType != null && { investmentType }) };
       if (existing) {
         await ctx.db.patch(existing._id, data);
+        changes.push(`Updated ${name}: $${existing.balance} to $${balance}`);
       } else {
         await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...(investmentType != null && { investmentType }) });
+        changes.push(`Added ${name}: $${balance}`);
       }
-      updated++;
     }
-    return updated;
+    return changes;
   },
 });
 
 // ─── Mutations ─────────────────────────────────────────────────────────────
 
-export const generateUploadUrl = mutation({
+export const generateUploadUrl = ownerMutation({
   args: {},
   handler: async (ctx) => {
     return await ctx.storage.generateUploadUrl();
@@ -147,112 +156,163 @@ export const generateUploadUrl = mutation({
 });
 
 // ── Profile avatar (uploadable, circular crop transform) ──
-export const getProfile = query({
+export const getProfile = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const p = await ctx.db.query("profile").first();
     if (!p) return null;
-    return { ...p, avatarUrl: p.avatarStorageId ? await ctx.storage.getUrl(p.avatarStorageId) : null };
+    const { avatarStorageId, ...rest } = p;
+    // The tail of the id changes with the photo, so a new one is not served from cache.
+    return { ...rest, avatarUrl: avatarStorageId ? `/api/files/avatar/${p._id}?v=${avatarStorageId.slice(-8)}` : null };
   },
 });
 
-export const setAvatar = mutation({
+/** For the file route only: where a file lives and what it really is. */
+export const getFile = ownerQuery({
+  args: { kind: v.string(), id: v.string() },
+  handler: async (ctx, { kind, id }) => {
+    let storageId = null;
+    let name = "file";
+    if (kind === "record") {
+      const key = ctx.db.normalizeId("documents", id);
+      const row = key && (await ctx.db.get(key));
+      if (row) [storageId, name] = [row.storageId, row.title];
+    } else if (kind === "finance") {
+      const key = ctx.db.normalizeId("financeFiles", id);
+      const row = key && (await ctx.db.get(key));
+      if (row) [storageId, name] = [row.storageId, row.name];
+    } else if (kind === "avatar") {
+      const key = ctx.db.normalizeId("profile", id);
+      const row = key && (await ctx.db.get(key));
+      if (row?.avatarStorageId) [storageId, name] = [row.avatarStorageId, "avatar"];
+    }
+    if (!storageId) return null;
+    const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);
+    return url ? { url, name, contentType: meta?.contentType ?? null } : null;
+  },
+});
+
+function checkCrop(a: { scale: number; tx: number; ty: number }) {
+  checkNumber(a.scale, "Zoom", 0.1, 20);
+  checkNumber(a.tx, "Position", -1000, 1000);
+  checkNumber(a.ty, "Position", -1000, 1000);
+}
+
+export const setAvatar = ownerMutation({
   args: { avatarStorageId: v.id("_storage"), scale: v.number(), tx: v.number(), ty: v.number() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { avatarStorageId, scale, tx, ty }): Promise<SaveResult> => {
+    checkCrop({ scale, tx, ty });
+    const file = await acceptUpload(ctx, avatarStorageId, "avatar");
+    if (!file.ok) return file;
     const p = await ctx.db.query("profile").first();
     if (p) {
-      if (p.avatarStorageId && p.avatarStorageId !== args.avatarStorageId) {
-        await ctx.storage.delete(p.avatarStorageId);
-      }
-      await ctx.db.patch(p._id, args);
+      await ctx.db.patch(p._id, { avatarStorageId, scale, tx, ty });
+      if (p.avatarStorageId) await releaseFile(ctx, p.avatarStorageId);
     } else {
-      await ctx.db.insert("profile", args);
+      await ctx.db.insert("profile", { avatarStorageId, scale, tx, ty });
     }
+    return { ok: true };
   },
 });
 
-export const updateAvatarTransform = mutation({
+export const updateAvatarTransform = ownerMutation({
   args: { scale: v.number(), tx: v.number(), ty: v.number() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { scale, tx, ty }) => {
+    checkCrop({ scale, tx, ty });
     const p = await ctx.db.query("profile").first();
-    if (p) await ctx.db.patch(p._id, args);
+    if (p) await ctx.db.patch(p._id, { scale, tx, ty });
   },
 });
 
 // ── Records / documents (diploma, certs, IDs — personal record vault) ──
-export const getDocuments = query({
+export const getDocuments = ownerQuery({
   args: {},
   handler: async (ctx) => {
     const docs = await ctx.db.query("documents").withIndex("by_added").order("desc").collect();
-    return Promise.all(docs.map(async (d) => ({ ...d, url: await ctx.storage.getUrl(d.storageId) })));
+    return docs.map(({ storageId: _file, ...d }) => ({ ...d, url: `/api/files/record/${d._id}` }));
   },
 });
 
-export const saveDocument = mutation({
+export const saveDocument = ownerMutation({
   args: {
     title: v.string(),
     category: v.optional(v.string()),
     storageId: v.id("_storage"),
-    mimeType: v.optional(v.string()),
     note: v.optional(v.string()),
     issuedDate: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    await ctx.db.insert("documents", { ...args, addedAt: Date.now() });
+  handler: async (ctx, { title, category, storageId, note, issuedDate }): Promise<SaveResult> => {
+    checkText(title, "Title");
+    checkText(category, "Category");
+    checkText(note, "Note", NOTES);
+    checkDay(issuedDate, "Date received");
+    const file = await acceptUpload(ctx, storageId, "record");
+    if (!file.ok) return file;
+    await ctx.db.insert("documents", {
+      title, category, storageId, note, issuedDate, mimeType: file.mimeType, addedAt: Date.now(),
+    });
+    return { ok: true };
   },
 });
 
-export const updateDocument = mutation({
+export const updateDocument = ownerMutation({
   args: {
     id: v.id("documents"),
     title: v.optional(v.string()),
     category: v.optional(v.string()),
     issuedDate: v.optional(v.string()),
   },
-  handler: async (ctx, { id, ...patch }) => {
-    await ctx.db.patch(id, patch);
+  handler: async (ctx, { id, title, category, issuedDate }) => {
+    checkText(title, "Title");
+    checkText(category, "Category");
+    checkDay(issuedDate, "Date received");
+    await ctx.db.patch(id, {
+      ...(title !== undefined && { title }),
+      ...(category !== undefined && { category }),
+      ...(issuedDate !== undefined && { issuedDate }),
+    });
   },
 });
 
-export const deleteDocument = mutation({
+export const deleteDocument = ownerMutation({
   args: { id: v.id("documents") },
   handler: async (ctx, { id }) => {
     const doc = await ctx.db.get(id);
     if (doc) {
-      await ctx.storage.delete(doc.storageId);
       await ctx.db.delete(id);
+      await releaseFile(ctx, doc.storageId);
     }
   },
 });
 
-export const saveFinanceFile = mutation({
+export const saveFinanceFile = ownerMutation({
   args: {
     name: v.string(),
     storageId: v.id("_storage"),
     notes: v.optional(v.string()),
   },
-  handler: async (ctx, { name, storageId, notes }) => {
-    await ctx.db.insert("financeFiles", {
-      name,
-      storageId,
-      addedAt: Date.now(),
-      notes,
-    });
+  handler: async (ctx, { name, storageId, notes }): Promise<SaveResult> => {
+    checkText(name, "Name");
+    checkText(notes, "Notes", NOTES);
+    const file = await acceptUpload(ctx, storageId, "record");
+    if (!file.ok) return file;
+    await ctx.db.insert("financeFiles", { name, storageId, addedAt: Date.now(), notes });
+    return { ok: true };
   },
 });
 
-export const deleteFinanceFile = mutation({
+export const deleteFinanceFile = ownerMutation({
   args: { id: v.id("financeFiles") },
   handler: async (ctx, { id }) => {
     const doc = await ctx.db.get(id);
     if (doc) {
-      await ctx.storage.delete(doc.storageId);
       await ctx.db.delete(id);
+      await releaseFile(ctx, doc.storageId);
     }
   },
 });
 
-export const upsertAccount = mutation({
+export const upsertAccount = ownerMutation({
   args: {
     id: v.optional(v.id("accounts")),
     name: v.string(),
@@ -267,6 +327,9 @@ export const upsertAccount = mutation({
     investmentType: v.optional(v.string()),
   },
   handler: async (ctx, { id, name, type, balance, investmentType }) => {
+    checkText(name, "Account name");
+    checkText(investmentType, "Investment type");
+    checkNumber(balance, "Balance");
     const now = Date.now();
     const data = { name, type, balance, updatedAt: now, ...(investmentType != null && { investmentType }) };
     if (id) {
@@ -277,7 +340,7 @@ export const upsertAccount = mutation({
   },
 });
 
-export const addTransaction = mutation({
+export const addTransaction = ownerMutation({
   args: {
     label: v.string(),
     amount: v.number(),
@@ -285,6 +348,9 @@ export const addTransaction = mutation({
     category: v.string(),
   },
   handler: async (ctx, { label, amount, type, category }) => {
+    checkText(label, "Label");
+    checkText(category, "Category");
+    checkNumber(amount, "Amount");
     await ctx.db.insert("transactions", {
       label,
       amount,
@@ -295,7 +361,7 @@ export const addTransaction = mutation({
   },
 });
 
-export const upsertCourse = mutation({
+export const upsertCourse = ownerMutation({
   args: {
     id: v.optional(v.id("courses")),
     name: v.string(),
@@ -308,6 +374,9 @@ export const upsertCourse = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { id, name, creditUnits, status, notes }) => {
+    checkText(name, "Course name");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(creditUnits, "Credit units", 0, 1000);
     const now = Date.now();
     if (id) {
       const existing = await ctx.db.get(id);
@@ -329,7 +398,7 @@ export const upsertCourse = mutation({
   },
 });
 
-export const setSchoolProgress = mutation({
+export const setSchoolProgress = ownerMutation({
   args: {
     totalCU: v.number(),
     earnedCU: v.number(),
@@ -338,6 +407,7 @@ export const setSchoolProgress = mutation({
     termsTotal: v.number(),
   },
   handler: async (ctx, { totalCU, earnedCU, activeCount, termsCompleted, termsTotal }) => {
+    for (const n of [totalCU, earnedCU, activeCount, termsCompleted, termsTotal]) checkNumber(n, "Progress", 0, 10_000);
     const now = Date.now();
     const existing = await ctx.db.query("schoolProgress").first();
     const data = { totalCU, earnedCU, activeCount, termsCompleted, termsTotal, updatedAt: now };
@@ -349,82 +419,7 @@ export const setSchoolProgress = mutation({
   },
 });
 
-// One-click seed for a new Convex project: your WGU courses + default school progress
-const WGU_COURSES_SEED: { name: string; creditUnits: number; status: "completed" | "in_progress" | "not_started" }[] = [
-  { name: "Natural Science Lab – C683", creditUnits: 2, status: "completed" },
-  { name: "Orientation – ORA1", creditUnits: 0, status: "completed" },
-  { name: "Introduction to IT – D322", creditUnits: 4, status: "not_started" },
-  { name: "Introduction to Physical and Human Geography – D199", creditUnits: 3, status: "not_started" },
-  { name: "American Politics and the US Constitution – C963", creditUnits: 3, status: "in_progress" },
-  { name: "Web Development Foundations – D276", creditUnits: 3, status: "completed" },
-  { name: "Technical Communication – D339", creditUnits: 3, status: "completed" },
-  { name: "Scripting and Programming - Foundations – D278", creditUnits: 3, status: "completed" },
-  { name: "Introduction to Programming in Python – D335", creditUnits: 3, status: "completed" },
-  { name: "Health, Fitness, and Wellness – C458", creditUnits: 4, status: "completed" },
-  { name: "Ethics in Technology – D333", creditUnits: 3, status: "completed" },
-  { name: "Network and Security - Foundations – D315", creditUnits: 3, status: "not_started" },
-  { name: "Front-End Web Development – D277", creditUnits: 3, status: "completed" },
-  { name: "IT Leadership Foundations – D370", creditUnits: 3, status: "completed" },
-  { name: "Applied Probability and Statistics – C955", creditUnits: 3, status: "completed" },
-  { name: "Introduction to Systems Thinking – D372", creditUnits: 3, status: "completed" },
-  { name: "JavaScript Programming – D280", creditUnits: 3, status: "completed" },
-  { name: "Composition: Successful Self-Expression – D270", creditUnits: 3, status: "completed" },
-  { name: "Applied Algebra – C957", creditUnits: 3, status: "in_progress" },
-  { name: "Hardware and Operating Systems Essentials – D386", creditUnits: 3, status: "in_progress" },
-  { name: "Cloud Foundations – D282", creditUnits: 3, status: "in_progress" },
-  { name: "Version Control – D197", creditUnits: 1, status: "in_progress" },
-  { name: "Data Management - Foundations – D426", creditUnits: 3, status: "not_started" },
-  { name: "Data Management - Applications – D427", creditUnits: 4, status: "not_started" },
-  { name: "Advanced Data Management – D326", creditUnits: 3, status: "not_started" },
-  { name: "Data Structures and Algorithms I – C949", creditUnits: 4, status: "not_started" },
-  { name: "Business of IT - Applications – D336", creditUnits: 4, status: "not_started" },
-  { name: "Business of IT - Project Management – D324", creditUnits: 4, status: "not_started" },
-  { name: "User Interface Design – D279", creditUnits: 3, status: "not_started" },
-  { name: "User Experience Design – D479", creditUnits: 3, status: "not_started" },
-  { name: "Software Engineering – D284", creditUnits: 4, status: "not_started" },
-  { name: "Java Fundamentals – D286", creditUnits: 3, status: "not_started" },
-  { name: "Java Frameworks – D287", creditUnits: 3, status: "not_started" },
-  { name: "Back-End Programming – D288", creditUnits: 3, status: "not_started" },
-  { name: "Advanced Java – D387", creditUnits: 3, status: "not_started" },
-  { name: "Software Security and Testing – D385", creditUnits: 3, status: "not_started" },
-  { name: "Software Design and Quality Assurance – D480", creditUnits: 3, status: "not_started" },
-  { name: "Mobile Application Development (Android) – D308", creditUnits: 3, status: "not_started" },
-  { name: "Software Engineering Capstone – D424", creditUnits: 4, status: "not_started" },
-];
-
-export const seedSchoolData = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    const existingCourses = await ctx.db.query("courses").collect();
-    for (const doc of existingCourses) {
-      await ctx.db.delete(doc._id);
-    }
-    for (const c of WGU_COURSES_SEED) {
-      await ctx.db.insert("courses", {
-        name: c.name,
-        creditUnits: c.creditUnits,
-        status: c.status,
-        startDate: c.status === "in_progress" ? now : undefined,
-        completedDate: c.status === "completed" ? now : undefined,
-      });
-    }
-    const existingProgress = await ctx.db.query("schoolProgress").first();
-    if (!existingProgress) {
-      await ctx.db.insert("schoolProgress", {
-        totalCU: 119,
-        earnedCU: 43,
-        activeCount: 13,
-        termsCompleted: 5,
-        termsTotal: 11,
-        updatedAt: now,
-      });
-    }
-    return { courses: WGU_COURSES_SEED.length };
-  },
-});
-
-export const upsertBook = mutation({
+export const upsertBook = ownerMutation({
   args: {
     id: v.optional(v.id("books")),
     title: v.string(),
@@ -437,6 +432,9 @@ export const upsertBook = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { id, title, author, status, notes }) => {
+    checkText(title, "Title");
+    checkText(author, "Author");
+    checkText(notes, "Notes", NOTES);
     const now = Date.now();
     if (id) {
       const existing = await ctx.db.get(id);
@@ -460,46 +458,25 @@ export const upsertBook = mutation({
 
 // ─── Todos (dashboard is the source of truth) ───────────────────────────────
 
-export const getTodos = query({
+export const getTodos = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("todos").withIndex("by_order").collect();
   },
 });
 
-/**
- * DESTRUCTIVE. Deletes every todo, then inserts `todos` as the replacement list.
- * This is the old full-list rebuild. To change one item, use `updateTodo` or `deleteTodo`.
- */
-export const seedTodos = mutation({
-  args: {
-    todos: v.array(
-      v.object({
-        text: v.string(),
-        category: v.string(),
-        done: v.boolean(),
-        order: v.number(),
-      })
-    ),
-  },
-  handler: async (ctx, { todos }) => {
-    const existing = await ctx.db.query("todos").collect();
-    for (const doc of existing) await ctx.db.delete(doc._id);
-    for (const t of todos) await ctx.db.insert("todos", t);
-    return { count: todos.length };
-  },
-});
-
-export const toggleTodo = mutation({
+export const toggleTodo = ownerMutation({
   args: { id: v.id("todos"), done: v.boolean() },
   handler: async (ctx, { id, done }) => {
-    await ctx.db.patch(id, { done });
+    await ctx.db.patch(id, { done, completedAt: done ? Date.now() : undefined });
   },
 });
 
-export const addTodo = mutation({
+export const addTodo = internalMutation({
   args: { text: v.string(), category: v.string() },
   handler: async (ctx, { text, category }) => {
+    checkText(text, "To-do", NOTES);
+    checkText(category, "Category");
     const all = await ctx.db.query("todos").withIndex("by_order").collect();
     const maxOrder = all.reduce((m, t) => Math.max(m, t.order), -1);
     await ctx.db.insert("todos", { text, category, done: false, order: maxOrder + 1 });
@@ -508,9 +485,9 @@ export const addTodo = mutation({
 
 /**
  * Update a single todo. Omitted fields are left unchanged.
- * CLI: npx convex run dashboard:updateTodo '{"id":"<todos id>","text":"New text","category":"Work","done":false}'
+ * CLI: npm run -s dash -- dashboard:updateTodo '{"id":"<todos id>","text":"New text","category":"Work","done":false}'
  */
-export const updateTodo = mutation({
+export const updateTodo = ownerMutation({
   args: {
     id: v.id("todos"),
     text: v.optional(v.string()),
@@ -518,7 +495,9 @@ export const updateTodo = mutation({
     done: v.optional(v.boolean()),
   },
   handler: async (ctx, { id, text, category, done }) => {
-    const patch: { text?: string; category?: string; done?: boolean } = {};
+    checkText(text, "To-do", NOTES);
+    checkText(category, "Category");
+    const patch: { text?: string; category?: string; done?: boolean; completedAt?: number } = {};
     if (text !== undefined) {
       const trimmed = text.trim();
       if (!trimmed) throw new Error("Todo text cannot be empty");
@@ -529,7 +508,10 @@ export const updateTodo = mutation({
       if (!trimmed) throw new Error("Category cannot be empty");
       patch.category = trimmed;
     }
-    if (done !== undefined) patch.done = done;
+    if (done !== undefined) {
+      patch.done = done;
+      patch.completedAt = done ? Date.now() : undefined;
+    }
     if (Object.keys(patch).length === 0) return;
     await ctx.db.patch(id, patch);
   },
@@ -537,9 +519,9 @@ export const updateTodo = mutation({
 
 /**
  * Delete a single todo. The rest of the list is left alone.
- * CLI: npx convex run dashboard:deleteTodo '{"id":"<todos id>"}'
+ * CLI: npm run -s dash -- dashboard:deleteTodo '{"id":"<todos id>"}'
  */
-export const deleteTodo = mutation({
+export const deleteTodo = ownerMutation({
   args: { id: v.id("todos") },
   handler: async (ctx, { id }) => {
     const existing = await ctx.db.get(id);
@@ -548,16 +530,17 @@ export const deleteTodo = mutation({
 });
 
 // Persist a new ordering: order = index in the provided id list
-export const reorderTodos = mutation({
+export const reorderTodos = ownerMutation({
   args: { ids: v.array(v.id("todos")) },
   handler: async (ctx, { ids }) => {
+    checkCount(ids, "to-dos", 2000);
     for (let i = 0; i < ids.length; i++) {
       await ctx.db.patch(ids[i], { order: i });
     }
   },
 });
 
-export const logWorkout = mutation({
+export const logWorkout = ownerMutation({
   args: {
     exerciseType: v.string(),
     duration: v.number(),
@@ -565,6 +548,10 @@ export const logWorkout = mutation({
     date: v.optional(v.number()),
   },
   handler: async (ctx, { exerciseType, duration, notes, date }) => {
+    checkText(exerciseType, "Workout");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(duration, "Duration", 0, 10_000);
+    checkNumber(date, "Date", 0, 8.64e15);
     const ts = date ?? Date.now();
     await ctx.db.insert("workouts", {
       date: ts,
@@ -575,11 +562,12 @@ export const logWorkout = mutation({
   },
 });
 
-export const setWorkoutSchedule = mutation({
+export const setWorkoutSchedule = internalMutation({
   args: {
     scheduleDays: v.array(v.number()),
   },
   handler: async (ctx, { scheduleDays }) => {
+    checkWeekdays(scheduleDays);
     const existing = await ctx.db.query("workoutSchedule").first();
     const data = { scheduleDays, updatedAt: Date.now() };
     if (existing) {
@@ -590,9 +578,10 @@ export const setWorkoutSchedule = mutation({
   },
 });
 
-export const addMissedDay = mutation({
+export const addMissedDay = ownerMutation({
   args: { date: v.number() },
   handler: async (ctx, { date }) => {
+    checkNumber(date, "Date", 0, 8.64e15);
     const existing = await ctx.db
       .query("workoutMissedDays")
       .withIndex("by_date", (q) => q.eq("date", date))
@@ -601,7 +590,7 @@ export const addMissedDay = mutation({
   },
 });
 
-export const removeMissedDay = mutation({
+export const removeMissedDay = ownerMutation({
   args: { date: v.number() },
   handler: async (ctx, { date }) => {
     const doc = await ctx.db
@@ -612,7 +601,7 @@ export const removeMissedDay = mutation({
   },
 });
 
-export const addContentPost = mutation({
+export const addContentPost = ownerMutation({
   args: {
     title: v.string(),
     platform: v.string(),
@@ -629,6 +618,8 @@ export const addContentPost = mutation({
     ),
   },
   handler: async (ctx, { title, platform, type, status }) => {
+    checkText(title, "Title");
+    checkText(platform, "Platform");
     await ctx.db.insert("contentPosts", {
       title,
       platform,
@@ -639,7 +630,7 @@ export const addContentPost = mutation({
   },
 });
 
-export const updateContentPost = mutation({
+export const updateContentPost = ownerMutation({
   args: {
     id: v.id("contentPosts"),
     status: v.union(
@@ -652,6 +643,9 @@ export const updateContentPost = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { id, status, publishedDate, title, notes }) => {
+    checkText(title, "Title");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(publishedDate, "Date", 0, 8.64e15);
     await ctx.db.patch(id, {
       status,
       publishedDate: status === "published" ? (publishedDate ?? Date.now()) : undefined,
@@ -661,7 +655,7 @@ export const updateContentPost = mutation({
   },
 });
 
-export const upsertProject = mutation({
+export const upsertProject = ownerMutation({
   args: {
     id: v.optional(v.id("projects")),
     name: v.string(),
@@ -675,8 +669,12 @@ export const upsertProject = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { id, name, description, status, revenue, notes }) => {
+    checkText(name, "Project name");
+    checkText(description, "Description", NOTES);
+    checkText(notes, "Notes", NOTES);
+    checkNumber(revenue, "Revenue");
     if (id) {
-      await ctx.db.patch(id, { name, description, status, revenue: revenue ?? 0, notes });
+      await ctx.db.patch(id, { name, description, status, notes, ...(revenue !== undefined && { revenue }) });
     } else {
       await ctx.db.insert("projects", { name, description, status, revenue: revenue ?? 0, notes });
     }
@@ -685,10 +683,10 @@ export const upsertProject = mutation({
 
 /**
  * Delete a single project. Use this to remove a duplicate row.
- * Ids come from `npx convex run dashboard:getProjects`.
- * CLI: npx convex run dashboard:deleteProject '{"id":"<projects id>"}'
+ * Ids come from `npm run -s dash -- dashboard:getProjects`.
+ * CLI: npm run -s dash -- dashboard:deleteProject '{"id":"<projects id>"}'
  */
-export const deleteProject = mutation({
+export const deleteProject = ownerMutation({
   args: { id: v.id("projects") },
   handler: async (ctx, { id }) => {
     const existing = await ctx.db.get(id);
@@ -706,16 +704,22 @@ function normalizeEventEnd(date: string, endDate: string | undefined): string | 
   return endDate < date ? date : endDate;
 }
 
-export const getCalendarEvents = query({
+export const getCalendarEvents = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("calendarEvents").withIndex("by_date").collect();
   },
 });
 
-export const addCalendarEvent = mutation({
+export const addCalendarEvent = ownerMutation({
   args: { date: v.string(), endDate: v.optional(v.string()), title: v.string(), note: v.optional(v.string()), link: v.optional(v.string()) },
   handler: async (ctx, { date, endDate, title, note, link }) => {
+    if (!date) throw new Error("An event needs a date");
+    checkDay(date, "Date");
+    checkDay(endDate, "End date");
+    checkText(title, "Title");
+    checkText(note, "Note", NOTES);
+    checkLink(link);
     await ctx.db.insert("calendarEvents", {
       date,
       endDate: normalizeEventEnd(date, endDate || undefined),
@@ -728,7 +732,7 @@ export const addCalendarEvent = mutation({
 });
 
 // Bulk insert (recurring events / habits) — one call instead of N.
-export const addCalendarEventsBulk = mutation({
+export const addCalendarEventsBulk = internalMutation({
   args: {
     events: v.array(v.object({
       date: v.string(),
@@ -738,6 +742,14 @@ export const addCalendarEventsBulk = mutation({
     })),
   },
   handler: async (ctx, { events }) => {
+    checkCount(events, "events", 500);
+    for (const e of events) {
+      if (!e.date) throw new Error("An event needs a date");
+      checkDay(e.date, "Date");
+      checkText(e.title, "Title");
+      checkText(e.note, "Note", NOTES);
+      checkLink(e.link);
+    }
     for (const e of events) {
       await ctx.db.insert("calendarEvents", { ...e, source: "manual" });
     }
@@ -745,7 +757,7 @@ export const addCalendarEventsBulk = mutation({
   },
 });
 
-export const deleteCalendarEvent = mutation({
+export const deleteCalendarEvent = ownerMutation({
   args: { id: v.id("calendarEvents") },
   handler: async (ctx, { id }) => {
     await ctx.db.delete(id);
@@ -753,14 +765,14 @@ export const deleteCalendarEvent = mutation({
 });
 
 // Mark an event done/undone. It stays on the calendar (struck through) either way.
-export const setCalendarEventDone = mutation({
+export const setCalendarEventDone = internalMutation({
   args: { id: v.id("calendarEvents"), done: v.boolean() },
   handler: async (ctx, { id, done }) => {
     await ctx.db.patch(id, { done });
   },
 });
 
-export const setCalendarEventStatus = mutation({
+export const setCalendarEventStatus = ownerMutation({
   args: {
     id: v.id("calendarEvents"),
     status: v.union(v.literal("todo"), v.literal("in_progress"), v.literal("done")),
@@ -773,7 +785,7 @@ export const setCalendarEventStatus = mutation({
 
 // Edit an event: change its day (drag-drop reschedule) and/or its text. A vault-derived
 // event that gets edited becomes "manual" so the next sync doesn't wipe the change.
-export const updateCalendarEvent = mutation({
+export const updateCalendarEvent = ownerMutation({
   args: {
     id: v.id("calendarEvents"),
     date: v.optional(v.string()),
@@ -783,6 +795,12 @@ export const updateCalendarEvent = mutation({
     link: v.optional(v.string()),
   },
   handler: async (ctx, { id, date, endDate, title, note, link }) => {
+    if (date === "") throw new Error("An event needs a date");
+    checkDay(date, "Date");
+    checkDay(endDate, "End date");
+    checkText(title, "Title");
+    checkText(note, "Note", NOTES);
+    checkLink(link);
     const existing = await ctx.db.get(id);
     if (!existing) return;
     const nextDate = date !== undefined ? date : existing.date;
@@ -812,7 +830,7 @@ export const updateCalendarEvent = mutation({
  * CLI: npx convex run dashboard:repairCalendarSpans '{"dryRun":true}'
  *      npx convex run dashboard:repairCalendarSpans '{}'
  */
-export const repairCalendarSpans = mutation({
+export const repairCalendarSpans = internalMutation({
   args: { dryRun: v.optional(v.boolean()) },
   handler: async (ctx, { dryRun }) => {
     const events = await ctx.db.query("calendarEvents").collect();

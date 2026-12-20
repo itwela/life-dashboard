@@ -1,0 +1,179 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
+import schema from "../convex/schema";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+const setup = () => {
+  const t = convexTest(schema, modules);
+  return { t, owner: t.withIdentity({ subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER }) };
+};
+
+const modelSays = (content: string, finish_reason = "stop") =>
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [{ finish_reason, message: { content } }] })));
+
+beforeEach(() => {
+  vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+  vi.stubEnv("JOB_LEADS_SYNC_KEY", "sync-key");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("the owner", () => {
+  test("can save and read back", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 500 });
+    expect(await owner.query(api.dashboard.getAccounts, {})).toMatchObject([{ name: "Chase", balance: 500 }]);
+  });
+
+  test("cannot store values that break the totals", async () => {
+    const { owner } = setup();
+    for (const balance of [NaN, Infinity]) {
+      await expect(owner.mutation(api.dashboard.upsertAccount, { name: "x", type: "other", balance })).rejects.toThrow();
+    }
+  });
+
+  test("can set and clear calendar fields, and only web links are kept", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-12-20", title: "Call", link: "https://zoom.us/j/1" });
+    const [event] = await owner.query(api.dashboard.getCalendarEvents, {});
+    await owner.mutation(api.dashboard.updateCalendarEvent, { id: event._id, endDate: "2026-12-22" });
+    await owner.mutation(api.dashboard.updateCalendarEvent, { id: event._id, endDate: "", link: "" });
+    expect((await owner.query(api.dashboard.getCalendarEvents, {}))[0].endDate).toBeUndefined();
+    for (const link of ["javascript:alert(1)", "data:text/html,x", "nonsense"]) {
+      await expect(owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-12-20", title: "x", link })).rejects.toThrow();
+    }
+    await expect(owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-02-30", title: "x" })).rejects.toThrow();
+  });
+
+  test("can clear a record's date", async () => {
+    const { t, owner } = setup();
+    const id = await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["x"]));
+      return await ctx.db.insert("documents", { title: "Diploma", storageId, addedAt: 1, issuedDate: "2026-01-01" });
+    });
+    await owner.mutation(api.dashboard.updateDocument, { id, issuedDate: "" });
+    expect((await owner.query(api.dashboard.getDocuments, {}))[0].issuedDate).toBe("");
+  });
+});
+
+describe("files", () => {
+  test("lists never contain a storage link or id", async () => {
+    const { t, owner } = setup();
+    await t.run(async (ctx) => {
+      const a = await ctx.storage.store(new Blob(["x"]));
+      const b = await ctx.storage.store(new Blob(["y"]));
+      const c = await ctx.storage.store(new Blob(["z"]));
+      await ctx.db.insert("documents", { title: "Diploma", storageId: a, addedAt: 1 });
+      await ctx.db.insert("financeFiles", { name: "Credit", storageId: b, addedAt: 1 });
+      await ctx.db.insert("profile", { avatarStorageId: c });
+    });
+    const docs = await owner.query(api.dashboard.getDocuments, {});
+    const files = await owner.query(api.dashboard.getFinanceFiles, {});
+    const profile = await owner.query(api.dashboard.getProfile, {});
+    expect(docs[0].url).toBe(`/api/files/record/${docs[0]._id}`);
+    expect(files[0].url).toBe(`/api/files/finance/${files[0]._id}`);
+    expect(profile?.avatarUrl).toMatch(/^\/api\/files\/avatar\//);
+    expect(JSON.stringify([docs, files, profile])).not.toMatch(/storageId/i);
+  });
+
+  test("a file that is already saved cannot be attached again, and survives the attempt", async () => {
+    const { t, owner } = setup();
+    const storageId = await t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["x"]));
+      await ctx.db.insert("documents", { title: "Diploma", storageId: id, addedAt: 1 });
+      return id;
+    });
+    const result = await owner.mutation(api.dashboard.setAvatar, { avatarStorageId: storageId, scale: 1, tx: 0, ty: 0 });
+    expect(result.ok).toBe(false);
+    expect(await t.run(async (ctx) => !!(await ctx.db.system.get(storageId)))).toBe(true);
+  });
+
+  test("an unknown type is refused and the upload is deleted", async () => {
+    const { t, owner } = setup();
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob(["<script>"], { type: "text/html" })));
+    const result = await owner.mutation(api.dashboard.saveDocument, { title: "x", storageId });
+    expect(result.ok).toBe(false);
+    expect(await t.run(async (ctx) => await ctx.db.system.get(storageId))).toBeNull();
+    expect(await owner.query(api.dashboard.getDocuments, {})).toHaveLength(0);
+  });
+});
+
+describe("the assistant", () => {
+  test("saves what the model asks for, as the owner", async () => {
+    const { owner } = setup();
+    modelSays('```json\n{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":500}}]}\n```');
+    expect((await owner.action(api.aiAssistant.chat, { message: "chase 500" })).text).toContain("Chase");
+    expect(await owner.query(api.dashboard.getAccounts, {})).toHaveLength(1);
+  });
+
+  test("skips broken numbers and junk entries, and shows overwritten balances", async () => {
+    const { owner } = setup();
+    modelSays('{"actions":[null,{"action":"add_account","payload":{"name":"Bad","type":"other","balance":1e999}}]}');
+    await owner.action(api.aiAssistant.chat, { message: "x" });
+    expect(await owner.query(api.dashboard.getAccounts, {})).toHaveLength(0);
+    for (const balance of [100, 250]) {
+      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Amex", type: "debt", balance }] } }] }));
+      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+      expect(text).toBe(balance === 100 ? "Added Amex: $100" : "Updated Amex: $100 to $250");
+    }
+  });
+
+  test("polish leaves the journal alone when the reply is cut off or fails", async () => {
+    const { owner } = setup();
+    modelSays("Fixed.");
+    expect(await owner.action(api.aiAssistant.polishJournal, { journal: "fixd" })).toEqual({ text: "Fixed." });
+    modelSays("Half a sen", "length");
+    expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("secret provider detail", { status: 500 })));
+    expect(JSON.stringify(await owner.action(api.aiAssistant.polishJournal, { journal: "x" }))).not.toContain("secret");
+  });
+
+  test("stops when the allowance is used up", async () => {
+    const { t, owner } = setup();
+    modelSays("ok");
+    for (let i = 0; i < 15; i++) expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
+    expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("job lead sync", () => {
+  const post = (t: ReturnType<typeof setup>["t"], body: string, key?: string) =>
+    t.fetch("/jobLeads/sync", { method: "POST", body, headers: key ? { "X-Sync-Key": key } : {} });
+  const lead = { sourceLeadId: "a1", company: "Acme", role: "Dev", sourceType: "personal_outreach", status: "new" };
+
+  test("needs the right key, even when none is configured", async () => {
+    const { t } = setup();
+    expect((await post(t, "{}")).status).toBe(401);
+    expect((await post(t, "{}", "wrong")).status).toBe(401);
+    vi.stubEnv("JOB_LEADS_SYNC_KEY", "");
+    expect((await post(t, "{}", "x")).status).toBe(401);
+  });
+
+  test("turns away bad bodies with a clear status", async () => {
+    const { t } = setup();
+    for (const body of ["{", "[]", "{}", JSON.stringify({ ...lead, sourceType: "x" }), JSON.stringify({ ...lead, sourceLeadId: 5 })]) {
+      expect((await post(t, body, "sync-key")).status).toBe(400);
+    }
+    expect((await post(t, "x".repeat(20_000), "sync-key")).status).toBe(413);
+  });
+
+  test("adds, updates without un-archiving, and deletes", async () => {
+    const { t, owner } = setup();
+    expect((await post(t, JSON.stringify({ ...lead, isFollowUp: null, company: "A".repeat(900) }), "sync-key")).status).toBe(200);
+    const [row] = await owner.query(api.jobLeads.list, {});
+    expect(row.company).toHaveLength(200);
+    await owner.mutation(api.jobLeads.setArchived, { id: row._id, archived: true });
+    await post(t, JSON.stringify(lead), "sync-key");
+    expect((await owner.query(api.jobLeads.list, {}))[0]).toMatchObject({ company: "Acme", archived: true });
+    await post(t, JSON.stringify({ action: "delete", sourceLeadId: "a1" }), "sync-key");
+    expect(await owner.query(api.jobLeads.list, {})).toHaveLength(0);
+  });
+});

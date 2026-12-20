@@ -1,11 +1,19 @@
 "use node";
 
-import { action } from "./_generated/server";
-import { api } from "./_generated/api";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
+import { askModel, parseJson } from "./lib/openrouter";
+import { ownerAction } from "./lib/owner";
 
-const DEFAULT_MODEL = "arcee-ai/trinity-large-preview:free";
+const MAX_ACTIONS = 10;
+const MAX_ACCOUNTS = 25;
+
+/** A number the model really gave. Never a default: a made-up balance is worse than a skipped one. */
+function num(value: unknown, min = -1e12, max = 1e12): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error("bad number");
+  return n;
+}
 
 const SYSTEM_PROMPT = `You are an assistant for a life dashboard. The user will ask you to add or update things. Respond with ONLY a JSON object (no markdown, no extra text) with this shape:
 { "actions": [ { "action": "<name>", "payload": { ... } } ] }
@@ -27,17 +35,20 @@ Today's date for "today" or "this morning": use current day start in UTC for dat
 
 type ActionItem = { action: string; payload: Record<string, unknown> };
 
-export const expandContentIdea = action({
+export const expandContentIdea = ownerAction({
   args: {
     title: v.string(),
     platform: v.string(),
     type: v.string(),
     brainstorm: v.string(),
   },
-  handler: async (ctx, { title, platform, type, brainstorm }): Promise<{ betterTitle: string; plan: string }> => {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) throw new Error("OpenRouter API key not set.");
-
+  handler: async (
+    ctx,
+    { title, platform, type, brainstorm },
+  ): Promise<{ ok: true; betterTitle: string; plan: string } | { ok: false; error: string }> => {
+    if (title.length > 500 || platform.length > 100 || type.length > 60 || brainstorm.length > 8_000) {
+      return { ok: false, error: "That's too long. Trim your notes and try again." };
+    }
     const prompt = `You are a content strategist helping someone plan a ${type} for ${platform}.
 Current title: "${title}"
 Their thoughts: "${brainstorm}"
@@ -57,66 +68,64 @@ PERSONAL NOTES: (anything specific to remember when writing/recording this)
 Respond with ONLY valid JSON, no markdown fences:
 { "betterTitle": "...", "plan": "..." }`;
 
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: process.env.OPENROUTER_FINANCE_MODEL ?? DEFAULT_MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.7,
-      }),
+    const reply = await askModel(ctx, {
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+      maxTokens: 2_000,
     });
-
-    if (!res.ok) throw new Error(`OpenRouter error: ${res.status}`);
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = data.choices?.[0]?.message?.content?.trim() ?? "";
-    const json = content.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
-    const parsed = JSON.parse(json) as { betterTitle?: string; plan?: string };
-    return { betterTitle: parsed.betterTitle ?? title, plan: parsed.plan ?? "" };
+    if (!reply.ok) return reply;
+    try {
+      const parsed = parseJson(reply.text) as { betterTitle?: unknown; plan?: unknown } | null;
+      const plan = typeof parsed?.plan === "string" ? parsed.plan : "";
+      if (!plan) throw new Error();
+      const betterTitle = typeof parsed?.betterTitle === "string" && parsed.betterTitle ? parsed.betterTitle : title;
+      return { ok: true, betterTitle: betterTitle.slice(0, 500), plan };
+    } catch {
+      return { ok: false, error: "That didn't come out right. Try again." };
+    }
   },
 });
 
-export const chat = action({
-  args: {
-    message: v.string(),
-    model: v.optional(v.string()),
-  },
-  handler: async (ctx, { message, model: modelArg }): Promise<{ success: boolean; text: string }> => {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      return { success: false, text: "OpenRouter API key not set. Add OPENROUTER_API_KEY in Convex → Environment Variables." };
-    }
-    const model = modelArg ?? process.env.OPENROUTER_FINANCE_MODEL ?? DEFAULT_MODEL;
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: message },
-        ],
-        temperature: 0.2,
-      }),
+/** Tidy a journal entry. Null means "leave the journal as it is". */
+export const polishJournal = ownerAction({
+  args: { journal: v.string() },
+  handler: async (ctx, { journal }): Promise<{ text: string | null; error?: string }> => {
+    if (!journal.trim()) return { text: null };
+    if (journal.length > 12_000) return { text: null, error: "This entry is too long to polish in one go." };
+    const reply = await askModel(ctx, {
+      messages: [
+        { role: "system", content: "Fix grammar, punctuation, and capitalization. Keep voice/tone/meaning exactly. Return only cleaned text." },
+        { role: "user", content: journal },
+      ],
+      temperature: 0.1,
+      maxTokens: 6_000,
     });
-    if (!res.ok) {
-      const err = await res.text();
-      return { success: false, text: `OpenRouter error: ${res.status} ${err.slice(0, 200)}` };
-    }
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = data.choices?.[0]?.message?.content?.trim();
-    if (!content) return { success: false, text: "No response from model." };
-    let parsed: { actions?: ActionItem[] };
+    return reply.ok ? { text: reply.text } : { text: null, error: reply.error };
+  },
+});
+
+export const chat = ownerAction({
+  args: { message: v.string() },
+  handler: async (ctx, { message }): Promise<{ success: boolean; text: string }> => {
+    if (message.length > 4_000) return { success: false, text: "That's too long for one message. Split it up." };
+    const reply = await askModel(ctx, {
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: message },
+      ],
+      temperature: 0.2,
+      maxTokens: 2_000,
+    });
+    if (!reply.ok) return { success: false, text: reply.error };
+    let actions: ActionItem[];
     try {
-      const json = content.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim();
-      parsed = JSON.parse(json) as { actions?: ActionItem[] };
+      const parsed = parseJson(reply.text) as { actions?: unknown } | null;
+      actions = (Array.isArray(parsed?.actions) ? parsed.actions : [])
+        .filter((a): a is ActionItem => !!a && typeof a === "object")
+        .slice(0, MAX_ACTIONS);
     } catch {
-      return { success: false, text: "Could not parse model response. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
+      return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
-    const actions = Array.isArray(parsed.actions) ? parsed.actions : [];
     const results: string[] = [];
     for (const { action: act, payload } of actions) {
       if (!payload || typeof payload !== "object") continue;
@@ -126,7 +135,7 @@ export const chat = action({
             const p = payload as { exerciseType?: string; duration?: number; notes?: string; date?: number };
             await ctx.runMutation(api.dashboard.logWorkout, {
               exerciseType: String(p.exerciseType ?? "Workout"),
-              duration: Number(p.duration) || 0,
+              duration: num(p.duration, 0, 10_000),
               notes: p.notes != null ? String(p.notes) : undefined,
               date: typeof p.date === "number" ? p.date : undefined,
             });
@@ -140,22 +149,10 @@ export const chat = action({
             await ctx.runMutation(api.dashboard.upsertAccount, {
               name: String(p.name ?? "Account"),
               type: type as "checking" | "savings" | "investment" | "debt" | "other",
-              balance: Number(p.balance) || 0,
+              balance: num(p.balance),
               investmentType: type === "investment" && invType ? invType : undefined,
             });
-            results.push(`Added account: ${p.name ?? "Account"} (${type}${invType ? ` ${invType}` : ""}) $${Number(p.balance) || 0}`);
-            break;
-          }
-          case "add_transaction": {
-            const p = payload as { label?: string; amount?: number; type?: string; category?: string };
-            const txType = p.type === "income" ? "income" : "expense";
-            await ctx.runMutation(api.dashboard.addTransaction, {
-              label: String(p.label ?? ""),
-              amount: Number(p.amount) || 0,
-              type: txType,
-              category: String(p.category ?? "General"),
-            });
-            results.push(`Logged ${txType}: ${p.label ?? ""} $${Number(p.amount) || 0}`);
+            results.push(`Added account: ${p.name ?? "Account"} (${type}${invType ? ` ${invType}` : ""}) $${num(p.balance)}`);
             break;
           }
           case "add_book": {
@@ -190,7 +187,7 @@ export const chat = action({
               name: String(p.name ?? "Project"),
               description: p.description != null ? String(p.description) : undefined,
               status: status as "active" | "paused" | "shipped",
-              revenue: typeof p.revenue === "number" ? p.revenue : 0,
+              revenue: p.revenue == null ? undefined : num(p.revenue),
               notes: p.notes != null ? String(p.notes) : undefined,
             });
             results.push(`Added project: ${p.name ?? "Project"} (${status})`);
@@ -199,11 +196,11 @@ export const chat = action({
           case "set_school_progress": {
             const p = payload as { totalCU?: number; earnedCU?: number; activeCount?: number; termsCompleted?: number; termsTotal?: number };
             await ctx.runMutation(api.dashboard.setSchoolProgress, {
-              totalCU: Number(p.totalCU) || 120,
-              earnedCU: Number(p.earnedCU) || 0,
-              activeCount: Number(p.activeCount) || 0,
-              termsCompleted: Number(p.termsCompleted) || 0,
-              termsTotal: Number(p.termsTotal) || 11,
+              totalCU: num(p.totalCU, 0, 10_000),
+              earnedCU: num(p.earnedCU, 0, 10_000),
+              activeCount: num(p.activeCount, 0, 1_000),
+              termsCompleted: num(p.termsCompleted, 0, 1_000),
+              termsTotal: num(p.termsTotal, 0, 1_000),
             });
             results.push("Updated school progress.");
             break;
@@ -228,7 +225,7 @@ export const chat = action({
           }
           case "add_accounts_bulk": {
             const p = payload as { accounts?: Array<{ name?: string; type?: string; balance?: number; investmentType?: string }> };
-            const list = Array.isArray(p.accounts) ? p.accounts : [];
+            const list = (Array.isArray(p.accounts) ? p.accounts : []).slice(0, MAX_ACCOUNTS);
             const invTypes = ["brokerage", "401k", "ira", "crypto", "other"];
             const accounts = list
               .filter((a) => a && typeof a === "object")
@@ -238,21 +235,21 @@ export const chat = action({
                 return {
                   name: String(a.name ?? "Account"),
                   type,
-                  balance: Number(a.balance) || 0,
+                  balance: num(a.balance),
                   ...(invType != null && { investmentType: invType }),
                 };
               });
             if (accounts.length > 0) {
-              await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
-              results.push(`Added/updated ${accounts.length} account(s).`);
+              const changes = await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
+              results.push(...changes);
             }
             break;
           }
           default:
             break;
         }
-      } catch (e) {
-        results.push(`Failed ${act}: ${e instanceof Error ? e.message : String(e)}`);
+      } catch {
+        results.push(`I couldn't save "${String(act).slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
     if (results.length === 0 && actions.length === 0) {

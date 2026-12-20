@@ -1,5 +1,7 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { ownerMutation, ownerQuery } from "./lib/owner";
+import { checkDay, checkLink, checkText, checkWeekdays, NOTES } from "./lib/validate";
 import { computeStreak, occurrencesWithin, todoSummary, toDayKey, type CheckInLike, type TodoLike } from "./memberLogic";
 
 /**
@@ -19,14 +21,14 @@ const DEFAULT_ROUTINE = {
 
 // ── Schedule member: recurring routines ───────────────────────────────────────
 
-export const getRoutines = query({
+export const getRoutines = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("routines").withIndex("by_active", (q) => q.eq("active", true)).collect();
   },
 });
 
-export const addRoutine = mutation({
+export const addRoutine = internalMutation({
   args: {
     title: v.string(),
     days: v.array(v.number()),
@@ -38,7 +40,8 @@ export const addRoutine = mutation({
   handler: async (ctx, args) => {
     if (args.title.trim().length === 0) throw new Error("Routine needs a title");
     if (args.days.length === 0) throw new Error("Pick at least one day");
-    if (args.days.some((d) => d < 0 || d > 6)) throw new Error("Days must be 0 (Sun) – 6 (Sat)");
+    checkWeekdays(args.days);
+    for (const t of [args.title, args.startTime, args.endTime, args.category, args.location]) checkText(t, "Routine");
     return await ctx.db.insert("routines", {
       title: args.title.trim(),
       days: [...new Set(args.days)].sort((a, b) => a - b),
@@ -52,14 +55,14 @@ export const addRoutine = mutation({
   },
 });
 
-export const setRoutineActive = mutation({
+export const setRoutineActive = ownerMutation({
   args: { id: v.id("routines"), active: v.boolean() },
   handler: async (ctx, { id, active }) => {
     await ctx.db.patch(id, { active });
   },
 });
 
-export const deleteRoutine = mutation({
+export const deleteRoutine = ownerMutation({
   args: { id: v.id("routines") },
   handler: async (ctx, { id }) => {
     await ctx.db.delete(id);
@@ -72,9 +75,11 @@ export const deleteRoutine = mutation({
  * wipe these rows. Existing same-title events on that date are skipped, so
  * tapping the button twice doesn't duplicate anything.
  */
-export const logRoutinesToToday = mutation({
+export const logRoutinesToToday = ownerMutation({
   args: { date: v.string() },
   handler: async (ctx, { date }) => {
+    if (!date) throw new Error("Pick a day");
+    checkDay(date, "Date");
     const routines = await ctx.db
       .query("routines")
       .withIndex("by_active", (q) => q.eq("active", true))
@@ -111,7 +116,7 @@ export const logRoutinesToToday = mutation({
 
 // ── Recurring weekly series ───────────────────────────────────────────────────
 
-export const getRecurringEvents = query({
+export const getRecurringEvents = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("recurringEvents").withIndex("by_active", (q) => q.eq("active", true)).collect();
@@ -122,7 +127,7 @@ export const getRecurringEvents = query({
  * Create a weekly series rule. `days` is 0=Sun…6=Sat; `startDate` anchors the
  * series so it never generates occurrences in the past.
  */
-export const addRecurringEvent = mutation({
+export const addRecurringEvent = internalMutation({
   args: {
     title: v.string(),
     recurDays: v.array(v.number()),
@@ -135,8 +140,13 @@ export const addRecurringEvent = mutation({
     const title = args.title.trim();
     if (title.length === 0) throw new Error("Series needs a title");
     if (args.recurDays.length === 0) throw new Error("Pick at least one day");
-    if (args.recurDays.some((d) => d < 0 || d > 6)) throw new Error("Days must be 0 (Sun) – 6 (Sat)");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.startDate)) throw new Error("startDate must be YYYY-MM-DD");
+    checkWeekdays(args.recurDays);
+    if (!args.startDate) throw new Error("startDate must be YYYY-MM-DD");
+    checkDay(args.startDate, "startDate");
+    checkText(title, "Title");
+    checkText(args.category, "Category");
+    checkText(args.note, "Note", NOTES);
+    checkLink(args.link);
     return await ctx.db.insert("recurringEvents", {
       title,
       note: args.note,
@@ -158,10 +168,14 @@ export const addRecurringEvent = mutation({
  * without creating duplicates. Existing rows are never deleted or modified —
  * if you delete an occurrence by hand, re-running will bring it back.
  */
-export const materializeRecurring = mutation({
+export const materializeRecurring = ownerMutation({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
+    if (!from || !to) throw new Error("`from` and `to` are required");
+    checkDay(from, "from");
+    checkDay(to, "to");
     if (to < from) throw new Error("`to` must not be before `from`");
+    if (Date.parse(to) - Date.parse(from) > 370 * 86_400_000) throw new Error("A year at a time is the most this adds");
     const rules = await ctx.db
       .query("recurringEvents")
       .withIndex("by_active", (q) => q.eq("active", true))
@@ -216,7 +230,7 @@ export const materializeRecurring = mutation({
 
 // ── To-Do member: priority + due-date fields ──────────────────────────────────
 
-export const addTodoDetailed = mutation({
+export const addTodoDetailed = ownerMutation({
   args: {
     text: v.string(),
     category: v.string(),
@@ -227,9 +241,10 @@ export const addTodoDetailed = mutation({
   handler: async (ctx, args) => {
     const text = args.text.trim();
     if (text.length === 0) throw new Error("To-do needs text");
-    if (args.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(args.dueDate)) {
-      throw new Error("dueDate must be YYYY-MM-DD");
-    }
+    checkDay(args.dueDate, "Due date");
+    checkText(text, "To-do", NOTES);
+    checkText(args.category, "Category");
+    checkText(args.notes, "Notes", NOTES);
     const all = await ctx.db.query("todos").withIndex("by_order").collect();
     const maxOrder = all.reduce((m, t) => Math.max(m, t.order), 0);
     return await ctx.db.insert("todos", {
@@ -245,7 +260,7 @@ export const addTodoDetailed = mutation({
 });
 
 /** Patch the member-owned fields without disturbing text/category/order. */
-export const setTodoMeta = mutation({
+export const setTodoMeta = ownerMutation({
   args: {
     id: v.id("todos"),
     dueDate: v.optional(v.union(v.string(), v.null())),
@@ -255,19 +270,18 @@ export const setTodoMeta = mutation({
   handler: async (ctx, { id, dueDate, priority, notes }) => {
     const patch: Record<string, unknown> = {};
     if (dueDate !== undefined) {
-      if (dueDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-        throw new Error("dueDate must be YYYY-MM-DD or null");
-      }
-      patch.dueDate = dueDate === null ? undefined : dueDate;
+      checkDay(dueDate, "Due date");
+      patch.dueDate = dueDate || undefined;
     }
     if (priority !== undefined) patch.priority = priority;
+    checkText(notes, "Notes", NOTES);
     if (notes !== undefined) patch.notes = notes === null ? undefined : notes;
     await ctx.db.patch(id, patch);
   },
 });
 
 /** Toggle done and keep `completedAt` consistent with the flag. */
-export const setTodoDoneDetailed = mutation({
+export const setTodoDoneDetailed = ownerMutation({
   args: { id: v.id("todos"), done: v.boolean() },
   handler: async (ctx, { id, done }) => {
     await ctx.db.patch(id, { done, completedAt: done ? Date.now() : undefined });
@@ -276,7 +290,7 @@ export const setTodoDoneDetailed = mutation({
 
 // ── Check-In member: preferences + insights ───────────────────────────────────
 
-export const getCheckInRoutine = query({
+export const getCheckInRoutine = internalQuery({
   args: {},
   handler: async (ctx) => {
     const row = await ctx.db.query("checkInRoutine").first();
@@ -284,7 +298,7 @@ export const getCheckInRoutine = query({
   },
 });
 
-export const saveCheckInRoutine = mutation({
+export const saveCheckInRoutine = ownerMutation({
   args: {
     morningTime: v.string(),
     afternoonTime: v.string(),
@@ -305,7 +319,7 @@ export const saveCheckInRoutine = mutation({
 });
 
 /** Everything the Check-In panel needs, in one round trip. */
-export const getCheckInBoard = query({
+export const getCheckInBoard = ownerQuery({
   args: { today: v.string() },
   handler: async (ctx, { today }) => {
     const checkIns = await ctx.db.query("checkIns").withIndex("by_date").collect();
@@ -344,7 +358,7 @@ export const getCheckInBoard = query({
 });
 
 /** Backfill energy/focus on an existing check-in (or the one for `date`). */
-export const setCheckInMetrics = mutation({
+export const setCheckInMetrics = internalMutation({
   args: {
     date: v.string(),
     energy: v.optional(v.number()),
@@ -358,7 +372,10 @@ export const setCheckInMetrics = mutation({
       .withIndex("by_date", (q) => q.eq("date", date))
       .first();
     if (!existing) throw new Error(`No check-in for ${date}`);
-    await ctx.db.patch(existing._id, { energy: clamp(energy), focus: clamp(focus) });
+    await ctx.db.patch(existing._id, {
+      ...(energy !== undefined && { energy: clamp(energy) }),
+      ...(focus !== undefined && { focus: clamp(focus) }),
+    });
   },
 });
 
@@ -368,7 +385,7 @@ export const setCheckInMetrics = mutation({
  * One cross-domain read for the briefing card: today's schedule, open to-dos,
  * check-in streak, and the next concrete commitment.
  */
-export const getBriefing = query({
+export const getBriefing = ownerQuery({
   args: { today: v.string() },
   handler: async (ctx, { today }) => {
     const [allTodos, checkIns, events, routines, workouts] = await Promise.all([

@@ -9,12 +9,17 @@
  */
 
 import type * as aiAssistant from "../aiAssistant.js";
+import type * as aiUsage from "../aiUsage.js";
 import type * as checkIns from "../checkIns.js";
 import type * as dashboard from "../dashboard.js";
-import type * as financeDump from "../financeDump.js";
 import type * as fuel from "../fuel.js";
 import type * as http from "../http.js";
 import type * as jobLeads from "../jobLeads.js";
+import type * as lib_files from "../lib/files.js";
+import type * as lib_openrouter from "../lib/openrouter.js";
+import type * as lib_owner from "../lib/owner.js";
+import type * as lib_ownerId from "../lib/ownerId.js";
+import type * as lib_validate from "../lib/validate.js";
 import type * as memberData from "../memberData.js";
 import type * as memberLogic from "../memberLogic.js";
 import type * as savingsGoals from "../savingsGoals.js";
@@ -27,12 +32,17 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   aiAssistant: typeof aiAssistant;
+  aiUsage: typeof aiUsage;
   checkIns: typeof checkIns;
   dashboard: typeof dashboard;
-  financeDump: typeof financeDump;
   fuel: typeof fuel;
   http: typeof http;
   jobLeads: typeof jobLeads;
+  "lib/files": typeof lib_files;
+  "lib/openrouter": typeof lib_openrouter;
+  "lib/owner": typeof lib_owner;
+  "lib/ownerId": typeof lib_ownerId;
+  "lib/validate": typeof lib_validate;
   memberData: typeof memberData;
   memberLogic: typeof memberLogic;
   savingsGoals: typeof savingsGoals;

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
+import { useClerk } from "@clerk/nextjs";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { prettyTime } from "../../convex/memberLogic";
@@ -67,6 +68,7 @@ export default function DashboardPage() {
   const now = useClock();
   const searchRef = useRef<HTMLInputElement>(null);
   const gardenLog = useGardenLog();
+  const { signOut } = useClerk();
   const [netWorthHidden, setNetWorthHidden] = useState(true);
   /**
    * Id of the to-do currently showing its completion tick. The row leaves the
@@ -112,7 +114,6 @@ export default function DashboardPage() {
   const deleteFinanceFile = useMutation(api.dashboard.deleteFinanceFile);
   const upsertCourse      = useMutation(api.dashboard.upsertCourse);
   const setSchoolProgress = useMutation(api.dashboard.setSchoolProgress);
-  const seedSchoolData    = useMutation(api.dashboard.seedSchoolData);
   const upsertBook        = useMutation(api.dashboard.upsertBook);
   const logWorkout        = useMutation(api.dashboard.logWorkout);
   const addMissedDay      = useMutation(api.dashboard.addMissedDay);
@@ -380,7 +381,7 @@ export default function DashboardPage() {
   const appWindow = (
     <AppWindow app={shownApp} data={data} open={open} goHome={goHome} tabs={tabs}>
       {shownApp === "finances" && <FinancesSection isDark={isDark} accounts={accounts} financeFiles={financeFiles} upsertAccount={upsertAccount} generateUploadUrl={generateUploadUrl} saveFinanceFile={saveFinanceFile} deleteFinanceFile={deleteFinanceFile} />}
-      {shownApp === "school"   && <SchoolSection isDark={isDark} courses={courses} upsertCourse={upsertCourse} schoolProgress={wgu} setSchoolProgress={setSchoolProgress} seedSchoolData={seedSchoolData} />}
+      {shownApp === "school"   && <SchoolSection isDark={isDark} courses={courses} upsertCourse={upsertCourse} schoolProgress={wgu} setSchoolProgress={setSchoolProgress} />}
       {shownApp === "fitness"  && <WorkoutsSection isDark={isDark} workouts={workouts} logWorkout={logWorkout} workoutSchedule={workoutSchedule} workoutMissedDays={workoutMissedDays} addMissedDay={addMissedDay} removeMissedDay={removeMissedDay} />}
       {shownApp === "reading"  && <ReadingSection isDark={isDark} books={books} upsertBook={upsertBook} />}
       {shownApp === "projects" && <ProjectsSection isDark={isDark} projects={projects} upsertProject={upsertProject} deleteProject={deleteProject} />}
@@ -456,6 +457,7 @@ export default function DashboardPage() {
           <button type="button" onClick={toggleTheme}>Theme <em>{isDark ? <><Moon size={16} /> Night</> : <><Sun size={16} /> Day</>}</em></button>
           <button type="button" onClick={() => setNetWorthHidden((h) => !h)}>Balance on the home screen <em>{netWorthHidden ? "Hidden" : "Shown"}</em></button>
           <button type="button" onClick={() => setScreen("locked")}>Lock screen <em><ChevronRight size={17} /></em></button>
+          <button type="button" onClick={() => void signOut({ redirectUrl: "/sign-in" })}>Sign out <em><ChevronRight size={17} /></em></button>
         </div>
       )}
       {showAvatarEditor && (

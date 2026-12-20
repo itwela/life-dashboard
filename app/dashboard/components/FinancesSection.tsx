@@ -3,6 +3,7 @@
 import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useRef } from "react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
+import type { SaveResult } from "@/convex/lib/files";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
 
 const ACCENT = "#1ba25c";
@@ -15,7 +16,7 @@ const INVESTMENT_TYPES = [
   { value: "other", label: "Other" },
 ] as const;
 
-interface FinanceFileWithUrl extends Doc<"financeFiles"> {
+interface FinanceFileWithUrl extends Omit<Doc<"financeFiles">, "storageId"> {
   url: string | null;
 }
 
@@ -30,7 +31,7 @@ interface Props {
     investmentType?: string;
   }) => Promise<unknown>;
   generateUploadUrl: () => Promise<string>;
-  saveFinanceFile: (args: { name: string; storageId: Id<"_storage">; notes?: string }) => Promise<unknown>;
+  saveFinanceFile: (args: { name: string; storageId: Id<"_storage">; notes?: string }) => Promise<SaveResult>;
   deleteFinanceFile: (args: { id: Id<"financeFiles"> }) => Promise<unknown>;
   isDark?: boolean;
 }
@@ -62,6 +63,7 @@ export default function FinancesSection({
   const [accBalance, setAccBalance] = useState("");
   const [accInvestmentType, setAccInvestmentType] = useState<string>("brokerage");
   const [fileUploading, setFileUploading] = useState(false);
+  const [fileError, setFileError] = useState("");
   const [newFileName, setNewFileName] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<Id<"financeFiles"> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +122,7 @@ export default function FinancesSection({
     const file = e.target.files?.[0];
     if (!file || fileUploading) return;
     setFileUploading(true);
+    setFileError("");
     try {
       const url = await generateUploadUrl();
       const res = await fetch(url, {
@@ -129,14 +132,17 @@ export default function FinancesSection({
       });
       if (!res.ok) throw new Error("Upload failed");
       const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-      await saveFinanceFile({
+      const saved = await saveFinanceFile({
         name: newFileName.trim() || file.name,
         storageId,
         notes: undefined,
       });
+      if (!saved.ok) { setFileError(saved.error); return; }
       setNewFileName("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch {
+      setFileError("That upload didn't go through. Try again.");
     } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setFileUploading(false);
     }
   }
@@ -233,7 +239,7 @@ export default function FinancesSection({
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.PDF,image/*"
+              accept=".pdf,.doc,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif"
               onChange={handleFileSelect}
             />
             <button
@@ -244,6 +250,7 @@ export default function FinancesSection({
             >
               {fileUploading ? "Uploading…" : "+ Add file"}
             </button>
+            {fileError && <p role="alert" className="basis-full text-xs" style={{ color: "var(--os-bad)" }}>{fileError}</p>}
           </div>
           {financeFiles.length === 0 ? (
             <div className="flex-1 flex items-center justify-center">

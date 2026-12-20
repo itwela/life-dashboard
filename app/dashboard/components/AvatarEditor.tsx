@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { SaveResult } from "@/convex/lib/files";
 import { Upload, X } from "lucide-react";
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   currentTx: number;
   currentTy: number;
   generateUploadUrl: () => Promise<string>;
-  setAvatar: (a: { avatarStorageId: Id<"_storage">; scale: number; tx: number; ty: number }) => Promise<unknown>;
+  setAvatar: (a: { avatarStorageId: Id<"_storage">; scale: number; tx: number; ty: number }) => Promise<SaveResult>;
   updateAvatarTransform: (a: { scale: number; tx: number; ty: number }) => Promise<unknown>;
   onClose: () => void;
 }
@@ -29,6 +30,7 @@ export default function AvatarEditor({
   const [ty, setTy] = useState(currentTy || 0);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
@@ -41,13 +43,17 @@ export default function AvatarEditor({
     const file = e.target.files?.[0];
     if (!file || uploading) return;
     setUploading(true);
+    setError("");
     try {
       const url = await generateUploadUrl();
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      if (!res.ok) throw new Error();
       const { storageId } = await res.json();
       setPendingStorageId(storageId);
       setImgUrl(URL.createObjectURL(file));
       setScale(1); setTx(0); setTy(0);
+    } catch {
+      setError("That upload didn't go through. Try again.");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -72,10 +78,15 @@ export default function AvatarEditor({
 
   async function save() {
     setSaving(true);
+    setError("");
     try {
-      if (pendingStorageId) await setAvatar({ avatarStorageId: pendingStorageId, scale, tx, ty });
-      else await updateAvatarTransform({ scale, tx, ty });
+      if (pendingStorageId) {
+        const saved = await setAvatar({ avatarStorageId: pendingStorageId, scale, tx, ty });
+        if (!saved.ok) { setError(saved.error); setPendingStorageId(null); setImgUrl(currentUrl); return; }
+      } else await updateAvatarTransform({ scale, tx, ty });
       onClose();
+    } catch {
+      setError("That didn't save. Try again.");
     } finally { setSaving(false); }
   }
 
@@ -114,7 +125,8 @@ export default function AvatarEditor({
           </div>
         )}
 
-        <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} style={{ display: "none" }} />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif" onChange={handleFile} style={{ display: "none" }} />
+        {error && <p role="alert" style={{ margin: "14px 0 0", color: "var(--os-bad)", fontSize: "0.85rem" }}>{error}</p>}
         <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
           <button onClick={() => fileRef.current?.click()} disabled={uploading} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 8px", borderRadius: 12, border, background: "none", color: textMain, whiteSpace: "nowrap", fontWeight: 600, cursor: "pointer", fontSize: "0.9rem" }}>
             <Upload size={16} /> {uploading ? "Uploading…" : imgUrl ? "Change photo" : "Upload photo"}

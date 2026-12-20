@@ -3,6 +3,7 @@
 import { AppPanel } from "@/app/dashboard/os/ui";
 import { useRef, useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
+import type { SaveResult } from "@/convex/lib/files";
 import { Upload, Trash2, FileText, X } from "lucide-react";
 
 type DocItem = {
@@ -20,7 +21,7 @@ interface Props {
   isDark?: boolean;
   documents: DocItem[];
   generateUploadUrl: () => Promise<string>;
-  saveDocument: (args: { title: string; category?: string; storageId: Id<"_storage">; mimeType?: string; note?: string; issuedDate?: string }) => Promise<unknown>;
+  saveDocument: (args: { title: string; category?: string; storageId: Id<"_storage">; note?: string; issuedDate?: string }) => Promise<SaveResult>;
   updateDocument: (args: { id: Id<"documents">; title?: string; category?: string; issuedDate?: string }) => Promise<unknown>;
   deleteDocument: (args: { id: Id<"documents"> }) => Promise<unknown>;
 }
@@ -31,6 +32,7 @@ const ACCENT = "var(--os-focus)";
 export default function RecordsSection({ isDark = true, documents, generateUploadUrl, saveDocument, updateDocument, deleteDocument }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Certification");
   const [issuedDate, setIssuedDate] = useState("");
@@ -46,19 +48,23 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
     const file = e.target.files?.[0];
     if (!file || uploading) return;
     setUploading(true);
+    setUploadError("");
     try {
       const url = await generateUploadUrl();
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      if (!res.ok) throw new Error();
       const { storageId } = await res.json();
-      await saveDocument({
+      const saved = await saveDocument({
         title: title.trim() || file.name.replace(/\.[^.]+$/, ""),
         category,
         storageId,
-        mimeType: file.type,
         issuedDate: issuedDate || undefined,
       });
+      if (!saved.ok) { setUploadError(saved.error); return; }
       setTitle("");
       setIssuedDate("");
+    } catch {
+      setUploadError("That upload didn't go through. Try again.");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -90,7 +96,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
           title="Date received (optional)"
           style={{ padding: "10px 14px", borderRadius: 12, border, background: cardBg, color: textMain, fontSize: "0.9rem", colorScheme: isDark ? "dark" : "light" }}
         />
-        <input ref={fileRef} type="file" onChange={handleFile} style={{ display: "none" }} />
+        <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif" onChange={handleFile} style={{ display: "none" }} />
         <button
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
@@ -98,6 +104,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
         >
           <Upload size={16} /> {uploading ? "Uploading…" : "Upload record"}
         </button>
+        {uploadError && <p role="alert" style={{ flexBasis: "100%", margin: 0, color: "var(--os-bad)", fontSize: "0.85rem" }}>{uploadError}</p>}
       </div>
 
       {/* Grid */}

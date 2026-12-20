@@ -1,7 +1,7 @@
 "use client";
 
 import { AppPanel } from "@/app/dashboard/os/ui";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
 
@@ -20,7 +20,6 @@ interface Props {
   upsertCourse: (args: { id?: Id<"courses">; name: string; creditUnits: number; status: "not_started" | "in_progress" | "completed"; notes?: string }) => Promise<unknown>;
   schoolProgress: SchoolProgress;
   setSchoolProgress: (args: { totalCU: number; earnedCU: number; activeCount: number; termsCompleted: number; termsTotal: number }) => Promise<unknown>;
-  seedSchoolData: () => Promise<{ courses: number }>;
   isDark?: boolean;
 }
 
@@ -30,12 +29,9 @@ const statusMeta = {
   not_started: { label: "Not Started", color: "var(--os-ink-2)", bg: "rgba(148,163,184,0.12)" },
 };
 
-export default function SchoolSection({ courses, upsertCourse, schoolProgress, setSchoolProgress, seedSchoolData, isDark = true }: Props) {
+export default function SchoolSection({ courses, upsertCourse, schoolProgress, setSchoolProgress, isDark = true }: Props) {
   const [open, setOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
-  const [seedLoading, setSeedLoading] = useState(false);
-  const [seedSuccess, setSeedSuccess] = useState(false);
-  const [seedConfirming, setSeedConfirming] = useState(false);
   const [editing, setEditing] = useState<Doc<"courses"> | null>(null);
   const [name, setName]   = useState("");
   const [cu, setCu]       = useState("3");
@@ -94,48 +90,11 @@ export default function SchoolSection({ courses, upsertCourse, schoolProgress, s
     setProgressOpen(false);
   }
 
-  function handleSeedClick() {
-    if (seedConfirming) {
-      runSeed();
-      return;
-    }
-    setSeedConfirming(true);
-  }
-
-  async function runSeed() {
-    setSeedConfirming(false);
-    setSeedLoading(true);
-    setSeedSuccess(false);
-    try {
-      await seedSchoolData();
-      setSeedSuccess(true);
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Seed failed");
-    } finally {
-      setSeedLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!seedConfirming) return;
-    const t = setTimeout(() => setSeedConfirming(false), 4000);
-    return () => clearTimeout(t);
-  }, [seedConfirming]);
-
-  useEffect(() => {
-    if (!seedSuccess) return;
-    const t = setTimeout(() => setSeedSuccess(false), 2200);
-    return () => clearTimeout(t);
-  }, [seedSuccess]);
-
   return (
     <AppPanel
       note={"WGU, Software Engineering"}
       actions={
         <>
-          <button type="button" className="os-btn" data-quiet data-tone={seedSuccess ? "good" : seedConfirming ? "warn" : undefined} onClick={handleSeedClick} disabled={seedLoading}>
-            {seedLoading ? "Restoring…" : seedSuccess ? "Restored" : seedConfirming ? "Sure? Click again" : "Restore my WGU data"}
-          </button>
           <button type="button" className="os-btn" onClick={openAdd}>Add course</button>
         </>
       }

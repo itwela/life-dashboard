@@ -246,4 +246,12 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_order", ["order"]),
+
+  // One row: how many AI calls were made this minute and today (convex/aiUsage.ts).
+  aiUsage: defineTable({
+    minuteStart: v.number(),
+    minuteCount: v.number(),
+    dayStart: v.number(),
+    dayCount: v.number(),
+  }),
 });

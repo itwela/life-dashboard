@@ -12,7 +12,7 @@ interface Props {
   posts: Doc<"contentPosts">[];
   addContentPost: (args: { title: string; platform: string; type: "beat" | "video" | "article" | "other"; status: "idea" | "in_progress" | "published" }) => Promise<unknown>;
   updateContentPost: (args: { id: Id<"contentPosts">; status: "idea" | "in_progress" | "published"; publishedDate?: number; title?: string; notes?: string }) => Promise<unknown>;
-  expandContentIdea: (args: { title: string; platform: string; type: string; brainstorm: string }) => Promise<{ betterTitle: string; plan: string }>;
+  expandContentIdea: (args: { title: string; platform: string; type: string; brainstorm: string }) => Promise<{ ok: true; betterTitle: string; plan: string } | { ok: false; error: string }>;
   isDark?: boolean;
 }
 
@@ -120,11 +120,12 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
         type: editingPost.type,
         brainstorm: brainstorm.trim(),
       });
+      if (!result.ok) { setGenError(result.error); return; }
       setEditTitle(result.betterTitle);
       setEditNotes(result.plan);
       setBrainstorm("");
-    } catch (e) {
-      setGenError(e instanceof Error ? e.message : "Failed to generate. Try again.");
+    } catch {
+      setGenError("Failed to generate. Try again.");
     } finally {
       setGenerating(false);
     }

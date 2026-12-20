@@ -1,14 +1,17 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+import { OWNER_CLERK_USER_ID } from "./convex/lib/ownerId";
 
-// Everything except the sign-in/sign-up routes requires a signed-in user.
-// Combined with sign-ups disabled on the Clerk instance, only Itwela's pre-created
-// account can get in — the whole dashboard is private.
-const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+// Everything except these needs the owner's account, not just any signed-in one.
+// This gates the pages and the file route. The data is gated again, separately, by
+// Convex (convex/lib/owner.ts): that is the check that matters, since Convex can be
+// reached without going through this site.
+const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/not-you"]);
 
 export default clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
-    await auth.protect();
-  }
+  if (isPublicRoute(req)) return;
+  const { userId } = await auth.protect();
+  if (userId !== OWNER_CLERK_USER_ID) return NextResponse.redirect(new URL("/not-you", req.url));
 });
 
 export const config = {

@@ -21,8 +21,8 @@ export function useGardenLog() {
     try {
       const result = await chat({ message: text });
       setMessages((m) => [...m, { role: "assistant", text: result.text }]);
-    } catch (e) {
-      setMessages((m) => [...m, { role: "assistant", text: e instanceof Error ? e.message : "Something went wrong." }]);
+    } catch {
+      setMessages((m) => [...m, { role: "assistant", text: "Something went wrong. Try again." }]);
     } finally {
       setLoading(false);
     }

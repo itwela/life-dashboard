@@ -1,6 +1,7 @@
 // convex/jobLeads.ts (life-dashboard)
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
+import { ownerMutation, ownerQuery } from "./lib/owner";
 
 export const upsertFromSync = internalMutation({
   args: {
@@ -30,7 +31,7 @@ export const upsertFromSync = internalMutation({
   },
 });
 
-export const list = query({
+export const list = ownerQuery({
   args: {},
   handler: async (ctx) => {
     // Returns archived rows too (with `archived: true`) so CLI inspection still
@@ -47,9 +48,9 @@ function leadActivityAt(lead: { emailReceivedAt?: number; updatedAt: number }) {
 
 /**
  * Archive or unarchive one lead. The row is kept either way.
- * CLI: npx convex run jobLeads:setArchived '{"id":"<jobLeads id>","archived":true}'
+ * CLI: npm run -s dash -- jobLeads:setArchived '{"id":"<jobLeads id>","archived":true}'
  */
-export const setArchived = mutation({
+export const setArchived = ownerMutation({
   args: { id: v.id("jobLeads"), archived: v.boolean() },
   handler: async (ctx, { id, archived }) => {
     const existing = await ctx.db.get(id);
@@ -75,7 +76,7 @@ export const setArchived = mutation({
  *   npx convex run jobLeads:archiveStale '{"olderThanDays":60,"dryRun":true}'
  *   npx convex run jobLeads:archiveStale '{"olderThanDays":60,"statuses":["extracted","new","closed"]}'
  */
-export const archiveStale = mutation({
+export const archiveStale = internalMutation({
   args: {
     olderThanDays: v.number(),
     statuses: v.optional(v.array(v.string())),

@@ -1,12 +1,12 @@
 "use node";
 
-import { action } from "./_generated/server";
+import { ownerAction } from "./lib/owner";
 
 // Pull completed workout sessions from FuelLog (the fuel agent API) and return the
 // distinct ISO days (YYYY-MM-DD) worked out in the last `days`. Server-side so the
 // FuelLog API key never reaches the browser. FuelLog is the source of truth for what
 // Itwela actually did (he logs workouts there); the dashboard just reads it.
-export const getWorkoutDays = action({
+export const getWorkoutDays = ownerAction({
   args: {},
   handler: async (): Promise<{ days: string[] }> => {
     const key = process.env.FUEL_API_KEY;
@@ -18,6 +18,7 @@ export const getWorkoutDays = action({
     try {
       const res = await fetch(`${base}/agent/workouts`, {
         headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {
         console.error(`FuelLog /agent/workouts returned ${res.status}`);

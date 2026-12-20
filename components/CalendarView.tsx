@@ -491,7 +491,7 @@ export default function CalendarView({
                           + add note
                         </button>
                       )}
-                      {e.link && (
+                      {e.link && /^https?:\/\//i.test(e.link) && (
                         <a
                           href={e.link}
                           target="_blank"

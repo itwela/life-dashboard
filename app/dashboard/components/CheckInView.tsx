@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { ChevronLeft, ChevronRight, X, Sparkles } from "lucide-react";
 
@@ -73,6 +73,8 @@ export default function CheckInView() {
 
   const allCheckIns = useQuery(api.checkIns.list) ?? [];
   const addCheckIn  = useMutation(api.checkIns.add);
+  const polishJournal = useAction(api.aiAssistant.polishJournal);
+  const [polishError, setPolishError] = useState("");
 
   const checkInByDate = useMemo(() => {
     const m: Record<string, typeof allCheckIns[0]> = {};
@@ -168,25 +170,17 @@ export default function CheckInView() {
 
   async function handlePolish() {
     if (!journal.trim() || isPolishing) return;
+    const sent = journal;
     setIsPolishing(true);
+    setPolishError("");
     try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${process.env.NEXT_PUBLIC_OPENROUTER_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "arcee-ai/trinity-large-preview:free",
-          messages: [
-            { role: "system", content: "Fix grammar, punctuation, and capitalization. Keep voice/tone/meaning exactly. Return only cleaned text." },
-            { role: "user", content: journal },
-          ],
-          temperature: 0.1, max_tokens: 1000,
-        }),
-      });
-      const data = await res.json();
-      const cleaned = data.choices?.[0]?.message?.content?.trim();
-      if (cleaned) setJournal(cleaned);
-    } catch { /* silently fail */ }
-    finally { setIsPolishing(false); }
+      const { text, error } = await polishJournal({ journal: sent });
+      // Anything typed, or another day opened, while this was away wins over the reply.
+      if (text) setJournal((now) => (now === sent ? text : now));
+      else if (error) setPolishError(error);
+    } catch {
+      setPolishError("Couldn't polish that. Your entry is unchanged.");
+    } finally { setIsPolishing(false); }
   }
 
   function buildClaudeText(ds: string, entry: typeof allCheckIns[0]) {
@@ -494,6 +488,7 @@ export default function CheckInView() {
                           <Sparkles size={10} /> {isPolishing ? "..." : "Polish"}
                         </button>
                       </div>
+                      {polishError && <p role="alert" style={{ margin: 0, color: "var(--os-bad)", fontSize: "0.8rem" }}>{polishError}</p>}
 
                       {/* Tags */}
                       <div>

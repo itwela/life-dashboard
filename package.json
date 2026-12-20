@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "dev:convex": "convex dev",
+    "test": "vitest run",
+    "dash": "node scripts/dash.mjs",
     "build": "next build",
     "start": "next start",
     "setup": "convex dev --once"
@@ -15,17 +17,20 @@
     "gsap": "^3.14.2",
     "lucide-react": "^1.17.0",
     "motion": "^12.36.0",
-    "next": "16.1.6",
+    "next": "^16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "recharts": "^2.15.0"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "convex-test": "^0.0.76",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }
