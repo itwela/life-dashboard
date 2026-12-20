@@ -15,7 +15,7 @@ const EMOTIONS: { label: string; color: string }[] = [
   { label: "Meh",         color: "#f97316" },
   { label: "Heavy",       color: "#818cf8" },
   { label: "Numb",        color: "#94a3b8" },
-  { label: "Sad",         color: "#3b82f6" },
+  { label: "Sad",         color: "var(--os-info)" },
   { label: "Angry",       color: "#f87171" },
   { label: "Lost",        color: "#c084fc" },
 ];
@@ -54,7 +54,7 @@ function toDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
 
-export default function CheckInView({ onClose }: { onClose: () => void }) {
+export default function CheckInView() {
   const today = toDateStr(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
   const [calMonth, setCalMonth] = useState(() => {
@@ -104,11 +104,16 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
   const dayRefs = useRef<Record<string, HTMLDivElement|null>>({});
   const feedRef = useRef<HTMLDivElement>(null);
 
-  function scrollToDate(ds: string) {
-    dayRefs.current[ds]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function scrollToDate(ds: string, behavior: ScrollBehavior = "smooth") {
+    const day = dayRefs.current[ds];
+    // Scroll the feed itself: scrollIntoView would also drag the window it sits in.
+    if (day) feedRef.current?.scrollTo({ top: day.offsetTop, behavior });
   }
 
-  useEffect(() => { setTimeout(() => scrollToDate(today), 150); }, []);
+  useEffect(() => {
+    const t = setTimeout(() => scrollToDate(today, "instant"), 0);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const feed = feedRef.current; if (!feed) return;
@@ -208,114 +213,42 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
     setSavedDate(ds); setEditingDate(null); resetForm();
   }
 
-  // Shared styles using CSS vars so they automatically adapt to dark/light
-  const glass: React.CSSProperties = {
-    background: "var(--glass-bg)",
-    backdropFilter: "blur(12px) saturate(1.8)",
-    WebkitBackdropFilter: "blur(12px) saturate(1.8)",
-    border: "1px solid var(--glass-border)",
-  };
-
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed", inset: 0, zIndex: 50,
-        display: "flex", flexDirection: "column",
-        background: "rgba(0,0,0,0.35)",
-        // No backdrop blur here: the panel below already blurs the same area at
-        // 20px, and a second viewport-sized blur over the autoplaying background
-        // video forces both layers to re-composite every frame. The scrim alone
-        // still dims the content behind.
-        fontFamily: "var(--font-inter)",
-      }}>
-      {/* Inner panel */}
-      <div
-        onClick={e => e.stopPropagation()}
-        style={{
-        position: "absolute", inset: "20px",
-        borderRadius: 32, overflow: "hidden",
-        display: "flex", flexDirection: "column",
-        background: "var(--glass-bg)",
-        backdropFilter: "blur(20px) saturate(1.8)",
-        WebkitBackdropFilter: "blur(20px) saturate(1.8)",
-        border: "1px solid var(--glass-border)",
-        boxShadow: "0 24px 80px rgba(0,0,0,0.2), 0 8px 32px rgba(0,0,0,0.1)",
-      }}>
-
-        {/* Header */}
-        <div style={{
-          flexShrink: 0, display: "flex", alignItems: "center",
-          justifyContent: "space-between", padding: "0 28px", height: 64,
-          borderBottom: "1px solid var(--glass-border)",
-        }}>
-          <button onClick={onClose} style={{
-            background: "rgba(0,0,0,0.04)", border: "none", borderRadius: 100,
-            padding: "8px 16px", cursor: "pointer", fontSize: "0.875rem",
-            fontWeight: 500, color: "var(--text-muted)",
-            display: "flex", alignItems: "center", gap: 6,
-            transition: "all 0.3s ease",
-            fontFamily: "var(--font-inter)",
-          }}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "var(--text-main)"; (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.08)"; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.04)"; }}
-          >
-            <ChevronLeft size={16} /> Back
-          </button>
-          <span style={{ fontSize: "1rem", fontWeight: 600, color: "var(--text-main)", letterSpacing: "-0.02em" }}>
-            Check-In
-          </span>
-          <button onClick={onClose} style={{
-            width: 36, height: 36, borderRadius: "50%", border: "none",
-            background: "rgba(0,0,0,0.04)", cursor: "pointer",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            transition: "all 0.3s ease",
-          }}
-            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.08)"; }}
-            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.04)"; }}
-          >
-            <X size={16} color="var(--text-muted)" />
-          </button>
-        </div>
-
+    <div className="ci">
         {/* Body */}
-        <div style={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+        <div className="ci-body">
 
           {/* LEFT — Calendar */}
-          <div style={{
-            flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-            padding: "24px 20px", overflow: "hidden",
-            borderRight: "1px solid var(--glass-border)",
-          }}>
+          <div className="ci-cal">
             {/* Month nav */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
               <button onClick={() => setCalMonth(c => ({ year: c.month===0?c.year-1:c.year, month: c.month===0?11:c.month-1 }))} style={{
-                width: 36, height: 36, borderRadius: "50%", border: "1px solid var(--glass-border)",
+                width: 36, height: 36, borderRadius: "50%", border: "1px solid var(--os-line)",
                 background: "transparent", cursor: "pointer",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: "var(--text-muted)", transition: "all 0.3s ease",
+                color: "var(--os-ink-2)", transition: "background-color 0.3s ease",
               }}
-                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.04)"; (e.currentTarget as HTMLElement).style.color = "var(--text-main)"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "var(--os-card-2)"; (e.currentTarget as HTMLElement).style.color = "var(--os-ink)"; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--os-ink-2)"; }}
               ><ChevronLeft size={16} /></button>
-              <span style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--text-main)", letterSpacing: "-0.02em" }}>
+              <span style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--os-ink)", letterSpacing: "-0.02em" }}>
                 {monthLabel}
               </span>
               <button onClick={() => setCalMonth(c => ({ year: c.month===11?c.year+1:c.year, month: c.month===11?0:c.month+1 }))} style={{
-                width: 36, height: 36, borderRadius: "50%", border: "1px solid var(--glass-border)",
+                width: 36, height: 36, borderRadius: "50%", border: "1px solid var(--os-line)",
                 background: "transparent", cursor: "pointer",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: "var(--text-muted)", transition: "all 0.3s ease",
+                color: "var(--os-ink-2)", transition: "background-color 0.3s ease",
               }}
-                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(0,0,0,0.04)"; (e.currentTarget as HTMLElement).style.color = "var(--text-main)"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "var(--os-card-2)"; (e.currentTarget as HTMLElement).style.color = "var(--os-ink)"; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--os-ink-2)"; }}
               ><ChevronRight size={16} /></button>
             </div>
 
             {/* Day labels */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 8 }}>
               {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
-                <div key={d} style={{ textAlign: "center", padding: "4px 0", fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)", letterSpacing: "0.06em" }}>{d}</div>
+                <div key={d} style={{ textAlign: "center", padding: "4px 0", fontSize: "0.7rem", fontWeight: 600, color: "var(--os-ink-2)", letterSpacing: "0.06em" }}>{d}</div>
               ))}
             </div>
 
@@ -333,19 +266,19 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                   <button key={i} onClick={() => selectCalDay(day)} style={{
                     borderRadius: 14, border: isSelected
                       ? `2px solid ${primaryColor ? rgba(primaryColor, 0.5) : "#3b82f6"}`
-                      : isToday ? "1.5px solid rgba(59,130,246,0.3)" : "1px solid var(--glass-border)",
+                      : isToday ? "1.5px solid rgba(59,130,246,0.3)" : "1px solid var(--os-line)",
                     background: isSelected
                       ? entry ? emotionCalBg(entry.emotions, true) : "rgba(59,130,246,0.08)"
                       : entry ? emotionCalBg(entry.emotions, false) : "transparent",
                     cursor: "pointer", display: "flex", flexDirection: "column",
                     alignItems: "center", justifyContent: "center",
                     padding: "8px 4px", gap: 4,
-                    transition: "all 0.25s ease",
+                    transition: "background-color 0.25s ease",
                     minHeight: 56,
                   }}>
                     <span style={{
                       fontSize: "0.9rem", fontWeight: isToday ? 700 : isSelected ? 600 : 400,
-                      color: isSelected && primaryColor ? primaryColor : isToday ? "#3b82f6" : "var(--text-main)",
+                      color: isSelected && primaryColor ? `color-mix(in srgb, ${primaryColor} 55%, var(--os-ink))` : isToday ? "var(--os-info)" : "var(--os-ink)",
                       lineHeight: 1,
                     }}>{day}</span>
                     {entry && (
@@ -364,18 +297,15 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
             <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: "6px 12px" }}>
               {EMOTIONS.map(e => (
                 <div key={e.label} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: e.color, boxShadow: `0 0 4px ${e.color}80` }} />
-                  <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 500 }}>{e.label}</span>
+                  <div style={{ width: 7, height: 7, borderRadius: "50%", background: e.color }} />
+                  <span style={{ fontSize: "0.65rem", color: "var(--os-ink-2)", fontWeight: 500 }}>{e.label}</span>
                 </div>
               ))}
             </div>
           </div>
 
           {/* RIGHT — Snap feed */}
-          <div ref={feedRef} style={{
-            width: 360, minWidth: 360, overflowY: "scroll",
-            scrollSnapType: "y mandatory", WebkitOverflowScrolling: "touch" as "touch",
-          }}>
+          <div ref={feedRef} className="ci-feed hide-scrollbar">
             {feedDays.map(ds => {
               const entry = checkInByDate[ds];
               const isSelected = ds === selectedDate;
@@ -395,7 +325,7 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                     scrollSnapAlign: "start", height: "100%", minHeight: "100%",
                     display: "flex", flexDirection: "column",
                     background: entry ? emotionFeedBg(entry.emotions) : "transparent",
-                    borderLeft: `3px solid ${isSelected ? (primaryColor ? rgba(primaryColor, 0.5) : "#3b82f6") : "var(--glass-border)"}`,
+                    borderLeft: `3px solid ${isSelected ? (primaryColor ? rgba(primaryColor, 0.5) : "#3b82f6") : "var(--os-line)"}`,
                     cursor: isFormOpen ? "default" : "pointer",
                     transition: "border-color 0.3s ease",
                   }}
@@ -404,29 +334,29 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 20px 12px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       {primaryColor && (
-                        <div style={{ width: 10, height: 10, borderRadius: "50%", background: primaryColor, boxShadow: `0 0 8px ${primaryColor}`, flexShrink: 0 }} />
+                        <div style={{ width: 10, height: 10, borderRadius: "50%", background: primaryColor, flexShrink: 0 }} />
                       )}
                       <div>
-                        <p style={{ margin: 0, fontSize: "1.4rem", fontWeight: 700, color: "var(--text-main)", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
+                        <p style={{ margin: 0, fontSize: "1.4rem", fontWeight: 700, color: "var(--os-ink)", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
                           {isToday ? "Today" : `${dayName} ${d}`}
                         </p>
-                        {entry && <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "capitalize" }}>{entry.timeOfDay}</p>}
+                        {entry && <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--os-ink-2)", textTransform: "capitalize" }}>{entry.timeOfDay}</p>}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
                       {entry && !isFormOpen && (
                         <button onClick={e => { e.stopPropagation(); setSelectedDate(ds); startEdit(ds); }} style={{
-                          background: "rgba(0,0,0,0.04)", border: "1px solid var(--glass-border)", borderRadius: 100,
-                          padding: "4px 12px", fontSize: "0.75rem", fontWeight: 500, color: "var(--text-muted)",
-                          cursor: "pointer", transition: "all 0.2s ease",
+                          background: "var(--os-card-2)", border: "1px solid var(--os-line)", borderRadius: 100,
+                          padding: "4px 12px", fontSize: "0.75rem", fontWeight: 500, color: "var(--os-ink-2)",
+                          cursor: "pointer", transition: "background-color 0.2s ease",
                         }}>Edit</button>
                       )}
                       {isFormOpen && (
                         <button onClick={e => { e.stopPropagation(); setEditingDate(null); resetForm(); }} style={{
-                          width: 28, height: 28, borderRadius: "50%", border: "1px solid var(--glass-border)",
-                          background: "rgba(0,0,0,0.04)", cursor: "pointer",
+                          width: 28, height: 28, borderRadius: "50%", border: "1px solid var(--os-line)",
+                          background: "var(--os-card-2)", cursor: "pointer",
                           display: "flex", alignItems: "center", justifyContent: "center",
-                        }}><X size={12} color="var(--text-muted)" /></button>
+                        }}><X size={12} color="var(--os-ink-2)" /></button>
                       )}
                     </div>
                   </div>
@@ -447,10 +377,10 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                       </div>
                       {entry.journal && (
                         <p style={{
-                          fontSize: "0.875rem", color: "var(--text-main)", lineHeight: 1.65,
+                          fontSize: "0.875rem", color: "var(--os-ink)", lineHeight: 1.65,
                           display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical" as "vertical", overflow: "hidden",
                           padding: "12px 14px", borderRadius: 16,
-                          background: "rgba(0,0,0,0.03)", border: "1px solid var(--glass-border)",
+                          background: "var(--os-card-2)", border: "1px solid var(--os-line)",
                         }}>{entry.journal}</p>
                       )}
                       {entry.tags?.length ? (
@@ -459,20 +389,20 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                             <span key={t} style={{
                               fontSize: "0.7rem", padding: "3px 10px", borderRadius: 100,
                               background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
-                              color: "#3b82f6", fontWeight: 500,
+                              color: "var(--os-info)", fontWeight: 500,
                             }}>#{t}</span>
                           ))}
                         </div>
                       ) : null}
                       <button onClick={e => handleCopyForClaude(e, ds, entry)} style={{
                         padding: "8px 0", borderRadius: 12,
-                        background: copiedDate===ds ? "rgba(59,130,246,0.06)" : "rgba(0,0,0,0.03)",
-                        border: copiedDate===ds ? "1px solid rgba(59,130,246,0.25)" : "1px solid var(--glass-border)",
-                        color: copiedDate===ds ? "#3b82f6" : "var(--text-muted)",
+                        background: copiedDate===ds ? "rgba(59,130,246,0.06)" : "var(--os-card-2)",
+                        border: copiedDate===ds ? "1px solid rgba(59,130,246,0.25)" : "1px solid var(--os-line)",
+                        color: copiedDate===ds ? "var(--os-info)" : "var(--os-ink-2)",
                         fontSize: "0.75rem", fontWeight: 500, cursor: "pointer",
-                        transition: "all 0.2s ease", fontFamily: "var(--font-inter)",
+                        transition: "background-color 0.2s ease", fontFamily: "var(--font-ui)",
                       }}>
-                        {copiedDate===ds ? "✓ Copied for Claude" : "Copy for Claude"}
+                        {copiedDate===ds ? "Copied for Claude" : "Copy for Claude"}
                       </button>
                     </div>
                   )}
@@ -480,7 +410,7 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                   {/* Empty */}
                   {!entry && !isFormOpen && (
                     <div style={{ padding: "0 20px 20px" }}>
-                      <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", fontStyle: "italic" }}>No entry — tap to log</p>
+                      <p style={{ fontSize: "0.9rem", color: "var(--os-ink-2)", fontStyle: "italic" }}>No entry — tap to log</p>
                     </div>
                   )}
 
@@ -491,8 +421,8 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                       gap: 14, overflowY: "auto", flex: 1,
                     }}>
                       {justSaved && (
-                        <div style={{ textAlign: "center", padding: "6px 12px", borderRadius: 10, background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.2)", color: "#3b82f6", fontSize: "0.75rem", fontWeight: 500 }}>
-                          Saved ✓
+                        <div style={{ textAlign: "center", padding: "6px 12px", borderRadius: 10, background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.2)", color: "var(--os-info)", fontSize: "0.75rem", fontWeight: 500 }}>
+                          Saved
                         </div>
                       )}
 
@@ -501,17 +431,17 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                         {(["morning","afternoon","night"] as const).map(t => (
                           <button key={t} onClick={() => setTimeOfDay(t)} style={{
                             flex: 1, padding: "8px 4px", borderRadius: 12, border: "none",
-                            background: timeOfDay===t ? "#3b82f6" : "rgba(0,0,0,0.04)",
-                            color: timeOfDay===t ? "#fff" : "var(--text-muted)",
+                            background: timeOfDay===t ? "#3b82f6" : "var(--os-card-2)",
+                            color: timeOfDay===t ? "#fff" : "var(--os-ink-2)",
                             fontSize: "0.75rem", fontWeight: 500, cursor: "pointer", textTransform: "capitalize",
-                            transition: "all 0.25s ease", fontFamily: "var(--font-inter)",
+                            transition: "background-color 0.25s ease", fontFamily: "var(--font-ui)",
                           }}>{t}</button>
                         ))}
                       </div>
 
                       {/* Emotions */}
                       <div>
-                        <p style={{ margin: "0 0 8px", fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)", letterSpacing: "0.05em", textTransform: "uppercase" }}>
+                        <p style={{ margin: "0 0 8px", fontSize: "0.7rem", fontWeight: 600, color: "var(--os-ink-2)", letterSpacing: "0.05em", textTransform: "uppercase" }}>
                           Feeling — pick up to 3
                         </p>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -522,11 +452,11 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                               <button key={e.label} onClick={() => toggleEmotion(e.label)} style={{
                                 display: "flex", alignItems: "center", gap: 5,
                                 padding: "5px 12px", borderRadius: 100,
-                                background: sel ? rgba(e.color, 0.12) : "rgba(0,0,0,0.03)",
-                                border: sel ? `1.5px solid ${rgba(e.color, 0.4)}` : "1px solid var(--glass-border)",
-                                color: sel ? e.color : "var(--text-muted)",
+                                background: sel ? rgba(e.color, 0.12) : "var(--os-card-2)",
+                                border: sel ? `1.5px solid ${rgba(e.color, 0.4)}` : "1px solid var(--os-line)",
+                                color: sel ? e.color : "var(--os-ink-2)",
                                 fontSize: "0.8rem", fontWeight: sel ? 600 : 400, cursor: "pointer",
-                                transition: "all 0.2s ease", fontFamily: "var(--font-inter)",
+                                transition: "background-color 0.2s ease", fontFamily: "var(--font-ui)",
                               }}>
                                 {sel && <span style={{ fontSize: "0.65rem", fontWeight: 700, opacity: 0.6 }}>{idx+1}</span>}
                                 {e.label}
@@ -545,12 +475,12 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                             width: "100%", borderRadius: 16, padding: "12px 14px 36px",
                             resize: "none", outline: "none", boxSizing: "border-box",
                             fontSize: "0.875rem", lineHeight: 1.6,
-                            background: "rgba(0,0,0,0.04)", border: "1.5px solid var(--glass-border)",
-                            color: "var(--text-main)", fontFamily: "var(--font-inter)",
+                            background: "var(--os-card-2)", border: "1.5px solid var(--os-line)",
+                            color: "var(--os-ink)", fontFamily: "var(--font-ui)",
                             transition: "border-color 0.2s ease",
                           }}
                           onFocus={e => e.target.style.borderColor = "rgba(59,130,246,0.4)"}
-                          onBlur={e => e.target.style.borderColor = "var(--glass-border)"}
+                          onBlur={e => e.target.style.borderColor = "var(--os-line)"}
                         />
                         <button onClick={handlePolish} disabled={!journal.trim()||isPolishing} style={{
                           position: "absolute", bottom: 10, right: 10,
@@ -559,7 +489,7 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                           background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
                           color: isPolishing ? "rgba(59,130,246,0.4)" : "#3b82f6",
                           fontSize: "0.7rem", fontWeight: 500, cursor: !journal.trim()||isPolishing ? "not-allowed" : "pointer",
-                          fontFamily: "var(--font-inter)",
+                          fontFamily: "var(--font-ui)",
                         }}>
                           <Sparkles size={10} /> {isPolishing ? "..." : "Polish"}
                         </button>
@@ -573,7 +503,7 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                               display: "flex", alignItems: "center", gap: 4,
                               padding: "4px 10px", borderRadius: 100,
                               background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
-                              color: "#3b82f6", fontSize: "0.75rem", fontWeight: 500, cursor: "pointer",
+                              color: "var(--os-info)", fontSize: "0.75rem", fontWeight: 500, cursor: "pointer",
                             }}>
                               #{t} <X size={10} />
                             </button>
@@ -584,22 +514,22 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
                           style={{
                             width: "100%", borderRadius: 12, padding: "8px 12px", boxSizing: "border-box",
                             fontSize: "0.8rem", outline: "none",
-                            background: "rgba(0,0,0,0.04)", border: "1px solid var(--glass-border)",
-                            color: "var(--text-main)", fontFamily: "var(--font-inter)",
+                            background: "var(--os-card-2)", border: "1px solid var(--os-line)",
+                            color: "var(--os-ink)", fontFamily: "var(--font-ui)",
                             transition: "border-color 0.2s ease",
                           }}
                           onFocus={e => e.target.style.borderColor = "rgba(59,130,246,0.3)"}
-                          onBlur={e => e.target.style.borderColor = "var(--glass-border)"}
+                          onBlur={e => e.target.style.borderColor = "var(--os-line)"}
                         />
                       </div>
 
                       {/* Save */}
                       <button onClick={() => handleSave(ds)} disabled={!selectedEmotions.length} style={{
                         width: "100%", padding: "12px", borderRadius: 16, border: "none",
-                        background: selectedEmotions.length ? "#3b82f6" : "rgba(0,0,0,0.04)",
-                        color: selectedEmotions.length ? "#fff" : "var(--text-muted)",
+                        background: selectedEmotions.length ? "#3b82f6" : "var(--os-card-2)",
+                        color: selectedEmotions.length ? "#fff" : "var(--os-ink-2)",
                         fontSize: "0.9rem", fontWeight: 600, cursor: selectedEmotions.length ? "pointer" : "not-allowed",
-                        transition: "all 0.3s ease", fontFamily: "var(--font-inter)",
+                        transition: "background-color 0.3s ease", fontFamily: "var(--font-ui)",
                         letterSpacing: "-0.01em",
                       }}>
                         Save entry
@@ -611,7 +541,6 @@ export default function CheckInView({ onClose }: { onClose: () => void }) {
             })}
           </div>
         </div>
-      </div>
     </div>
   );
 }

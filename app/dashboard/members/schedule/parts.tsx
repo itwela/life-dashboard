@@ -42,16 +42,16 @@ export function statusOf(ev: Doc<"calendarEvents">): EventStatus {
 }
 
 export const STATUS_META: Record<EventStatus, { label: string; color: string }> = {
-  todo: { label: "To do", color: "#60a5fa" },
-  in_progress: { label: "In progress", color: "#fbbf24" },
-  done: { label: "Done", color: "#34d399" },
+  todo: { label: "To do", color: "var(--os-info)" },
+  in_progress: { label: "In progress", color: "var(--os-warn)" },
+  done: { label: "Done", color: "var(--os-good)" },
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  class: "#60a5fa",
+  class: "var(--os-info)",
   work: "#818cf8",
-  health: "#34d399",
-  personal: "#fbbf24",
+  health: "var(--os-good)",
+  personal: "var(--os-warn)",
   focus: "#3b82f6",
 };
 
@@ -62,11 +62,7 @@ export function categoryColor(category?: string): string {
 
 /** "#3b82f6" → "rgba(59, 130, 246, 0.2)". */
 export function hexAlpha(hex: string, alpha: number): string {
-  const raw = hex.replace("#", "");
-  const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
-  const n = Number.parseInt(full, 16);
-  if (!Number.isFinite(n)) return hex;
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  return `color-mix(in srgb, ${hex} ${Math.round(alpha * 100)}%, transparent)`;
 }
 
 /** 135 → "2h 15m", 45 → "45m", 120 → "2h". */
@@ -113,13 +109,13 @@ export type NextUp =
 // ── Next up banner ─────────────────────────────────────────────────────────────
 
 export function NextUpBanner({ next, isDark }: { next: NextUp; isDark: boolean }) {
-  const main = isDark ? "text-white" : "text-black";
-  const muted = isDark ? "text-white/50" : "text-black/50";
+  const main = "text-[var(--os-ink)]";
+  const muted = "text-[var(--os-ink-2)]";
 
   const wrap = {
     background: isDark
-      ? "linear-gradient(135deg, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0.05) 70%)"
-      : "linear-gradient(135deg, rgba(59,130,246,0.14) 0%, rgba(59,130,246,0.03) 70%)",
+      ? "rgba(59,130,246,0.22)"
+      : "rgba(59,130,246,0.14)",
     border: `1px solid rgba(59,130,246,${isDark ? 0.34 : 0.24})`,
     borderRadius: 20,
   };
@@ -136,7 +132,7 @@ export function NextUpBanner({ next, isDark }: { next: NextUp; isDark: boolean }
     title = "No timed events";
     sub = "All-day items only — the timeline is clear.";
   } else if (next.state === "done") {
-    icon = <Check size={18} style={{ color: "#34d399" }} />;
+    icon = <Check size={18} style={{ color: "var(--os-good)" }} />;
     title = "Done for today";
     sub = "Every timed event has wrapped up.";
   } else if (next.state === "now") {
@@ -166,8 +162,8 @@ export function NextUpBanner({ next, isDark }: { next: NextUp; isDark: boolean }
       </div>
       {badge ? (
         <span
-          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full ${next.state === "now" ? "animate-pulse" : ""}`}
-          style={{ background: "#f87171", color: "#fff" }}
+          className={`shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full `}
+          style={{ background: "var(--os-bad)", color: "#fff" }}
         >
           {badge}
         </span>
@@ -179,9 +175,9 @@ export function NextUpBanner({ next, isDark }: { next: NextUp; isDark: boolean }
 // ── All-day chips ──────────────────────────────────────────────────────────────
 
 export function AllDayChips({ events, isDark }: { events: Doc<"calendarEvents">[]; isDark: boolean }) {
-  const muted = isDark ? "text-white/40" : "text-black/40";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const border = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+  const muted = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
 
   if (events.length === 0) {
     return <p className={`text-xs ${muted}`}>No all-day items today.</p>;
@@ -196,7 +192,7 @@ export function AllDayChips({ events, isDark }: { events: Doc<"calendarEvents">[
           <span
             key={ev._id}
             className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full ${done ? "opacity-60" : ""}`}
-            style={{ background: rowFill, border, color: isDark ? "rgba(255,255,255,0.82)" : "rgba(0,0,0,0.78)" }}
+            style={{ background: rowFill, border, color: "var(--os-ink)" }}
             title={ev.note ?? ev.title}
           >
             <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: done ? "rgba(148,163,184,0.7)" : color }} />
@@ -223,10 +219,10 @@ export function Timeline({
   onAddEvent: () => void;
 }) {
   const total = HOUR_END - HOUR_START;
-  const axis = isDark ? "text-white/30" : "text-black/30";
-  const grid = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const border = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+  const axis = "text-[var(--os-ink-2)]";
+  const grid = "var(--os-card-2)";
+  const rowFill = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
   const pct = (mins: number) => ((mins - HOUR_START) / total) * 100;
 
   const hours: number[] = [];
@@ -284,12 +280,12 @@ export function Timeline({
             >
               <p
                 className={`font-semibold truncate ${done ? "line-through" : ""}`}
-                style={{ color: isDark ? "rgba(255,255,255,0.92)" : "rgba(0,0,0,0.88)" }}
+                style={{ color: "var(--os-ink)" }}
               >
                 {item.ev.title}
               </p>
               {!compact ? (
-                <p className="truncate" style={{ color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)" }}>
+                <p className="truncate" style={{ color: "var(--os-ink-2)" }}>
                   {timeRange(item.ev.startTime, item.ev.endTime)}
                   {item.ev.location ? ` · ${item.ev.location}` : ""}
                 </p>
@@ -300,8 +296,8 @@ export function Timeline({
 
         {nowMin !== null && nowMin >= HOUR_START && nowMin <= HOUR_END ? (
           <div className="absolute left-0 right-0 z-20 pointer-events-none" style={{ top: `${pct(nowMin)}%` }}>
-            <div style={{ height: 1.5, background: "#f87171" }} />
-            <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full" style={{ background: "#f87171" }} />
+            <div style={{ height: 1.5, background: "var(--os-bad)" }} />
+            <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full" style={{ background: "var(--os-bad)" }} />
           </div>
         ) : null}
       </div>
@@ -325,9 +321,9 @@ export function AgendaRow({
   const status = statusOf(ev);
   const meta = STATUS_META[status];
   const color = categoryColor(ev.category);
-  const muted = isDark ? "text-white/40" : "text-black/40";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const border = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+  const muted = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
   const live = !done && span !== null && nowMin !== null && nowMin >= span.start && nowMin < span.end;
 
   return (
@@ -337,10 +333,10 @@ export function AgendaRow({
         style={{ background: done ? "rgba(148,163,184,0.6)" : color }}
       />
       <div className="min-w-0 flex-1">
-        <p className={`text-sm font-medium truncate ${done ? "line-through" : ""} ${isDark ? "text-white/90" : "text-black/85"}`}>
+        <p className={`text-sm font-medium truncate ${done ? "line-through" : ""} ${"text-[var(--os-ink)]"}`}>
           {ev.title}
           {live ? (
-            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle" style={{ background: "#f87171", color: "#fff" }}>
+            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle" style={{ background: "var(--os-bad)", color: "#fff" }}>
               NOW
             </span>
           ) : null}
@@ -377,9 +373,9 @@ export function RoutineRow({
   onDelete: (id: Id<"routines">) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const muted = isDark ? "text-white/40" : "text-black/40";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const border = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+  const muted = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
   const runsToday = routine.days.includes(todayWeekday);
   const time = routine.startTime
     ? routine.endTime
@@ -390,7 +386,7 @@ export function RoutineRow({
   return (
     <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-[16px]" style={{ background: rowFill, border, opacity: routine.active ? 1 : 0.55 }}>
       <div className="min-w-0 flex-1">
-        <p className={`text-sm font-medium truncate ${routine.active ? "" : "line-through"} ${isDark ? "text-white/90" : "text-black/85"}`}>
+        <p className={`text-sm font-medium truncate ${routine.active ? "" : "line-through"} ${"text-[var(--os-ink)]"}`}>
           {routine.title}
           {runsToday ? (
             <span className="ml-2 text-[10px] font-semibold" style={{ color: ACCENT }}>
@@ -412,7 +408,7 @@ export function RoutineRow({
                 className="w-4 h-4 rounded-full text-[9px] font-semibold flex items-center justify-center"
                 style={{
                   background: on ? hexAlpha(ACCENT, 0.2) : "transparent",
-                  color: on ? ACCENT : isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)",
+                  color: on ? ACCENT : "var(--os-ink-2)",
                   border: idx === todayWeekday ? `1px solid ${hexAlpha(ACCENT, 0.8)}` : "1px solid transparent",
                 }}
               >
@@ -435,7 +431,7 @@ export function RoutineRow({
 
       {confirming ? (
         <span className="shrink-0 flex items-center gap-1">
-          <span className="text-[11px]" style={{ color: "#f87171" }}>
+          <span className="text-[11px]" style={{ color: "var(--os-bad)" }}>
             Delete?
           </span>
           <button

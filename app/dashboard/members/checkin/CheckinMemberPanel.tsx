@@ -1,5 +1,6 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useMemo } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { Doc } from "../../../../convex/_generated/dataModel";
@@ -37,7 +38,6 @@ interface Props {
     nudgesEnabled: boolean;
   }) => Promise<unknown>;
   onOpenCheckIn: () => void; // opens the existing full CheckInView flow
-  onClose: () => void;
 }
 
 /**
@@ -56,12 +56,11 @@ export default function CheckinMemberPanel({
   briefing,
   saveCheckInRoutine,
   onOpenCheckIn,
-  onClose,
 }: Props) {
   const [nudgeDismissed, setNudgeDismissed] = useState(false);
 
-  const mainText = isDark ? "text-white" : "text-black";
-  const mutedText = isDark ? "text-white/40" : "text-black/40";
+  const mainText = "text-[var(--os-ink)]";
+  const mutedText = "text-[var(--os-ink-2)]";
 
   // ── Derived data ─────────────────────────────────────────────────────────────
 
@@ -89,59 +88,8 @@ export default function CheckinMemberPanel({
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <div
-      className={mainText}
-      style={{
-        fontFamily: "var(--font-inter)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 14,
-        width: "100%",
-      }}
-    >
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <div
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 12,
-              background: `linear-gradient(135deg, ${ACCENT}, #fbbf24)`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            <CalendarCheck size={17} color="#fff" />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <p style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700, letterSpacing: "-0.02em" }}>Check-In</p>
-            <p className={mutedText} style={{ margin: "1px 0 0", fontSize: "0.75rem" }}>
-              {prettyDay(dayKey)} · how you&apos;re doing overall
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close check-in member"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: "50%",
-            border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-            background: "transparent",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <X size={14} className={mutedText} />
-        </button>
-      </div>
+    <AppPanel note={`${prettyDay(dayKey)}: how you're doing overall`}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
 
       {/* Nudge banner — nothing renders when the engine says quiet */}
       {!nudgeDismissed && nudge.kind !== "quiet" && (
@@ -184,12 +132,12 @@ export default function CheckinMemberPanel({
               borderRadius: 100,
               border: "none",
               background: URGENCY_COLOR[nudge.urgency],
-              color: "#fff",
+              color: "var(--os-win)",
               fontSize: "0.75rem",
               fontWeight: 600,
               cursor: "pointer",
               flexShrink: 0,
-              fontFamily: "var(--font-inter)",
+              fontFamily: "var(--font-ui)",
             }}
           >
             Check in now <ArrowRight size={13} />
@@ -231,5 +179,6 @@ export default function CheckinMemberPanel({
         saveCheckInRoutine={saveCheckInRoutine}
       />
     </div>
+    </AppPanel>
   );
 }

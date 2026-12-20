@@ -1,5 +1,6 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useRef, useState } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Upload, Trash2, FileText, X } from "lucide-react";
@@ -25,7 +26,7 @@ interface Props {
 }
 
 const CATEGORIES = ["Certification", "Diploma", "ID", "Award", "Other"];
-const ACCENT = "#a085c4";
+const ACCENT = "var(--os-focus)";
 
 export default function RecordsSection({ isDark = true, documents, generateUploadUrl, saveDocument, updateDocument, deleteDocument }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -36,10 +37,10 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
   const [viewing, setViewing] = useState<DocItem | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Id<"documents"> | null>(null);
 
-  const textMain = isDark ? "#fff" : "#1a1a1a";
-  const textMuted = isDark ? "rgba(255,255,255,0.6)" : "#6b7280";
-  const cardBg = isDark ? "rgba(255,255,255,0.05)" : "#fff";
-  const border = `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`;
+  const textMain = "var(--os-ink)";
+  const textMuted = "var(--os-ink-2)";
+  const cardBg = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -65,7 +66,8 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+    <AppPanel>
+      <div style={{ display: "flex", flexDirection: "column", gap: 20, flex: 1, minHeight: 0, overflowY: "auto" }}>
       {/* Upload bar */}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <input
@@ -111,7 +113,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
               <div key={d._id} style={{ borderRadius: 16, border, background: cardBg, overflow: "hidden", position: "relative", display: "flex", flexDirection: "column" }}>
                 <div
                   onClick={() => setViewing(d)}
-                  style={{ height: 140, cursor: "pointer", background: isDark ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.04)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}
+                  style={{ height: 140, cursor: "pointer", background: "var(--os-card-2)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}
                 >
                   {isImage && d.url ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -146,22 +148,22 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
 
       {/* Viewer */}
       {viewing && (
-        <div onClick={() => setViewing(null)} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.85)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <button onClick={() => setViewing(null)} style={{ position: "absolute", top: 20, right: 20, width: 40, height: 40, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.15)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><X size={18} /></button>
+        <div data-os-dialog onClick={() => setViewing(null)} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.85)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <button aria-label="Close" onClick={() => setViewing(null)} style={{ position: "absolute", top: 20, right: 20, width: 40, height: 40, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.15)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><X size={18} /></button>
           {(viewing.mimeType ?? "").startsWith("image/") && viewing.url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={viewing.url} alt={viewing.title} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "90vw", maxHeight: "80vh", objectFit: "contain", borderRadius: 8 }} />
+            <img src={viewing.url} alt={viewing.title} onClick={(e) => e.stopPropagation()} style={{ maxWidth: "100%", minHeight: 0, flex: "0 1 auto", objectFit: "contain", borderRadius: 8 }} />
           ) : (
             <a href={viewing.url ?? "#"} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: "#fff", fontSize: "1rem" }}>Open {viewing.title} ↗</a>
           )}
-          <div style={{ color: "#fff", marginTop: 14, fontSize: "0.95rem", fontWeight: 600 }}>{viewing.title}</div>
+          <div style={{ flex: "none", color: "#fff", marginTop: 14, fontSize: "0.95rem", fontWeight: 600 }}>{viewing.title}</div>
         </div>
       )}
 
       {/* Delete confirm */}
       {pendingDelete && (
-        <div onClick={() => setPendingDelete(null)} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: isDark ? "#1a1a1a" : "#fff", borderRadius: 16, padding: 20, maxWidth: 340, border }}>
+        <div data-os-dialog onClick={() => setPendingDelete(null)} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--os-win)", borderRadius: 16, padding: 20, maxWidth: 340, border }}>
             <p style={{ color: textMain, fontWeight: 600, margin: "0 0 6px" }}>Delete this record?</p>
             <p style={{ color: textMuted, fontSize: "0.85rem", margin: "0 0 16px" }}>This removes the file permanently.</p>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
@@ -171,6 +173,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </AppPanel>
   );
 }

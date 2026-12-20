@@ -32,10 +32,10 @@ export default function AvatarEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
-  const textMain = isDark ? "#fff" : "#1a1a1a";
-  const textMuted = isDark ? "rgba(255,255,255,0.6)" : "#6b7280";
-  const panel = isDark ? "#1a1a1a" : "#fff";
-  const border = `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`;
+  const textMain = "var(--os-ink)";
+  const textMuted = "var(--os-ink-2)";
+  const panel = "var(--os-win)";
+  const border = "1px solid var(--os-line)";
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -80,7 +80,7 @@ export default function AvatarEditor({
   }
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+    <div data-os-dialog onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: panel, borderRadius: 24, padding: 28, width: "100%", maxWidth: 340, border, boxShadow: "0 24px 60px rgba(0,0,0,0.4)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
           <h3 style={{ margin: 0, color: textMain, fontSize: "1.1rem", fontWeight: 600 }}>Profile photo</h3>
@@ -93,9 +93,9 @@ export default function AvatarEditor({
           style={{
             width: EDITOR_SIZE, height: EDITOR_SIZE, maxWidth: "100%", borderRadius: "50%", overflow: "hidden",
             margin: "0 auto", position: "relative", touchAction: "none",
-            background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+            background: "var(--os-card)",
             cursor: imgUrl ? "grab" : "default",
-            border: `2px solid ${isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.1)"}`,
+            border: `2px solid ${"var(--os-line)"}`,
           }}
         >
           {imgUrl ? (
@@ -116,7 +116,7 @@ export default function AvatarEditor({
 
         <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} style={{ display: "none" }} />
         <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-          <button onClick={() => fileRef.current?.click()} disabled={uploading} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px", borderRadius: 12, border, background: "none", color: textMain, fontWeight: 600, cursor: "pointer", fontSize: "0.9rem" }}>
+          <button onClick={() => fileRef.current?.click()} disabled={uploading} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 8px", borderRadius: 12, border, background: "none", color: textMain, whiteSpace: "nowrap", fontWeight: 600, cursor: "pointer", fontSize: "0.9rem" }}>
             <Upload size={16} /> {uploading ? "Uploading…" : imgUrl ? "Change photo" : "Upload photo"}
           </button>
           <button onClick={save} disabled={saving || !imgUrl} style={{ flex: 1, padding: "11px", borderRadius: 12, border: "none", background: "#3b82f6", color: "#fff", fontWeight: 600, cursor: (saving || !imgUrl) ? "not-allowed" : "pointer", opacity: (saving || !imgUrl) ? 0.6 : 1, fontSize: "0.9rem" }}>

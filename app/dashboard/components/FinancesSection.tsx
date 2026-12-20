@@ -1,10 +1,11 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useRef } from "react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
 
-const ACCENT = "#4ade80";
+const ACCENT = "#1ba25c";
 
 const INVESTMENT_TYPES = [
   { value: "brokerage", label: "Brokerage" },
@@ -35,11 +36,11 @@ interface Props {
 }
 
 const typeColor: Record<string, string> = {
-  checking: "#60a5fa",
-  savings: "#4ade80",
-  investment: "#f59e0b",
-  debt: "#f87171",
-  other: "#a78bfa",
+  checking: "var(--os-info)",
+  savings: "var(--os-good)",
+  investment: "var(--os-warn)",
+  debt: "var(--os-bad)",
+  other: "var(--os-alt)",
 };
 
 const fmt = (n: number) =>
@@ -65,22 +66,18 @@ export default function FinancesSection({
   const [pendingDeleteId, setPendingDeleteId] = useState<Id<"financeFiles"> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const textMain  = isDark ? "text-white"    : "text-black";
-  const text90    = isDark ? "text-white/90" : "text-black/80";
-  const text50    = isDark ? "text-white/50" : "text-black/45";
-  const text40    = isDark ? "text-white/40" : "text-black/40";
-  const text35    = isDark ? "text-white/35" : "text-black/35";
-  const text25    = isDark ? "text-white/25" : "text-black/25";
-  const inputCls  = isDark
-    ? "bg-white/5 border border-white/10 text-white placeholder-white/30"
-    : "bg-black/5 border border-black/10 text-black placeholder-black/35";
-  const btnCls    = isDark
-    ? "bg-white/10 border border-white/20 hover:bg-white/15"
-    : "bg-black/5 border border-black/15 hover:bg-black/10";
-  const softFill  = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const softBorder = isDark ? "1px solid rgba(255,255,255,0.06)" : "1px solid rgba(0,0,0,0.06)";
-  const hoverOpenLink = isDark ? "hover:bg-white/10" : "hover:bg-black/5";
-  const deleteHover = isDark ? "hover:text-red-400 hover:bg-white/5" : "hover:text-red-500 hover:bg-black/5";
+  const textMain  = "text-[var(--os-ink)]";
+  const text90    = "text-[var(--os-ink)]";
+  const text50    = "text-[var(--os-ink-2)]";
+  const text40    = "text-[var(--os-ink-2)]";
+  const text35    = "text-[var(--os-ink-2)]";
+  const text25    = "text-[var(--os-ink-2)]";
+  const inputCls  = "bg-[var(--os-card)] border border-[var(--os-line)] text-[var(--os-ink)] placeholder-[var(--os-ink-2)]";
+  const btnCls    = "bg-[var(--os-card)] border border-[var(--os-line)] hover:bg-[var(--os-card-2)]";
+  const softFill  = "var(--os-card)";
+  const softBorder = "1px solid var(--os-line)";
+  const hoverOpenLink = "hover:bg-[var(--os-line)]";
+  const deleteHover = isDark ? "hover:text-[var(--os-bad)] hover:bg-white/5" : "hover:text-[var(--os-bad)] hover:bg-black/5";
 
   const cash = accounts
     .filter((a) => a.type === "checking" || a.type === "savings")
@@ -145,89 +142,37 @@ export default function FinancesSection({
   }
 
   return (
-    <div
-      className="md:h-full rounded-[28px] p-4 sm:p-8 flex flex-col md:overflow-hidden relative"
-      style={{
-        background: isDark
-          ? "linear-gradient(155deg, rgba(74,222,128,0.14) 0%, rgba(22,22,27,0.99) 42%)"
-          : "linear-gradient(155deg, rgba(74,222,128,0.10) 0%, #ffffff 42%)",
-        border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-        boxShadow: isDark
-          ? "0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(74,222,128,0.10), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 30px 80px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
-      }}
+    <AppPanel
+      note={"Net worth, accounts and files"}
+      actions={<button type="button" onClick={openAddAccount} className="os-btn">Add account</button>}
     >
-      <div
-        className="absolute -top-10 -right-10 w-40 h-40 rounded-full pointer-events-none"
-        style={{ background: "radial-gradient(circle, rgba(74,222,128,0.12) 0%, transparent 70%)" }}
-      />
-
-      <div className="shrink-0 flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{
-              background: "linear-gradient(135deg, rgba(74,222,128,0.3), rgba(21,128,61,0.15))",
-              border: "1px solid rgba(74,222,128,0.35)",
-              boxShadow: "0 0 16px rgba(74,222,128,0.3)",
-            }}
-          >
-            💰
-          </div>
-          <div>
-            <h2 className={`text-sm font-bold ${textMain}`}>Finances</h2>
-            <p className={`text-xs ${text40}`}>Net worth, accounts & files</p>
-          </div>
-        </div>
-        <button
-          onClick={openAddAccount}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:scale-105 active:scale-95"
-          style={{
-            background: "linear-gradient(135deg, rgba(74,222,128,0.35), rgba(21,128,61,0.2))",
-            border: "1px solid rgba(74,222,128,0.4)",
-            boxShadow: "0 0 12px rgba(74,222,128,0.25)",
-          }}
-        >
-          + Account
-        </button>
-      </div>
-
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-3 min-h-0">
           <div
             className="rounded-xl p-4 text-center shrink-0"
             style={{
-              background: "linear-gradient(135deg, rgba(74,222,128,0.12), rgba(21,128,61,0.08))",
-              border: "1px solid rgba(74,222,128,0.2)",
-              boxShadow: "0 0 24px rgba(74,222,128,0.12)",
+              background: "var(--os-card)",
+              border: "1px solid var(--os-line)",
             }}
           >
             <p className={`text-xs ${text40} uppercase tracking-widest mb-1`}>Total Net Worth</p>
             <p
-              className="text-4xl font-black tracking-tight"
+              className="text-4xl font-semibold tracking-tight"
               style={{
-                color: netWorth >= 0 ? ACCENT : "#f87171",
-                textShadow: `0 0 30px ${netWorth >= 0 ? "rgba(74,222,128,0.5)" : "rgba(248,113,113,0.5)"}`,
+                color: netWorth >= 0 ? ACCENT : "var(--os-bad)",
               }}
             >
               {fmt(netWorth)}
             </p>
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-2 text-xs">
-              <span className={text50}>Cash:</span>
-              <span className="text-blue-300">{fmt(cash)}</span>
-              <span className={text40}>·</span>
-              <span className={text50}>Investments:</span>
-              <span className="text-amber-300">{fmt(investments)}</span>
-              <span className={text40}>·</span>
-              <span className={text50}>Debt:</span>
-              <span className="text-red-400">{debt > 0 ? `-${fmt(debt)}` : fmt(0)}</span>
-              {other !== 0 && (
-                <>
-                  <span className={text40}>·</span>
-                  <span className={text50}>Other:</span>
-                  <span className="text-purple-300">{fmt(other)}</span>
-                </>
-              )}
+              {[
+                { label: "Cash", value: fmt(cash), color: "var(--os-info)" },
+                { label: "Investments", value: fmt(investments), color: "var(--os-warn)" },
+                { label: "Debt", value: debt > 0 ? `-${fmt(debt)}` : fmt(0), color: "var(--os-bad)" },
+                ...(other !== 0 ? [{ label: "Other", value: fmt(other), color: "var(--os-alt)" }] : []),
+              ].map((part) => (
+                <span key={part.label} className={`whitespace-nowrap ${text50}`}>{part.label} <span style={{ color: part.color }}>{part.value}</span></span>
+              ))}
             </div>
           </div>
 
@@ -240,7 +185,7 @@ export default function FinancesSection({
                 {accounts.map((a) => (
                   <div
                     key={a._id}
-                    className="rounded-xl p-3 cursor-pointer hover:scale-[1.02] transition-transform"
+                    className="rounded-xl p-3 cursor-pointer transition-colors"
                     style={{
                       background: `rgba(${
                         a.type === "checking"
@@ -253,7 +198,7 @@ export default function FinancesSection({
                                 ? "248,113,113"
                                 : "167,139,250"
                       },0.08)`,
-                      border: `1px solid ${typeColor[a.type]}30`,
+                      border: `1px solid color-mix(in srgb, ${typeColor[a.type]} 19%, transparent)`,
                     }}
                     onClick={() => openEditAccount(a)}
                   >
@@ -328,7 +273,7 @@ export default function FinancesSection({
                         href={f.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`px-2 py-1 rounded text-xs font-medium text-[#60c8ff] ${hoverOpenLink}`}
+                        className={`px-2 py-1 rounded text-xs font-medium text-[var(--os-info)] ${hoverOpenLink}`}
                       >
                         Open
                       </a>
@@ -344,7 +289,7 @@ export default function FinancesSection({
                         }
                       }}
                       onBlur={() => setTimeout(() => setPendingDeleteId(null), 200)}
-                      className={`px-2 py-1 rounded text-xs transition-all duration-200 min-w-[52px] ${
+                      className={`px-2 py-1 rounded text-xs transition-colors duration-200 min-w-[52px] ${
                         pendingDeleteId !== f._id ? deleteHover : ""
                       }`}
                       style={
@@ -352,10 +297,9 @@ export default function FinancesSection({
                           ? {
                               background: "rgba(248,113,113,0.25)",
                               border: "1px solid rgba(248,113,113,0.5)",
-                              color: "#fca5a5",
-                              boxShadow: "0 0 12px rgba(248,113,113,0.2)",
+                              color: "var(--os-bad)",
                             }
-                          : { color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.45)" }
+                          : { color: "var(--os-ink-2)" }
                       }
                     >
                       {pendingDeleteId === f._id ? "Sure?" : "Delete"}
@@ -407,6 +351,6 @@ export default function FinancesSection({
           <FormInput value={accBalance} onChange={setAccBalance} type="number" placeholder="0.00" isDark={isDark} />
         </FormField>
       </AddModal>
-    </div>
+    </AppPanel>
   );
 }

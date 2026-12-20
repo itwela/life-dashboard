@@ -10,9 +10,9 @@ import type { Nudge } from "../../../../convex/memberLogic";
 export const ACCENT = "#e8734a";
 
 export const URGENCY_COLOR: Record<Nudge["urgency"], string> = {
-  low: "#60a5fa",
-  medium: "#fbbf24",
-  high: "#f87171",
+  low: "var(--os-info)",
+  medium: "var(--os-warn)",
+  high: "var(--os-bad)",
 };
 
 export type CheckinStatus = "logged_today" | "streak_at_risk" | "streak_broken" | "no_history";
@@ -25,14 +25,14 @@ export const STATUS_COPY: Record<CheckinStatus, string> = {
 };
 
 export const STATUS_COLOR: Record<CheckinStatus, string> = {
-  logged_today: "#34d399",
-  streak_at_risk: "#fbbf24",
-  streak_broken: "#f87171",
-  no_history: "#94a3b8",
+  logged_today: "var(--os-good)",
+  streak_at_risk: "var(--os-warn)",
+  streak_broken: "var(--os-bad)",
+  no_history: "var(--os-ink-2)",
 };
 
 /** Ranked emotion-bar colors, loudest first. */
-export const RANK_COLORS = ["#e8734a", "#fbbf24", "#60a5fa", "#c084fc", "#34d399"];
+export const RANK_COLORS = ["#e8734a", "var(--os-warn)", "var(--os-info)", "#c084fc", "var(--os-good)"];
 
 export interface StreakLike {
   current: number;
@@ -60,8 +60,8 @@ export function hexA(hex: string, a: number): string {
 /** Standard block surface: soft fill + hairline border, radius 16–20px. */
 export function surface(isDark: boolean): CSSProperties {
   return {
-    background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
-    border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+    background: "var(--os-card)",
+    border: "1px solid var(--os-line)",
     borderRadius: 18,
   };
 }
@@ -72,12 +72,12 @@ export function sectionLabel(isDark: boolean): CSSProperties {
     fontWeight: 700,
     letterSpacing: "0.09em",
     textTransform: "uppercase",
-    color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
+    color: "var(--os-ink-2)",
   };
 }
 
 export function mutedStyle(isDark: boolean): CSSProperties {
-  return { color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" };
+  return { color: "var(--os-ink-2)" };
 }
 
 /** "2026-10-11" → "Sunday, Oct 11" (local, never UTC-shifted). */

@@ -7,7 +7,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { X, ChevronLeft, ChevronRight, Plus, Trash2, Check, Smile, ExternalLink, Minus } from "lucide-react";
 
-const ACCENT = "#38bdf8";
+const ACCENT = "#d8323d";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function fmt(y: number, m: number, d: number) {
@@ -48,12 +48,8 @@ type DragPayload =
   | { kind: "todo"; title: string };
 
 export default function CalendarView({
-  onClose,
-  isDark = true,
   onCheckIn,
 }: {
-  onClose: () => void;
-  isDark?: boolean;
   onCheckIn?: (date: string) => void;
 }) {
   const events = useQuery(api.dashboard.getCalendarEvents, {}) ?? [];
@@ -76,12 +72,12 @@ export default function CalendarView({
   const [noteText, setNoteText] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
 
-  const textMain = isDark ? "text-white" : "text-black";
-  const text40 = isDark ? "text-white/40" : "text-black/40";
-  const text60 = isDark ? "text-white/60" : "text-black/60";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const rowBorder = isDark ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(0,0,0,0.06)";
-  const mutedText = isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.55)";
+  const textMain = "text-[var(--os-ink)]";
+  const text40 = "text-[var(--os-ink-2)]";
+  const text60 = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const rowBorder = "1px solid var(--os-line)";
+  const mutedText = "var(--os-ink-2)";
 
   // Single-day events keyed by their day (desktop in-cell chips). Multi-day events
   // are drawn separately as spanning bars, so they're excluded here to avoid double-render.
@@ -224,39 +220,12 @@ export default function CalendarView({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-5"
-      style={{ background: isDark ? "rgba(8,8,10,0.85)" : "rgba(240,240,244,0.9)", backdropFilter: "blur(16px)" }}
-      onClick={onClose}
-    >
-      <div
-        className="w-full h-full max-w-[1800px] rounded-2xl sm:rounded-[30px] p-3 sm:p-9 flex flex-col overflow-hidden"
-        style={{
-          background: isDark
-            ? "linear-gradient(155deg, rgba(56,189,248,0.13) 0%, rgba(20,20,25,0.99) 40%)"
-            : "linear-gradient(155deg, rgba(56,189,248,0.10) 0%, #ffffff 40%)",
-          border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-          boxShadow: isDark
-            ? "0 40px 100px rgba(0,0,0,0.65), 0 0 0 1px rgba(56,189,248,0.10)"
-            : "0 40px 100px rgba(0,0,0,0.2)",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="shrink-0 flex items-center gap-2 sm:gap-3 mb-4 sm:mb-5">
-          <div
-            className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl flex items-center justify-center text-lg sm:text-xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(56,189,248,0.3), rgba(14,116,180,0.15))",
-              border: "1px solid rgba(56,189,248,0.35)",
-              boxShadow: "0 0 16px rgba(56,189,248,0.3)",
-            }}
-          >
-            📅
-          </div>
+    <div className="relative flex-1 min-h-0 w-full p-3 sm:p-5 flex flex-col overflow-hidden">
+        {/* Month, and how to move around it */}
+        <div className="shrink-0 flex items-center gap-2 mb-4">
           <div className="flex-1 min-w-0">
-            <h2 className={`text-lg sm:text-2xl font-bold truncate ${textMain}`}>{monthName}</h2>
-            <p className={`text-xs hidden sm:block ${text40}`}>Drag todos onto a day · drag events to reschedule · click an event to edit</p>
+            <h2 className={`text-xl sm:text-2xl font-semibold truncate ${textMain}`}>{monthName}</h2>
+            <p className={`text-sm hidden lg:block ${text40}`}>Drag a to-do onto a day, drag an event to move it, click an event to edit.</p>
           </div>
           {onCheckIn && (
             <button
@@ -274,15 +243,12 @@ export default function CalendarView({
           <button onClick={() => nav(1)} className="p-2 sm:p-2.5 rounded-xl shrink-0" style={{ border: rowBorder, color: mutedText }}>
             <ChevronRight size={17} />
           </button>
-          <button onClick={onClose} className="p-2 sm:p-2.5 rounded-xl shrink-0" style={{ border: rowBorder, color: mutedText }}>
-            <X size={17} />
-          </button>
         </div>
 
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 md:gap-5 overflow-y-auto md:overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 md:gap-5 overflow-x-hidden overflow-y-auto md:overflow-hidden">
           {/* Todo drag source */}
-          <div className="w-72 shrink-0 hidden md:flex flex-col">
-            <p className={`text-sm font-bold uppercase tracking-wide mb-3 ${text40}`}>Todos — drag onto a day</p>
+          <div className="w-36 xl:w-48 2xl:w-60 shrink-0 hidden md:flex flex-col">
+            <p className={`text-sm font-bold uppercase tracking-wide mb-3 ${text40}`}>To-do</p>
             <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
               {openTodos.length === 0 ? (
                 <p className={`text-base ${text40}`}>No open todos.</p>
@@ -293,8 +259,8 @@ export default function CalendarView({
                     draggable
                     onDragStart={() => setDrag({ kind: "todo", title: t.text })}
                     onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                    className="px-4 py-3.5 rounded-xl text-base leading-snug cursor-grab active:cursor-grabbing"
-                    style={{ background: rowFill, border: rowBorder, color: isDark ? "rgba(255,255,255,0.88)" : "rgba(0,0,0,0.8)" }}
+                    className="px-3 py-2.5 rounded-lg text-sm leading-snug cursor-grab active:cursor-grabbing"
+                    style={{ background: rowFill, border: rowBorder, color: "var(--os-ink)" }}
                     title={t.text}
                   >
                     <span className="line-clamp-2">{t.text}</span>
@@ -338,22 +304,23 @@ export default function CalendarView({
                           onDrop={() => dropOnDay(date)}
                           className="rounded-lg sm:rounded-xl p-1 sm:p-1.5 text-left flex flex-col overflow-hidden transition-colors cursor-pointer"
                           style={{
-                            background: isDragTarget ? `${ACCENT}33` : isSelected ? `${ACCENT}1f` : rowFill,
+                            background: isDragTarget ? `color-mix(in srgb, ${ACCENT} 20%, transparent)` : isSelected ? `color-mix(in srgb, ${ACCENT} 12%, transparent)` : rowFill,
                             border: isToday
                               ? `1.5px solid ${ACCENT}`
                               : isDragTarget
                                 ? `1.5px dashed ${ACCENT}`
                                 : isSelected
-                                  ? `1px solid ${ACCENT}66`
+                                  ? `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)`
                                   : rowBorder,
-                            boxShadow: isToday ? `0 0 10px ${ACCENT}44` : undefined,
                           }}
                         >
                           <span
-                            className="text-[11px] sm:text-[12px] font-bold mb-0.5"
-                            style={{ color: isToday ? ACCENT : isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.7)" }}
+                            className="shrink-0 flex items-baseline justify-between text-[11px] sm:text-[12px] font-bold mb-0.5"
+                            style={{ color: isToday ? ACCENT : "var(--os-ink)" }}
                           >
                             {day}
+                            {/* The whole day's count, so a short cell never hides that there is more. */}
+                            {mobileEvents.length > 2 && <small className={`hidden md:inline text-[10px] font-medium ${text40}`} title={`${mobileEvents.length} events`}>{mobileEvents.length}</small>}
                           </span>
                           {/* Reserve space for the spanning bars floating in the week overlay (desktop) */}
                           {spacerH > 0 && <div className="hidden md:block shrink-0" style={{ height: spacerH }} />}
@@ -366,7 +333,7 @@ export default function CalendarView({
                                 <span
                                   key={e._id}
                                   className="w-1.5 h-1.5 rounded-full"
-                                  style={{ background: st === "in_progress" ? "#eab308" : st === "done" ? (isDark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.3)") : e.source === "manual" ? "#34d399" : ACCENT }}
+                                  style={{ background: st === "in_progress" ? "var(--os-warn)" : st === "done" ? ("var(--os-ink-2)") : e.source === "manual" ? "var(--os-good)" : ACCENT }}
                                 />
                                 );
                               })}
@@ -374,7 +341,7 @@ export default function CalendarView({
                           )}
                           {/* Desktop: full text chips for single-day events only */}
                           <div className="hidden md:flex flex-col gap-0.5 min-h-0 overflow-hidden">
-                            {singleEvents.slice(0, 4).map((e) => {
+                            {singleEvents.slice(0, 6).map((e) => {
                               const st = statusOf(e);
                               return (
                               <span
@@ -382,21 +349,18 @@ export default function CalendarView({
                                 draggable
                                 onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
                                 onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                                className="text-[10px] leading-tight px-1 py-0.5 rounded truncate cursor-grab active:cursor-grabbing"
+                                className="shrink-0 text-[10px] leading-tight px-1 py-0.5 rounded truncate cursor-grab active:cursor-grabbing"
                                 style={{
-                                  background: st === "done" ? (isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)") : st === "in_progress" ? "rgba(234,179,8,0.18)" : e.source === "manual" ? "rgba(52,211,153,0.18)" : "rgba(56,189,248,0.16)",
-                                  color: st === "done" ? (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)") : st === "in_progress" ? "#eab308" : e.source === "manual" ? "#34d399" : ACCENT,
+                                  background: st === "done" ? ("var(--os-card-2)") : st === "in_progress" ? "rgba(234,179,8,0.18)" : e.source === "manual" ? "rgba(52,211,153,0.18)" : "rgba(56,189,248,0.16)",
+                                  color: st === "done" ? ("var(--os-ink-2)") : st === "in_progress" ? "var(--os-warn)" : e.source === "manual" ? "var(--os-good)" : ACCENT,
                                   textDecoration: st === "done" ? "line-through" : undefined,
                                 }}
                                 title={e.note || e.title}
                               >
-                                {st === "done" ? "✓ " : st === "in_progress" ? "◐ " : e.link ? "🔗 " : ""}{e.title}
+                                {e.title}
                               </span>
                               );
                             })}
-                            {singleEvents.length > 4 && (
-                              <span className={`text-[9px] ${text40}`}>+{singleEvents.length - 4} more</span>
-                            )}
                           </div>
                         </div>
                       );
@@ -418,8 +382,8 @@ export default function CalendarView({
                                 marginLeft: seg.leftRound ? 2 : 0,
                                 marginRight: seg.rightRound ? 2 : 0,
                                 height: BAR_H - 3,
-                                background: st === "done" ? (isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)") : st === "in_progress" ? "rgba(234,179,8,0.22)" : e.source === "manual" ? "rgba(52,211,153,0.22)" : "rgba(56,189,248,0.20)",
-                                color: st === "done" ? (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)") : st === "in_progress" ? "#eab308" : e.source === "manual" ? "#34d399" : ACCENT,
+                                background: st === "done" ? ("var(--os-card-2)") : st === "in_progress" ? "rgba(234,179,8,0.22)" : e.source === "manual" ? "rgba(52,211,153,0.22)" : "rgba(56,189,248,0.20)",
+                                color: st === "done" ? ("var(--os-ink-2)") : st === "in_progress" ? "var(--os-warn)" : e.source === "manual" ? "var(--os-good)" : ACCENT,
                                 borderTopLeftRadius: seg.leftRound ? 5 : 0,
                                 borderBottomLeftRadius: seg.leftRound ? 5 : 0,
                                 borderTopRightRadius: seg.rightRound ? 5 : 0,
@@ -428,7 +392,7 @@ export default function CalendarView({
                               }}
                               title={e.note || e.title}
                             >
-                              {seg.leftRound ? `${st === "done" ? "✓ " : st === "in_progress" ? "◐ " : ""}${e.title}` : ""}
+                              {seg.leftRound ? `${e.title}` : ""}
                             </div>
                           );
                         })}
@@ -441,7 +405,7 @@ export default function CalendarView({
           </div>
 
           {/* Day panel */}
-          <div className="w-full md:w-96 shrink-0 flex flex-col min-h-0 md:min-h-full">
+          <div className="w-full md:w-56 xl:w-64 2xl:w-80 shrink-0 flex flex-col min-h-0 md:min-h-full">
             <p className={`text-base sm:text-lg font-bold mb-3 ${textMain}`}>{selectedLabel}</p>
             <div className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-2.5 md:pr-1">
               {selectedEvents.length === 0 ? (
@@ -456,7 +420,7 @@ export default function CalendarView({
                     draggable={draggableCard}
                     onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
                     onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                    className={`group flex items-start gap-3 px-4 py-3.5 rounded-xl ${draggableCard ? "cursor-grab active:cursor-grabbing" : ""}`}
+                    className={`group flex items-start gap-2.5 px-3 py-3 rounded-lg ${draggableCard ? "cursor-grab active:cursor-grabbing" : ""}`}
                     style={{ background: rowFill, border: rowBorder, opacity: e.done ? 0.6 : 1 }}
                     title={draggableCard ? "Drag onto any day to move it there" : undefined}
                   >
@@ -465,8 +429,8 @@ export default function CalendarView({
                       title={st === "todo" ? "Mark in progress" : st === "in_progress" ? "Mark done" : "Mark not started"}
                       onClick={() => setStatus({ id: e._id, status: NEXT_STATUS[st] })}
                       style={{
-                        background: st === "done" ? "#34d399" : st === "in_progress" ? "#eab308" : "transparent",
-                        border: `1.5px solid ${st === "done" ? "#34d399" : st === "in_progress" ? "#eab308" : (isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.25)")}`,
+                        background: st === "done" ? "var(--os-good)" : st === "in_progress" ? "var(--os-warn)" : "transparent",
+                        border: `1.5px solid ${st === "done" ? "var(--os-good)" : st === "in_progress" ? "var(--os-warn)" : ("var(--os-ink-2)")}`,
                         color: "#fff",
                       }}
                     >
@@ -484,11 +448,11 @@ export default function CalendarView({
                           }}
                           onBlur={() => saveEdit(e._id)}
                           className={`w-full px-2 py-1.5 rounded text-sm outline-none ${textMain}`}
-                          style={{ background: isDark ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.9)", border: `1px solid ${ACCENT}66` }}
+                          style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
                         />
                       ) : (
                         <p
-                          className={`text-base font-medium leading-snug cursor-text ${textMain}`}
+                          className={`text-[15px] font-medium leading-snug cursor-text [overflow-wrap:anywhere] ${textMain}`}
                           onClick={() => { setEditingId(e._id); setEditText(e.title); }}
                           title="Click to edit"
                           style={{ textDecoration: e.done ? "line-through" : undefined }}
@@ -509,11 +473,11 @@ export default function CalendarView({
                           rows={2}
                           placeholder="Add a note…"
                           className={`w-full mt-1 px-2 py-1.5 rounded text-sm outline-none resize-none ${textMain}`}
-                          style={{ background: isDark ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.9)", border: `1px solid ${ACCENT}66` }}
+                          style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
                         />
                       ) : e.note && e.note !== e.title ? (
                         <p
-                          className={`text-sm mt-1 leading-snug cursor-text ${text60}`}
+                          className={`text-sm mt-1 leading-snug cursor-text [overflow-wrap:anywhere] ${text60}`}
                           onClick={() => { setEditingNoteId(e._id); setNoteText(e.note || ""); }}
                           title="Click to edit note"
                         >
@@ -554,7 +518,7 @@ export default function CalendarView({
                             updateEvent({ id: e._id, endDate });
                           }}
                           className="text-[11px] px-1.5 py-0.5 rounded outline-none"
-                          style={{ background: isDark ? "rgba(0,0,0,0.25)" : "rgba(255,255,255,0.9)", border: rowBorder, color: mutedText }}
+                          style={{ background: "var(--os-card-2)", border: rowBorder, color: mutedText }}
                         />
                         {isMultiDay(e) && (
                           <button
@@ -568,12 +532,12 @@ export default function CalendarView({
                       </div>
                       <p className={`text-[11px] uppercase tracking-wide mt-1.5 ${text40}`}>
                         {e.source === "manual" ? "added" : "from vault"}
-                        {st === "in_progress" && <span style={{ color: "#eab308" }}> · in progress</span>}
+                        {st === "in_progress" && <span style={{ color: "var(--os-warn)" }}> · in progress</span>}
                       </p>
                     </div>
-                    <div className="flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                    <div className="flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
                       {editingId === e._id ? (
-                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id)} style={{ color: "#34d399" }} title="Save">
+                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id)} style={{ color: "var(--os-good)" }} title="Save">
                           <Check size={15} />
                         </button>
                       ) : null}
@@ -604,7 +568,7 @@ export default function CalendarView({
               </button>
             </div>
             <p className={`text-[11px] mt-2 ${text60}`}>
-              Blue = from vault, green = added or moved. Editing or dragging a vault event keeps your change.
+              Red came from the vault, green was added or moved here. Your edits to a vault event are kept.
             </p>
           </div>
         </div>
@@ -612,6 +576,7 @@ export default function CalendarView({
         {/* Delete confirmation */}
         {pendingDelete && (
           <div
+            data-os-dialog
             className="absolute inset-0 z-10 flex items-center justify-center p-4"
             style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)", borderRadius: "inherit" }}
             onClick={() => setPendingDelete(null)}
@@ -619,8 +584,8 @@ export default function CalendarView({
             <div
               className="w-full max-w-sm rounded-2xl p-5"
               style={{
-                background: isDark ? "rgba(24,24,29,0.99)" : "#fff",
-                border: `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
+                background: "var(--os-win)",
+                border: "1px solid var(--os-line)",
                 boxShadow: "0 24px 60px rgba(0,0,0,0.4)",
               }}
               onClick={(e) => e.stopPropagation()}
@@ -648,7 +613,6 @@ export default function CalendarView({
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }

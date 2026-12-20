@@ -1,5 +1,6 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useMemo, useEffect, useRef } from "react";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import {
@@ -23,10 +24,9 @@ interface Props {
   setTodoDone: (args: { id: Id<"todos">; done: boolean }) => Promise<unknown>;
   setTodoMeta: (args: { id: Id<"todos">; dueDate?: string | null; priority?: "low" | "medium" | "high"; notes?: string | null }) => Promise<unknown>;
   deleteTodo: (args: { id: Id<"todos"> }) => Promise<unknown>;
-  onClose: () => void;
 }
 
-const ACCENT = "#818cf8";
+const ACCENT = "#1c8fd6";
 const CAT_ORDER = ["Today", "Morning", "Work", "Creative", "Care", "Mechanics", "Content"];
 
 const BUCKET_LABEL: Record<TodoBucket, string> = {
@@ -41,10 +41,10 @@ const BUCKET_LABEL: Record<TodoBucket, string> = {
 const BUCKET_COLOR: Record<TodoBucket, string> = {
   overdue: PRIORITY_META.high.color,
   today: ACCENT,
-  tomorrow: "#22d3ee",
-  this_week: "#94a3b8",
-  later: "#94a3b8",
-  someday: "#94a3b8",
+  tomorrow: "var(--os-info)",
+  this_week: "var(--os-ink-2)",
+  later: "var(--os-ink-2)",
+  someday: "var(--os-ink-2)",
 };
 
 const PRIORITY_CYCLE: Record<Priority, Priority> = {
@@ -55,7 +55,7 @@ const PRIORITY_CYCLE: Record<Priority, Priority> = {
 
 const FALLBACK_CATEGORY = "Today";
 
-export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetailed, setTodoDone, setTodoMeta, deleteTodo, onClose }: Props) {
+export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetailed, setTodoDone, setTodoMeta, deleteTodo }: Props) {
   const [input, setInput] = useState("");
   const [category, setCategory] = useState("Today");
   const [openBuckets, setOpenBuckets] = useState<Record<TodoBucket, boolean>>({
@@ -130,13 +130,13 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
   }, [todos, dayKey]);
 
   // ── Styling tokens ──────────────────────────────────────────────────────────
-  const textMain = isDark ? "text-white" : "text-black";
-  const text40 = isDark ? "text-white/40" : "text-black/40";
-  const text30 = isDark ? "text-white/30" : "text-black/30";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const rowBorder = `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`;
-  const mutedText = isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.55)";
-  const insetFill = isDark ? "rgba(0,0,0,0.25)" : "#ffffff";
+  const textMain = "text-[var(--os-ink)]";
+  const text40 = "text-[var(--os-ink-2)]";
+  const text30 = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const rowBorder = "1px solid var(--os-line)";
+  const mutedText = "var(--os-ink-2)";
+  const insetFill = "var(--os-card-2)";
 
   function submit() {
     if (!canSubmit) return;
@@ -164,55 +164,11 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
   const focus = summary.focus.slice(0, 4);
 
   return (
-    <div
-      className="h-full flex flex-col overflow-hidden rounded-[28px]"
-      style={{
-        background: isDark
-          ? "linear-gradient(155deg, rgba(129,140,248,0.14) 0%, rgba(22,22,27,0.99) 42%)"
-          : "linear-gradient(155deg, rgba(129,140,248,0.10) 0%, #ffffff 42%)",
-        border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-        boxShadow: isDark
-          ? "0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(129,140,248,0.10), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 30px 80px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
-      }}
+    <AppPanel
+      note={`${summary.open} open, ${summary.overdue} overdue, ${summary.dueToday} due today`}
     >
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="shrink-0 flex items-start gap-3 p-5 sm:p-6 pb-4">
-        <div
-          className="w-11 h-11 rounded-2xl flex items-center justify-center text-lg shrink-0"
-          style={{
-            background: "linear-gradient(135deg, rgba(129,140,248,0.3), rgba(79,70,229,0.15))",
-            border: "1px solid rgba(129,140,248,0.35)",
-            boxShadow: "0 0 16px rgba(129,140,248,0.3)",
-            color: ACCENT,
-          }}
-        >
-          ✓
-        </div>
-        <div className="flex-1 min-w-0">
-          <h2 className={`text-lg font-bold ${textMain}`}>To-Do</h2>
-          <p className={`text-xs ${text40}`}>
-            {summary.open} open · {summary.overdue} overdue · {summary.dueToday} due today
-          </p>
-        </div>
-        <div className="hidden sm:flex items-center gap-2 shrink-0">
-          <Stat label="open" value={summary.open} color={ACCENT} text40={text40} rowFill={rowFill} rowBorder={rowBorder} textMain={textMain} />
-          <Stat label="overdue" value={summary.overdue} color={PRIORITY_META.high.color} text40={text40} rowFill={rowFill} rowBorder={rowBorder} textMain={textMain} />
-          <Stat label="today" value={summary.dueToday} color="#22d3ee" text40={text40} rowFill={rowFill} rowBorder={rowBorder} textMain={textMain} />
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          title="Close"
-          className="shrink-0 p-2 rounded-xl transition-colors"
-          style={{ color: mutedText, border: rowBorder, background: rowFill }}
-        >
-          <X size={16} />
-        </button>
-      </div>
-
       {/* ── Focus strip ────────────────────────────────────────────────────── */}
-      <div className="shrink-0 px-5 sm:px-6 pb-4">
+      <div className="shrink-0">
         <div className="rounded-2xl p-3" style={{ background: rowFill, border: rowBorder }}>
           <p className={`text-[10px] uppercase tracking-wider mb-2 ${text40}`}>Do this next</p>
           {focus.length === 0 ? (
@@ -229,8 +185,8 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                     key={`${t.text}-${i}`}
                     className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full max-w-full`}
                     style={{
-                      background: `${color}1f`,
-                      border: `1px solid ${color}55`,
+                      background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                      border: `1px solid color-mix(in srgb, ${color} 33%, transparent)`,
                       color: isDark ? undefined : "#1f2937",
                     }}
                   >
@@ -249,9 +205,9 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
       </div>
 
       {/* ── Quick capture ──────────────────────────────────────────────────── */}
-      <div className="shrink-0 px-5 sm:px-6 pb-4">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
+      <div className="shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-0 basis-full sm:basis-0">
             <Plus
               size={15}
               className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -298,7 +254,6 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
               background: ACCENT,
               opacity: canSubmit ? 1 : 0.35,
               cursor: canSubmit ? "pointer" : "not-allowed",
-              boxShadow: canSubmit ? `0 0 14px ${ACCENT}55` : "none",
             }}
           >
             Add
@@ -321,7 +276,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                 style={{
                   background: "rgba(34,211,238,0.14)",
                   border: "1px solid rgba(34,211,238,0.4)",
-                  color: "#22d3ee",
+                  color: "var(--os-info)",
                 }}
               >
                 <CalendarDays size={11} />
@@ -331,8 +286,8 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
             <span
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium"
               style={{
-                background: `${PRIORITY_META[preview.priority].color}22`,
-                border: `1px solid ${PRIORITY_META[preview.priority].color}66`,
+                background: `color-mix(in srgb, ${PRIORITY_META[preview.priority].color} 13%, transparent)`,
+                border: `1px solid color-mix(in srgb, ${PRIORITY_META[preview.priority].color} 40%, transparent)`,
                 color: PRIORITY_META[preview.priority].color,
               }}
             >
@@ -345,7 +300,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
       </div>
 
       {/* ── Bucketed list ──────────────────────────────────────────────────── */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pb-6 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
         {grouped.length === 0 ? (
           <div className="flex items-center justify-center py-10">
             <p className={`text-sm ${text30}`}>
@@ -370,7 +325,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                   </span>
                   <span className={`text-[11px] ${text30}`}>{items.length}</span>
                   <span
-                    className={`ml-auto text-[11px] transition-transform ${text30}`}
+                    className={`ml-auto text-[11px] transition-colors ${text30}`}
                     style={{ transform: open ? "rotate(90deg)" : "none" }}
                   >
                     ›
@@ -415,9 +370,9 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                                  property. */
                               border: t.done
                                 ? `1.5px solid ${ACCENT}`
-                                : `1.5px solid ${isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)"}`,
+                                : `1.5px solid ${"var(--os-ink-2)"}`,
                               background: t.done ? ACCENT : "transparent",
-                              transition: "background-color 160ms var(--ease-out), border-color 160ms var(--ease-out)",
+                              transition: "background-color 160ms ease-out, border-color 160ms ease-out",
                             }}
                           >
                             {/* The glyph is an element (not a bare text child) so it
@@ -426,7 +381,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                               lineHeight: 1,
                               opacity: t.done ? 1 : 0,
                               transform: t.done ? "scale(1)" : "scale(0.6)",
-                              transition: "opacity 160ms var(--ease-out), transform 160ms var(--ease-out)",
+                              transition: "opacity 160ms ease-out, transform 160ms ease-out",
                             }}>✓</span>
                           </button>
 
@@ -466,8 +421,8 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
                             onClick={() => cyclePriority(t)}
                             className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg"
                             style={{
-                              background: `${meta.color}1f`,
-                              border: `1px solid ${meta.color}55`,
+                              background: `color-mix(in srgb, ${meta.color} 12%, transparent)`,
+                              border: `1px solid color-mix(in srgb, ${meta.color} 33%, transparent)`,
                               color: meta.color,
                             }}
                           >
@@ -501,7 +456,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
 
                           {armed ? (
                             <span className="shrink-0 flex items-center gap-1">
-                              <span className="text-[11px] font-semibold" style={{ color: "#f87171" }}>
+                              <span className="text-[11px] font-semibold" style={{ color: "var(--os-bad)" }}>
                                 Delete?
                               </span>
                               <button
@@ -542,7 +497,7 @@ export default function TodosMemberPanel({ dayKey, isDark, todos, addTodoDetaile
           })
         )}
       </div>
-    </div>
+    </AppPanel>
   );
 }
 
@@ -568,7 +523,7 @@ function Stat({
       className="px-2.5 py-1.5 rounded-xl text-center min-w-[3.5rem]"
       style={{ background: rowFill, border: rowBorder }}
     >
-      <p className={`text-lg font-black leading-none ${textMain}`} style={{ color }}>
+      <p className={`text-lg font-semibold leading-none ${textMain}`} style={{ color }}>
         {value}
       </p>
       <p className={`text-[10px] uppercase tracking-wider mt-0.5 ${text40}`}>{label}</p>

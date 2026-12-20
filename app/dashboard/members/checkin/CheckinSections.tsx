@@ -64,7 +64,7 @@ export function BriefingGlance({
               height: 14,
               width: "58%",
               borderRadius: 7,
-              background: isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)",
+              background: "var(--os-card-2)",
             }}
           />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -75,7 +75,7 @@ export function BriefingGlance({
                   height: 24,
                   width: 92,
                   borderRadius: 100,
-                  background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+                  background: "var(--os-card)",
                 }}
               />
             ))}
@@ -120,19 +120,19 @@ export function BriefingGlance({
             </Chip>
             <Chip isDark={isDark} tint={ACCENT}>
               <ListTodo size={12} /> {briefing.todos.open} open
-              {briefing.todos.overdue > 0 && <span style={{ color: "#f87171" }}>· {briefing.todos.overdue} overdue</span>}
-              {briefing.todos.dueToday > 0 && <span style={{ color: "#fbbf24" }}>· {briefing.todos.dueToday} due today</span>}
+              {briefing.todos.overdue > 0 && <span style={{ color: "var(--os-bad)" }}>· {briefing.todos.overdue} overdue</span>}
+              {briefing.todos.dueToday > 0 && <span style={{ color: "var(--os-warn)" }}>· {briefing.todos.dueToday} due today</span>}
             </Chip>
-            <Chip isDark={isDark} tint="#fbbf24" text="#f59e0b">
+            <Chip isDark={isDark} tint="var(--os-warn)" text="var(--os-warn)">
               <Flame size={12} /> {briefing.streak.current}-day streak
             </Chip>
-            <Chip isDark={isDark} tint={briefing.loggedToday ? "#34d399" : "#94a3b8"}>
+            <Chip isDark={isDark} tint={briefing.loggedToday ? "var(--os-good)" : "var(--os-ink-2)"}>
               <CalendarCheck size={12} /> {briefing.loggedToday ? "Logged today" : "Not logged yet"}
             </Chip>
             <Chip isDark={isDark}>
               <Repeat size={12} /> {briefing.routinesToday} routine{briefing.routinesToday === 1 ? "" : "s"} today
             </Chip>
-            <Chip isDark={isDark} tint={briefing.workedOutToday ? "#60a5fa" : "#94a3b8"}>
+            <Chip isDark={isDark} tint={briefing.workedOutToday ? "var(--os-info)" : "var(--os-ink-2)"}>
               <Dumbbell size={12} />{" "}
               {briefing.workedOutToday
                 ? `Trained · ${briefing.workoutDaysLast30} days/30`
@@ -145,7 +145,7 @@ export function BriefingGlance({
               style={{
                 marginTop: 12,
                 paddingTop: 12,
-                borderTop: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)"}`,
+                borderTop: "1px solid var(--os-line)",
                 display: "flex",
                 flexDirection: "column",
                 gap: 6,
@@ -162,7 +162,7 @@ export function BriefingGlance({
                         width: 6,
                         height: 6,
                         borderRadius: "50%",
-                        background: late ? "#f87171" : "#fbbf24",
+                        background: late ? "var(--os-bad)" : "var(--os-warn)",
                         flexShrink: 0,
                       }}
                     />
@@ -177,7 +177,7 @@ export function BriefingGlance({
                     >
                       {t.text}
                     </span>
-                    <span style={{ fontSize: "0.7rem", color: late ? "#f87171" : muted.color }}>{due}</span>
+                    <span style={{ fontSize: "0.7rem", color: late ? "var(--os-bad)" : muted.color }}>{due}</span>
                   </div>
                 );
               })}
@@ -200,7 +200,7 @@ function Chip({
   tint?: string;
   text?: string;
 }) {
-  const color = text ?? tint ?? (isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.7)");
+  const color = text ?? tint ?? ("var(--os-ink)");
   return (
     <span
       style={{
@@ -211,7 +211,7 @@ function Chip({
         borderRadius: 100,
         fontSize: "0.74rem",
         fontWeight: 600,
-        background: tint ? hexA(tint, 0.12) : isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+        background: tint ? hexA(tint, 0.12) : "var(--os-card)",
         color,
       }}
     >
@@ -266,8 +266,8 @@ export function StreakStrip({
               borderRadius: 100,
               fontSize: "0.72rem",
               fontWeight: 700,
-              background: hexA("#fbbf24", 0.12),
-              color: "#f59e0b",
+              background: hexA("var(--os-warn)", 0.12),
+              color: "var(--os-warn)",
             }}
           >
             <Trophy size={12} /> Longest {streak.longest}
@@ -301,7 +301,7 @@ export function StreakStrip({
                 style={{
                   fontSize: "0.58rem",
                   fontWeight: 600,
-                  color: isDark ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.28)",
+                  color: "var(--os-ink-2)",
                 }}
               >
                 {weekdayLetter(d)}
@@ -320,7 +320,7 @@ export function StreakStrip({
                       : "rgba(0,0,0,0.05)",
                   border: isToday
                     ? `1.5px solid ${ACCENT}`
-                    : `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+                    : "1px solid var(--os-line)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -375,7 +375,7 @@ export function MoodInsights({ pattern, isDark }: { pattern: MoodPattern; isDark
                     flex: 1,
                     height: 8,
                     borderRadius: 100,
-                    background: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
+                    background: "var(--os-card-2)",
                     overflow: "hidden",
                   }}
                 >
@@ -417,8 +417,8 @@ export function MoodInsights({ pattern, isDark }: { pattern: MoodPattern; isDark
             style={{
               padding: "10px 8px",
               borderRadius: 14,
-              background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
-              border: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)"}`,
+              background: "var(--os-card)",
+              border: "1px solid var(--os-line)",
               textAlign: "center",
             }}
           >
@@ -496,13 +496,13 @@ export function PromptPicker({
                   fontSize: "0.8rem",
                   lineHeight: 1.45,
                   fontWeight: active ? 600 : 500,
-                  color: active ? ACCENT : isDark ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.72)",
-                  background: active ? hexA(ACCENT, 0.1) : isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                  color: active ? ACCENT : "var(--os-ink)",
+                  background: active ? hexA(ACCENT, 0.1) : "var(--os-card)",
                   border: active
                     ? `1.5px solid ${hexA(ACCENT, 0.45)}`
                     : `1px solid ${isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.055)"}`,
-                  transition: "all 0.2s ease",
-                  fontFamily: "var(--font-inter)",
+                  transition: "background-color 0.2s ease",
+                  fontFamily: "var(--font-ui)",
                 }}
               >
                 {p}
@@ -520,13 +520,13 @@ export function PromptPicker({
           padding: "10px 12px",
           borderRadius: 14,
           border: "none",
-          background: selected ? ACCENT : isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
-          color: selected ? "#fff" : isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
+          background: selected ? ACCENT : "var(--os-card-2)",
+          color: selected ? "#fff" : "var(--os-ink-2)",
           fontSize: "0.8rem",
           fontWeight: 600,
           cursor: selected ? "pointer" : "not-allowed",
-          transition: "all 0.25s ease",
-          fontFamily: "var(--font-inter)",
+          transition: "background-color 0.25s ease",
+          fontFamily: "var(--font-ui)",
         }}
       >
         {selected ? "Use prompt → log it" : "Pick a prompt to use"}
@@ -590,7 +590,7 @@ export function ReminderRow({
               gap: 5,
               fontSize: "0.7rem",
               fontWeight: 600,
-              color: "#34d399",
+              color: "var(--os-good)",
             }}
           >
             <Check size={12} strokeWidth={3} /> Saved
@@ -628,11 +628,11 @@ export function ReminderRow({
                 fontSize: "0.8rem",
                 fontWeight: 600,
                 colorScheme: isDark ? "dark" : "light",
-                background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.03)",
-                border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-                color: isDark ? "#fff" : "#000",
+                background: "var(--os-card)",
+                border: "1px solid var(--os-line)",
+                color: "var(--os-ink)",
                 outline: "none",
-                fontFamily: "var(--font-inter)",
+                fontFamily: "var(--font-ui)",
               }}
             />
           </label>
@@ -657,10 +657,10 @@ export function ReminderRow({
                 : "rgba(0,0,0,0.04)",
             border: reminder.nudgesEnabled
               ? `1px solid ${hexA(ACCENT, 0.4)}`
-              : `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-            color: reminder.nudgesEnabled ? ACCENT : isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)",
-            transition: "all 0.2s ease",
-            fontFamily: "var(--font-inter)",
+              : "1px solid var(--os-line)",
+            color: reminder.nudgesEnabled ? ACCENT : "var(--os-ink-2)",
+            transition: "background-color 0.2s ease",
+            fontFamily: "var(--font-ui)",
           }}
         >
           {reminder.nudgesEnabled ? <Bell size={13} /> : <BellOff size={13} />}
@@ -678,10 +678,10 @@ export function ReminderRow({
             fontSize: "0.78rem",
             fontWeight: 600,
             cursor: saving || !dirty ? "default" : "pointer",
-            background: dirty ? ACCENT : isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)",
-            color: dirty ? "#fff" : isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
-            transition: "all 0.25s ease",
-            fontFamily: "var(--font-inter)",
+            background: dirty ? ACCENT : "var(--os-card-2)",
+            color: dirty ? "#fff" : "var(--os-ink-2)",
+            transition: "background-color 0.25s ease",
+            fontFamily: "var(--font-ui)",
           }}
         >
           {saving ? "Saving…" : "Save times"}

@@ -1,12 +1,13 @@
 // components/JobLeadsFeed.tsx
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Archive, ArchiveRestore, Search } from "lucide-react";
 
-const ACCENT = "#4a90c4";
+const ACCENT = "#2f8ac6";
 
 const STATUS_LABELS: Record<string, string> = {
   pending_approval: "pending",
@@ -21,13 +22,13 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  pending_approval: "#f59e0b",
+  pending_approval: "var(--os-warn)",
   sending: "#3b82f6",
-  sent: "#34d399",
-  followed_up: "#34d399",
-  replied: "#a78bfa",
-  extracted: "#94a3b8",
-  new: "#94a3b8",
+  sent: "var(--os-good)",
+  followed_up: "var(--os-good)",
+  replied: "var(--os-alt)",
+  extracted: "var(--os-ink-2)",
+  new: "var(--os-ink-2)",
   promoted: "#4a90c4",
   closed: "#6b7280",
 };
@@ -43,12 +44,12 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
   const [source, setSource] = useState<SourceFilter>("all");
   const [showArchived, setShowArchived] = useState(false);
 
-  const textMain = isDark ? "text-white" : "text-black";
-  const text40 = isDark ? "text-white/40" : "text-black/40";
-  const text60 = isDark ? "text-white/60" : "text-black/60";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const rowBorder = isDark ? "1px solid rgba(255,255,255,0.06)" : "1px solid rgba(0,0,0,0.05)";
-  const mutedText = isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.55)";
+  const textMain = "text-[var(--os-ink)]";
+  const text40 = "text-[var(--os-ink-2)]";
+  const text60 = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const rowBorder = "1px solid var(--os-line)";
+  const mutedText = "var(--os-ink-2)";
 
   if (leads === undefined) {
     return <div className={`text-sm ${text40}`}>Loading...</div>;
@@ -88,48 +89,9 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
   });
 
   return (
-    <div
-      className="h-full rounded-[28px] p-6 sm:p-8 flex flex-col overflow-hidden relative"
-      style={{
-        background: isDark
-          ? "linear-gradient(155deg, rgba(74,144,196,0.14) 0%, rgba(22,22,27,0.99) 42%)"
-          : "linear-gradient(155deg, rgba(74,144,196,0.10) 0%, #ffffff 42%)",
-        border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-        boxShadow: isDark
-          ? "0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(74,144,196,0.10), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 30px 80px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
-      }}
+    <AppPanel
+      note={showArchived ? `${archivedLeads.length} archived. They stay saved and don't count on the home screen.` : `${activeLeads.length} active, ${pendingCount} waiting for approval. Found in Gmail by the JobKompass email agent.`}
     >
-      {/* Header */}
-      <div className="shrink-0 flex items-center gap-3 mb-4">
-        <div
-          className="w-11 h-11 rounded-2xl flex items-center justify-center text-lg"
-          style={{
-            background: "linear-gradient(135deg, rgba(74,144,196,0.3), rgba(37,99,160,0.15))",
-            border: "1px solid rgba(74,144,196,0.35)",
-            boxShadow: "0 0 16px rgba(74,144,196,0.3)",
-          }}
-        >
-          💼
-        </div>
-        <div className="flex-1">
-          <h2 className={`text-lg font-bold ${textMain}`}>Job Leads</h2>
-          <p className={`text-xs ${text40}`}>
-            {showArchived
-              ? "Archived leads stay saved and are hidden from the dashboard counts"
-              : "Scanned from Gmail by the JobKompass email agent"}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-2xl font-black" style={{ color: ACCENT }}>
-            {showArchived ? archivedLeads.length : activeLeads.length}
-          </p>
-          <p className={`text-[11px] ${text40}`}>
-            {showArchived ? "archived" : `${pendingCount} pending approval`}
-          </p>
-        </div>
-      </div>
-
       {/* Search + filters */}
       <div className="shrink-0 flex flex-wrap items-center gap-2 mb-3">
         <div className="relative flex-1 min-w-[180px]">
@@ -142,7 +104,7 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
             style={{ background: rowFill, border: rowBorder }}
           />
         </div>
-        <div className="flex rounded-xl overflow-hidden shrink-0" style={{ border: rowBorder }}>
+        <div className="flex rounded-xl overflow-x-auto hide-scrollbar max-w-full shrink-0" style={{ border: rowBorder }}>
           {(
             [
               ["all", "All"],
@@ -157,7 +119,7 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
             </button>
           ))}
         </div>
-        <div className="flex rounded-xl overflow-hidden shrink-0" style={{ border: rowBorder }}>
+        <div className="flex rounded-xl overflow-x-auto hide-scrollbar max-w-full shrink-0" style={{ border: rowBorder }}>
           {(
             [
               ["all", "Both"],
@@ -170,7 +132,7 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
             </button>
           ))}
         </div>
-        <div className="flex rounded-xl overflow-hidden shrink-0" style={{ border: rowBorder }}>
+        <div className="flex rounded-xl overflow-x-auto hide-scrollbar max-w-full shrink-0" style={{ border: rowBorder }}>
           <button type="button" style={segBtn(!showArchived)} onClick={() => setShowArchived(false)}>
             Active
           </button>
@@ -192,7 +154,7 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
           </p>
         ) : (
           visible.map((lead) => {
-            const color = STATUS_COLORS[lead.status] ?? "#94a3b8";
+            const color = STATUS_COLORS[lead.status] ?? "var(--os-ink-2)";
             return (
               <div
                 key={lead._id}
@@ -211,7 +173,7 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
                 </div>
                 <span
                   className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                  style={{ color, background: `${color}22`, border: `1px solid ${color}44` }}
+                  style={{ color, background: `color-mix(in srgb, ${color} 13%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 27%, transparent)` }}
                 >
                   {STATUS_LABELS[lead.status] ?? lead.status}
                 </span>
@@ -235,6 +197,6 @@ export function JobLeadsFeed({ isDark = true }: { isDark?: boolean }) {
           })
         )}
       </div>
-    </div>
+    </AppPanel>
   );
 }

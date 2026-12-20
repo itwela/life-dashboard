@@ -1,5 +1,6 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useMemo, useEffect } from "react";
 import { CalendarCheck, CalendarDays, Clock, Plus, Repeat, X } from "lucide-react";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -37,7 +38,6 @@ interface Props {
   setRoutineActive: (args: { id: Id<"routines">; active: boolean }) => Promise<unknown>;
   deleteRoutine: (args: { id: Id<"routines"> }) => Promise<unknown>;
   onAddEvent: () => void;                      // opens the existing CalendarView
-  onClose: () => void;
 }
 
 interface TimedEvent {
@@ -88,7 +88,7 @@ function nowMinutes(): number {
   return d.getHours() * 60 + d.getMinutes();
 }
 
-export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, recurringEvents, onExtendRecurring, logRoutinesToToday, setRoutineActive, deleteRoutine, onAddEvent, onClose }: Props) {
+export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, recurringEvents, onExtendRecurring, logRoutinesToToday, setRoutineActive, deleteRoutine, onAddEvent }: Props) {
   const [nowMin, setNowMin] = useState<number | null>(null);
   const [logging, setLogging] = useState(false);
   const [logMsg, setLogMsg] = useState<string | null>(null);
@@ -195,54 +195,16 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
     }
   }
 
-  const main = isDark ? "text-white" : "text-black";
-  const text40 = isDark ? "text-white/40" : "text-black/40";
-  const text30 = isDark ? "text-white/30" : "text-black/30";
-  const rowFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const rowBorder = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+  const main = "text-[var(--os-ink)]";
+  const text40 = "text-[var(--os-ink-2)]";
+  const text30 = "text-[var(--os-ink-2)]";
+  const rowFill = "var(--os-card)";
+  const rowBorder = "1px solid var(--os-line)";
 
   return (
-    <div
-      className="rounded-[28px] p-6 sm:p-8 flex flex-col gap-4"
-      style={{
-        background: isDark
-          ? "linear-gradient(155deg, rgba(59,130,246,0.14) 0%, rgba(22,22,27,0.99) 42%)"
-          : "linear-gradient(155deg, rgba(59,130,246,0.10) 0%, #ffffff 42%)",
-        border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-        boxShadow: isDark
-          ? "0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(59,130,246,0.10), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 30px 80px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
-      }}
+    <AppPanel
+      note={`${dayLabel(dayKey)}: ${allDay.length} all day, ${timed.length} timed, ${doneCount} done`}
     >
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div
-          className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center"
-          style={{
-            background: "linear-gradient(135deg, rgba(59,130,246,0.32), rgba(37,99,235,0.14))",
-            border: "1px solid rgba(59,130,246,0.38)",
-            boxShadow: "0 0 16px rgba(59,130,246,0.28)",
-          }}
-        >
-          <CalendarDays size={20} style={{ color: ACCENT }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h2 className={`text-lg font-bold ${main}`}>Schedule</h2>
-          <p className={`text-xs truncate ${text40}`}>
-            {dayLabel(dayKey)} · {allDay.length} all-day · {timed.length} timed · {doneCount} done
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close schedule panel"
-          className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-colors"
-          style={{ background: rowFill, border: rowBorder, color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.55)" }}
-        >
-          <X size={16} />
-        </button>
-      </div>
-
       {/* Actions */}
       <div className="flex items-center gap-2 flex-wrap">
         <button
@@ -250,7 +212,7 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
           onClick={() => void handleLogRoutines()}
           disabled={logging}
           className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl text-white transition-opacity disabled:opacity-60"
-          style={{ background: ACCENT, boxShadow: "0 0 16px rgba(59,130,246,0.35)" }}
+          style={{ background: ACCENT }}
         >
           <CalendarCheck size={14} />
           {logging
@@ -263,7 +225,7 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
           type="button"
           onClick={onAddEvent}
           className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors"
-          style={{ background: rowFill, border: rowBorder, color: isDark ? "rgba(255,255,255,0.8)" : "rgba(0,0,0,0.75)" }}
+          style={{ background: rowFill, border: rowBorder, color: "var(--os-ink)" }}
         >
           <Plus size={14} />
           Add event
@@ -389,7 +351,7 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
                       {s.category && (
                         <span
                           className="text-[10px] px-2 py-0.5 rounded-full flex-shrink-0"
-                          style={{ background: hexAlpha(ACCENT, 0.15), color: isDark ? "#c7d2fe" : "#3730a3" }}
+                          style={{ background: hexAlpha(ACCENT, 0.15), color: "var(--os-ink)" }}
                         >
                           {s.category}
                         </span>
@@ -409,7 +371,7 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
                   className="text-[11px] font-semibold px-3 py-1.5 rounded-full flex-shrink-0"
                   style={{
                     background: hexAlpha(ACCENT, 0.15),
-                    color: isDark ? "#c7d2fe" : "#3730a3",
+                    color: "var(--os-ink)",
                     border: `1px solid ${hexAlpha(ACCENT, 0.3)}`,
                     cursor: extending ? "wait" : "pointer",
                     opacity: extending ? 0.6 : 1,
@@ -424,6 +386,6 @@ export default function ScheduleMemberPanel({ dayKey, isDark, events, routines, 
           )}
         </div>
       </div>
-    </div>
+    </AppPanel>
   );
 }

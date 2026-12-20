@@ -9,10 +9,16 @@ export default function Page() {
         alignItems: "center",
         justifyContent: "center",
         padding: 24,
-        background: "radial-gradient(1200px 600px at 50% -10%, rgba(56,189,248,0.10), transparent), #0a0a0d",
+        background: "#0b0d13",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
-      <SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" />
+      {/* The same blurred skyline as the dashboard's own loading screen. */}
+      <div aria-hidden style={{ position: "absolute", inset: -60, background: "url(/os/skyline-night.jpg) center / cover", filter: "blur(28px) brightness(0.7)" }} />
+      <div style={{ position: "relative" }}>
+        <SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" />
+      </div>
     </div>
   );
 }

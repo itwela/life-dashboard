@@ -9,7 +9,6 @@ type Briefing = FunctionReturnType<typeof api.memberData.getBriefing>;
 
 interface Props {
   briefing: Briefing | undefined;
-  isDark: boolean;
   /** "card" is the compact dashboard tile; "full" is the panel-opening view. */
   variant?: "card" | "full";
 }
@@ -21,11 +20,11 @@ interface Props {
  * card and as a standalone section. Reads only from the `getBriefing` query, so
  * there is one source of truth for the numbers.
  */
-export default function DailyBriefingPanel({ briefing, isDark, variant = "full" }: Props) {
-  const textMain = isDark ? "text-white" : "text-black";
-  const textMuted = isDark ? "text-white/45" : "text-black/45";
-  const card = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const border = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)";
+export default function DailyBriefingPanel({ briefing, variant = "full" }: Props) {
+  const textMain = "text-[var(--os-ink)]";
+  const textMuted = "text-[var(--os-ink-2)]";
+  const card = "var(--os-card)";
+  const border = "1px solid var(--os-line)";
 
   if (briefing === undefined) {
     return (
@@ -51,13 +50,13 @@ export default function DailyBriefingPanel({ briefing, isDark, variant = "full" 
     {
       label: "Open to-dos",
       value: `${todos.open}`,
-      tone: todos.overdue > 0 ? "#f87171" : "#818cf8",
+      tone: todos.overdue > 0 ? "var(--os-bad)" : "#818cf8",
       icon: <ListChecks size={14} />,
     },
     {
       label: "Check-in",
       value: loggedToday ? "Logged" : streak.current > 0 ? `${streak.current}d` : "—",
-      tone: loggedToday ? "#34d399" : streak.status === "streak_at_risk" ? "#fbbf24" : "#e8734a",
+      tone: loggedToday ? "var(--os-good)" : streak.status === "streak_at_risk" ? "var(--os-warn)" : "#e8734a",
       icon: <Flame size={14} />,
     },
     {
@@ -69,7 +68,7 @@ export default function DailyBriefingPanel({ briefing, isDark, variant = "full" 
     {
       label: "Workouts · 30d",
       value: `${workoutDaysLast30}`,
-      tone: workedOutToday ? "#34d399" : "#e8734a",
+      tone: workedOutToday ? "var(--os-good)" : "#e8734a",
       icon: <Dumbbell size={14} />,
     },
   ];
@@ -130,19 +129,19 @@ export default function DailyBriefingPanel({ briefing, isDark, variant = "full" 
       {/* Detail rows — full view only */}
       {variant === "full" && (
         <div className="flex flex-col gap-1.5 pt-1">
-          <Row label="Overdue" value={`${todos.overdue}`} isDark={isDark} danger={todos.overdue > 0} />
-          <Row label="Due today" value={`${todos.dueToday}`} isDark={isDark} />
-          <Row label="Completed to-dos" value={`${todos.done}`} isDark={isDark} />
+          <Row label="Overdue" value={`${todos.overdue}`} danger={todos.overdue > 0} />
+          <Row label="Due today" value={`${todos.dueToday}`} />
+          <Row label="Completed to-dos" value={`${todos.done}`} />
           <Row
             label="Check-in streak"
             value={`${streak.current}d · best ${streak.longest}d`}
-            isDark={isDark}
+           
           />
-          <Row label="Routines today" value={`${briefing.routinesToday}`} isDark={isDark} />
+          <Row label="Routines today" value={`${briefing.routinesToday}`} />
           <Row
             label="Workout today"
             value={workedOutToday ? "Done" : "Not logged"}
-            isDark={isDark}
+           
             danger={!workedOutToday}
           />
         </div>
@@ -154,19 +153,17 @@ export default function DailyBriefingPanel({ briefing, isDark, variant = "full" 
 function Row({
   label,
   value,
-  isDark,
   danger,
 }: {
   label: string;
   value: string;
-  isDark: boolean;
   danger?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between text-xs">
-      <span className={isDark ? "text-white/45" : "text-black/45"}>{label}</span>
+      <span className={"text-[var(--os-ink-2)]"}>{label}</span>
       <span
-        style={{ fontWeight: 600, color: danger ? "#f87171" : isDark ? "#fff" : "#000" }}
+        style={{ fontWeight: 600, color: danger ? "var(--os-bad)" : "var(--os-ink)" }}
       >
         {value}
       </span>

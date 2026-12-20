@@ -1,5 +1,6 @@
 "use client";
 
+import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState } from "react";
 import { PiggyBank } from "lucide-react";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -42,9 +43,9 @@ export function SavingsGoalMeter({
   dense?: boolean;
 }) {
   const pct = savingsProgress(goal.current, goal.target);
-  const textMain = isDark ? "#fff" : "#1a1a1a";
-  const textMuted = isDark ? "#b0b0b0" : "#6b7280";
-  const track = isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)";
+  const textMain = "var(--os-ink)";
+  const textMuted = "var(--os-ink-2)";
+  const track = "var(--os-card-2)";
   const amount =
     goal.target == null
       ? `${formatDollars(goal.current)} · Target TBD`
@@ -109,7 +110,7 @@ export function SavingsGoalsCardBody({
   goals: Doc<"savingsGoals">[];
   isDark: boolean;
 }) {
-  const textMuted = isDark ? "#b0b0b0" : "#6b7280";
+  const textMuted = "var(--os-ink-2)";
   if (goals.length === 0) {
     return (
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontSize: "0.8rem", color: textMuted, padding: "8px 4px" }}>
@@ -166,14 +167,14 @@ export default function SavingsGoalsSection({
   const [pendingDeleteId, setPendingDeleteId] = useState<Id<"savingsGoals"> | null>(null);
   const [confirmModalDelete, setConfirmModalDelete] = useState(false);
 
-  const textMain = isDark ? "text-white" : "text-black";
-  const text40 = isDark ? "text-white/40" : "text-black/40";
-  const text30 = isDark ? "text-white/30" : "text-black/30";
-  const muted = isDark ? "rgba(255,255,255,0.62)" : "rgba(0,0,0,0.55)";
-  const softFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const softBorder = isDark ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(0,0,0,0.06)";
-  const cardFill = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)";
-  const cardBorder = isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.07)";
+  const textMain = "text-[var(--os-ink)]";
+  const text40 = "text-[var(--os-ink-2)]";
+  const text30 = "text-[var(--os-ink-2)]";
+  const muted = "var(--os-ink-2)";
+  const softFill = "var(--os-card)";
+  const softBorder = "1px solid var(--os-line)";
+  const cardFill = "var(--os-card)";
+  const cardBorder = "1px solid var(--os-line)";
 
   const saved = goals.reduce((sum, goal) => sum + goal.current, 0);
   const targeted = goals.filter((goal) => goal.target != null && goal.target > 0);
@@ -248,48 +249,15 @@ export default function SavingsGoalsSection({
   }
 
   return (
-    <div
-      className="md:h-full rounded-[28px] p-4 sm:p-8 flex flex-col md:overflow-hidden relative"
-      style={{
-        background: isDark
-          ? "linear-gradient(155deg, rgba(15,159,110,0.16) 0%, rgba(22,22,27,0.99) 42%)"
-          : "linear-gradient(155deg, rgba(15,159,110,0.10) 0%, #ffffff 42%)",
-        border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-        boxShadow: isDark
-          ? "0 30px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(15,159,110,0.12), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 30px 80px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.85)",
-      }}
+    <AppPanel
+      note={"Tap a goal to edit it. Leave the target blank if you haven't set one yet."}
+      actions={<button type="button" onClick={openAdd} className="os-btn">New goal</button>}
     >
-      <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full pointer-events-none" style={{ background: "radial-gradient(circle, rgba(15,159,110,0.14) 0%, transparent 70%)" }} />
-
-      <div className="shrink-0 flex items-start sm:items-center justify-between gap-3 mb-4 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: "linear-gradient(135deg, rgba(15,159,110,0.32), rgba(6,95,70,0.15))", border: "1px solid rgba(15,159,110,0.4)", boxShadow: "0 0 16px rgba(15,159,110,0.28)" }}
-          >
-            <PiggyBank size={18} color={SAVINGS_ACCENT} />
-          </div>
-          <div className="min-w-0">
-            <h2 className={`text-sm font-bold ${textMain}`}>Savings Goals</h2>
-            <p className={`text-xs ${text40}`}>Tap a goal to edit. Leave the target blank if it is still TBD.</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:scale-105 active:scale-95 shrink-0"
-          style={{ background: "linear-gradient(135deg, rgba(15,159,110,0.55), rgba(6,95,70,0.28))", border: "1px solid rgba(15,159,110,0.5)", boxShadow: "0 0 12px rgba(15,159,110,0.25)" }}
-        >
-          + New Goal
-        </button>
-      </div>
-
-      <div className="shrink-0 rounded-xl p-4 mb-4" style={{ background: "linear-gradient(135deg, rgba(15,159,110,0.12), rgba(15,159,110,0.04))", border: "1px solid rgba(15,159,110,0.22)" }}>
+      <div className="shrink-0 rounded-xl p-4 mb-4" style={{ background: "rgba(15,159,110,0.12)", border: "1px solid rgba(15,159,110,0.22)" }}>
         <div className="flex items-end justify-between gap-3 flex-wrap">
           <div>
             <p className={`text-xs ${text40} uppercase tracking-widest`}>Saved so far</p>
-            <p className="text-3xl sm:text-4xl font-black" style={{ color: SAVINGS_ACCENT, fontVariantNumeric: "tabular-nums" }}>
+            <p className="text-3xl sm:text-4xl font-semibold" style={{ color: SAVINGS_ACCENT, fontVariantNumeric: "tabular-nums" }}>
               {formatDollars(saved)}
             </p>
           </div>
@@ -299,7 +267,7 @@ export default function SavingsGoalsSection({
           </p>
         </div>
         {overall != null && (
-          <div className="mt-3 h-1.5 rounded-full overflow-hidden" style={{ background: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }}>
+          <div className="mt-3 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--os-line)" }}>
             <div className="h-full rounded-full" style={{ width: "100%", background: SAVINGS_ACCENT, transform: `scaleX(${overall / 100})`, transformOrigin: "left center" }} />
           </div>
         )}
@@ -315,7 +283,7 @@ export default function SavingsGoalsSection({
             <div
               key={goal._id}
               onClick={() => openEdit(goal)}
-              className="rounded-2xl cursor-pointer hover:scale-[1.01] transition-transform overflow-hidden flex"
+              className="rounded-2xl cursor-pointer transition-colors overflow-hidden flex"
               style={{ background: cardFill, border: cardBorder }}
             >
               <div style={{ width: 4, background: SAVINGS_ACCENT, flexShrink: 0 }} />
@@ -329,7 +297,7 @@ export default function SavingsGoalsSection({
                 <div className="flex items-center justify-end gap-2 pt-2 mt-2" style={{ borderTop: softBorder }}>
                   {pendingDeleteId === goal._id ? (
                     <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                      <span className="text-[11px]" style={{ color: "#f87171" }}>Delete?</span>
+                      <span className="text-[11px]" style={{ color: "var(--os-bad)" }}>Delete?</span>
                       <button
                         type="button"
                         className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md text-white"
@@ -350,7 +318,7 @@ export default function SavingsGoalsSection({
                   ) : (
                     <button
                       type="button"
-                      className={`text-[11px] font-semibold ${text30} hover:text-red-400`}
+                      className={`text-[11px] font-semibold ${text30} hover:text-[var(--os-bad)]`}
                       onClick={(e) => { e.stopPropagation(); setPendingDeleteId(goal._id); }}
                     >
                       Delete
@@ -384,23 +352,23 @@ export default function SavingsGoalsSection({
         <FormField label="Notes (optional)" isDark={isDark}>
           <FormTextarea value={notes} onChange={setNotes} placeholder="Why this goal, or where the money lives" rows={3} isDark={isDark} />
         </FormField>
-        {error && <p className="text-xs" style={{ color: "#f87171" }}>{error}</p>}
+        {error && <p className="text-xs" style={{ color: "var(--os-bad)" }}>{error}</p>}
         {editing && (
           confirmModalDelete ? (
             <div className="flex items-center justify-between gap-2 pt-1">
-              <p className="text-xs" style={{ color: "#f87171" }}>Delete “{editing.name}”?</p>
+              <p className="text-xs" style={{ color: "var(--os-bad)" }}>Delete “{editing.name}”?</p>
               <div className="flex gap-2 shrink-0">
                 <button type="button" className={`text-xs font-semibold px-2 py-1 rounded-lg ${text40}`} onClick={() => setConfirmModalDelete(false)}>Cancel</button>
                 <button type="button" className="text-xs font-semibold px-2 py-1 rounded-lg text-white" style={{ background: "#dc2626" }} onClick={() => void handleDelete(editing._id)}>Delete</button>
               </div>
             </div>
           ) : (
-            <button type="button" className="text-xs font-semibold text-left" style={{ color: "#f87171" }} onClick={() => setConfirmModalDelete(true)}>
+            <button type="button" className="text-xs font-semibold text-left" style={{ color: "var(--os-bad)" }} onClick={() => setConfirmModalDelete(true)}>
               Delete goal
             </button>
           )
         )}
       </AddModal>
-    </div>
+    </AppPanel>
   );
 }
