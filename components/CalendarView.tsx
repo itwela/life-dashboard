@@ -236,6 +236,11 @@ export default function CalendarView({
     const failed = [...drafts.current.values()].filter((d) => d.failed).length;
     setEditError(failed ? `${failed === 1 ? "An edit" : `${failed} edits`} didn't save. Click the event to get the text back; a note may be too long.` : "");
   };
+  // A deleted event has nothing left to take back.
+  const forgetDrafts = (id: string) => {
+    for (const field of ["title", "note"]) drafts.current.delete(`${id} ${field}`);
+    showFailed();
+  };
   const draftOf = (id: string, field: "title" | "note") => drafts.current.get(`${id} ${field}`)?.text;
 
   const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string, shown: string) => {
@@ -662,7 +667,7 @@ export default function CalendarView({
                 <button
                   className="px-3.5 py-2 rounded-xl text-sm font-semibold text-white"
                   style={{ background: "#dc2626" }}
-                  onClick={() => { deleteEvent({ id: pendingDelete.id }); setPendingDelete(null); }}
+                  onClick={() => { deleteEvent({ id: pendingDelete.id }); forgetDrafts(pendingDelete.id); setPendingDelete(null); }}
                 >
                   Yes, delete
                 </button>

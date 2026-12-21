@@ -182,7 +182,7 @@ function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them again on their own.`] });
   const tidy = only(parsed, ["actions"]) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
   // An account written anywhere odd in the reply is still an account, so any mention counts.
-  const mentioned = wanted.length > 0 || /"(accounts?|balance|add_accounts?\w*)"/.test(JSON.stringify(parsed ?? null));
+  const mentioned = wanted.length > 0 || /"(accounts?|balance)":|"add_accounts?\w*"/.test(JSON.stringify(parsed ?? null));
   if (!mentioned) return { accounts: [], notes: [] };
   if (!tidy) return none("I couldn't read all of that,");
   if (list.filter((a) => a !== null).length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
