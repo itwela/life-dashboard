@@ -77,6 +77,12 @@ export default function CheckInView() {
   const [polishError, setPolishError] = useState("");
   // Which opening of the form a save belongs to. A late one must not clear another day's.
   const formSession = useRef(0);
+  // The form as it is now. The form is shared by every empty day, so a save that finishes
+  // after another day was scrolled to clears it only if nothing was typed since.
+  const form = useRef({ timeOfDay, selectedEmotions, journal, tags });
+  useEffect(() => {
+    form.current = { timeOfDay, selectedEmotions, journal, tags };
+  }, [timeOfDay, selectedEmotions, journal, tags]);
 
   const checkInByDate = useMemo(() => {
     const m: Record<string, typeof allCheckIns[0]> = {};
@@ -208,10 +214,14 @@ export default function CheckInView() {
   async function handleSave(ds: string) {
     if (!selectedEmotions.length) return;
     const session = formSession.current;
+    const sent = form.current;
     setPolishError("");
     try {
       await addCheckIn({ date: ds, timeOfDay, emotions: selectedEmotions, journal: journal.trim()||undefined, tags: tags.length>0?tags:undefined });
-      if (session === formSession.current) { setSavedDate(ds); setEditingDate(null); resetForm(); }
+      const now = form.current;
+      const untouched = now.journal === sent.journal && now.tags === sent.tags && now.selectedEmotions === sent.selectedEmotions && now.timeOfDay === sent.timeOfDay;
+      if (session === formSession.current && untouched) { setSavedDate(ds); setEditingDate(null); resetForm(); }
+      else if (session === formSession.current) setSavedDate(ds);
     } catch {
       setPolishError(session === formSession.current
         ? "That didn't save. Your entry is still here. A journal can be 50,000 characters and a tag 100."

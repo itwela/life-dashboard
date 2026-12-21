@@ -139,7 +139,7 @@ export const upsertAccountsFromDump = internalMutation({
     const changes: string[] = [];
     const rows = await ctx.db.query("accounts").collect();
     const key = (name: string) => name.trim().toLowerCase();
-    const kindOf = (a: Account) => (a.type === "investment" ? a.investmentType : undefined);
+    const kindOf = (a: Account) => (a.type === "investment" ? a.investmentType?.trim().toLowerCase() || undefined : undefined);
     const label = (a: Account) => kindOf(a) ?? a.type ?? "no type";
     const same = (a: Account, b: Account) => a.type === b.type && kindOf(a) === kindOf(b);
     // How much is known: nothing, "other", an investment, an investment of "other" kind, all of it.
@@ -149,16 +149,19 @@ export const upsertAccountsFromDump = internalMutation({
       !same(a, b) && (Math.min(detail(a), detail(b)) < 2 || (a.type === b.type && Math.min(detail(a), detail(b)) < 4));
 
     // Every decision is made against the accounts as they were, so the order said in does not matter.
-    const saved: { said: (typeof toUpsert)[number]; balance: number | null }[] = [];
+    // The same account said twice is one account, with every amount it was given.
+    const groups: { said: (typeof toUpsert)[number]; amounts: number[] }[] = [];
     for (const said of toUpsert) {
+      const group = groups.find((g) => key(g.said.name) === key(said.name) && same(g.said, said));
+      if (group) group.amounts.push(said.balance);
+      else groups.push({ said, amounts: [said.balance] });
+    }
+    for (const { said, amounts } of groups) {
       const { name, type, balance, investmentType } = said;
-      const skip = (why: string) => {
-        changes.push(`I didn't save $${balance} for ${name.trim()}. ${why}`);
-        saved.push({ said, balance: null });
-      };
-      const repeat = saved.find((x) => key(x.said.name) === key(name) && same(x.said, said));
-      if (repeat) {
-        if (repeat.balance != null) changes.push(`You gave ${name.trim()} twice. I kept $${repeat.balance}, not $${balance}.`);
+      const all = [...new Set(amounts)];
+      const skip = (why: string) => changes.push(`I didn't save ${all.map((n) => `$${n}`).join(" or ")} for ${name.trim()}. ${why}`);
+      if (all.length > 1) {
+        skip("You gave both. Say which is right.");
         continue;
       }
       const clearer = toUpsert.find((x) => key(x.name) === key(name) && couldBeSame(x, said) && detail(x) > detail(said));
@@ -182,7 +185,6 @@ export const upsertAccountsFromDump = internalMutation({
         await ctx.db.insert("accounts", { ...row, updatedAt: now });
         changes.push(`Added ${row.name} (${label(row)}): $${balance}`);
       }
-      saved.push({ said, balance });
     }
     return changes;
   },

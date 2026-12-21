@@ -73,6 +73,7 @@ export default function CalendarView({
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [editingId, setEditingId] = useState<Id<"calendarEvents"> | null>(null);
   const [editText, setEditText] = useState("");
+  const [editError, setEditError] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
@@ -230,13 +231,28 @@ export default function CalendarView({
   const saveEdit = async (id: Id<"calendarEvents">) => {
     const title = editText.trim();
     setEditingId(null);
-    if (title) await updateEvent({ id, title });
+    setEditError("");
+    if (!title) return;
+    try {
+      await updateEvent({ id, title });
+    } catch {
+      setEditingId(id);
+      setEditText(title);
+      setEditError("That didn't save. Your text is still here.");
+    }
   };
 
   const saveNote = async (id: Id<"calendarEvents">) => {
     const note = noteText.trim();
     setEditingNoteId(null);
-    await updateEvent({ id, note });
+    setEditError("");
+    try {
+      await updateEvent({ id, note });
+    } catch {
+      setEditingNoteId(id);
+      setNoteText(note);
+      setEditError("That note didn't save. It is still here; shorten it and try again.");
+    }
   };
 
   return (
@@ -588,6 +604,7 @@ export default function CalendarView({
               </button>
             </div>
             {saving && <p role="status" className={`text-sm mt-2 ${text60}`}>Saving…</p>}
+            {editError && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{editError}</p>}
             {unsaved.map((u, i) => (
               <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="text-sm mt-2 flex flex-wrap items-center gap-2">
                 <span className="basis-full line-clamp-3 break-all" style={{ color: "var(--os-bad)" }}>Not saved for {u.date}: {u.raw}</span>

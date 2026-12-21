@@ -1,7 +1,7 @@
 "use client";
 
 import { AppPanel } from "@/app/dashboard/os/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clapperboard, FileText, Music, Shapes, X } from "lucide-react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import AddModal, { FormField, FormInput, FormSelect, FormTextarea } from "./AddModal";
@@ -55,6 +55,10 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   const [addError, setAddError]     = useState("");
   const addSession = useRef(0);
   const savingAdd = useRef<number | null>(null);
+  // The add form as it is now, for a save that finishes later.
+  const addForm = useRef({ title: "", platform: "", type: "video", status: "idea" });
+  // Which save of each post is the latest. Only that one's failure may bring text back.
+  const editRevision = useRef(new Map<string, number>());
   // About a save that failed after its dialog was gone.
   const [notice, setNotice] = useState("");
   // Edits that did not save, by post, so opening the post again brings them back.
@@ -85,6 +89,10 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   const recent = [...posts].sort((a, b) => b._creationTime - a._creationTime);
 
+  useEffect(() => {
+    addForm.current = { title, platform, type, status };
+  }, [title, platform, type, status]);
+
   function openAdd() {
     addSession.current++;
     setAddOpen(true); setAddError(""); setTitle(""); setPlatform(""); setType("video"); setStatus("idea");
@@ -95,10 +103,14 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
     if (!title.trim() || savingAdd.current === session) return;
     savingAdd.current = session;
     setAddError("");
+    const sent = { title: title.trim(), platform: platform || "Other", type, status };
     try {
-      await addContentPost({ title: title.trim(), platform: platform || "Other", type, status });
+      await addContentPost(sent);
       // Another one may be half typed by now. Saving this one must not close or clear it.
-      if (session === addSession.current) setAddOpen(false);
+      const form = addForm.current;
+      if (session !== addSession.current) return;
+      if (form.title.trim() === sent.title && (form.platform || "Other") === sent.platform && form.type === sent.type && form.status === sent.status) setAddOpen(false);
+      else setAddError(`Saved "${sent.title}". What you changed since is still here: Save adds it as a new post.`);
     } catch {
       if (session === addSession.current) {
         setAddOpen(true);
@@ -133,6 +145,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
     setGenError("");
     setNotice("");
     unsaved.current.delete(editingPost._id);
+    const revision = (editRevision.current.get(editingPost._id) ?? 0) + 1;
+    editRevision.current.set(editingPost._id, revision);
     try {
       await updateContentPost({
         id: editingPost._id,
@@ -144,6 +158,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
       // Another post may be open by now. Saving this one must not close that one.
       if (session === editSession.current) setEditOpen(false);
     } catch {
+      if (editRevision.current.get(editingPost._id) !== revision) return;
       if (session !== editSession.current) {
         unsaved.current.set(editingPost._id, { title: editTitle, notes: editNotes, status: editStatus });
         setNotice(`"${editingPost.title}" didn't save. Open it again to get your changes back.`);

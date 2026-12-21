@@ -10,7 +10,8 @@ const MAX_ACCOUNTS = 25;
 
 /** A number the model really gave. Never a default: a made-up balance is worse than a skipped one. */
 function num(value: unknown, min = -1e12, max = 1e12): number {
-  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  // Plain decimals only: Number() also reads "0x20" and "1e3".
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : NaN;
   if (!Number.isFinite(n) || n < min || n > max) throw new Error("bad number");
   return n;
 }
@@ -125,14 +126,18 @@ function toAccount(raw: unknown) {
     return w === "401(k)" ? "401k" : w;
   };
   let [type, kind] = [word(p.type), word(p.investmentType)];
-  // "other" says nothing unless it is about an investment.
+  // "other" says nothing about a checking or debt account. On its own it is too vague to use.
+  if (kind === "other" && !type) throw new Error("unclear account type");
   if (kind === "other" && type !== "investment") kind = "";
   // "An IRA" already says it is an investment, in either field.
   if (!kind && type !== "other" && INVESTMENT_TYPES.includes(type)) [type, kind] = ["investment", type];
   if (kind && !type) type = "investment";
   const known = ACCOUNT_TYPES.find((t) => t === type);
   if ((type && !known) || (kind && (type !== "investment" || !INVESTMENT_TYPES.includes(kind)))) throw new Error("unknown account type");
-  return { name: p.name, balance: num(p.balance), ...(known && { type: known }), ...(kind && { investmentType: kind }) };
+  const balance = num(p.balance);
+  // Debts are saved as what is owed. A minus here would add to net worth.
+  if (known === "debt" && balance < 0) throw new Error("negative debt");
+  return { name: p.name, balance, ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
 export const chat = ownerAction({
@@ -150,12 +155,14 @@ export const chat = ownerAction({
     if (!reply.ok) return { success: false, text: reply.error };
     let actions: ActionItem[];
     let skipped = 0;
+    let droppedAccounts = false;
     try {
       const parsed = parseJson(reply.text) as { actions?: unknown } | null;
       const asked = (Array.isArray(parsed?.actions) ? parsed.actions : [])
         .filter((a): a is ActionItem => !!a && typeof a === "object");
       actions = asked.slice(0, MAX_ACTIONS);
       skipped = asked.length - actions.length;
+      droppedAccounts = asked.slice(MAX_ACTIONS).some((a) => String(a.action).startsWith("add_account"));
     } catch {
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
@@ -265,14 +272,19 @@ export const chat = ownerAction({
         results.push(`I couldn't save "${String(act ?? "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
-    if (accounts.length > 0) {
+    // Accounts are only safe to match with all of them in view. Part of a list could be the
+    // wrong part, so a list that was cut short saves no accounts at all.
+    if (accountsAsked > MAX_ACCOUNTS) {
+      results.push(`That's more than ${MAX_ACCOUNTS} accounts at once, so I saved none of them. Send them in smaller groups.`);
+    } else if (droppedAccounts && accounts.length > 0) {
+      results.push(`That was more than ${MAX_ACTIONS} things at once, so I saved none of the accounts. Send them on their own.`);
+    } else if (accounts.length > 0) {
       try {
         results.push(...(await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts })));
       } catch {
         results.push("I couldn't save your accounts. Try again.");
       }
     }
-    if (accountsAsked > MAX_ACCOUNTS) results.push(`I stopped after ${MAX_ACCOUNTS} accounts. Send the last ${accountsAsked - MAX_ACCOUNTS} again.`);
     if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);
     if (results.length === 0 && actions.length === 0) {
       return { success: true, text: "I didn't catch that. Try: 'Log a 30 min run', 'Add Chase checking $500', 'Add book Clean Code by Robert Martin', 'I finished reading X'." };
