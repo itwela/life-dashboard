@@ -451,6 +451,7 @@ describe("the assistant", () => {
       { actions: [{ action: ["add_account"], payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }] } }] },
       { actions: [{ action: { toString: null }, payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1 } }] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: "Other", balance: 1, accounts: [{ name: "Bank", balance: 2 }] }] } }] },
+      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: " ", type: "checking", balance: 880 }] } }] },
       { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 100 } }, ...Array(10).fill({ action: "add_book", payload: { title: "B", author: "A", status: "reading" } })] },
     ];
     for (const reply of replies) {

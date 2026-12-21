@@ -233,6 +233,7 @@ export default function CalendarView({
   const takeFailed = (id: string, field: "title" | "note") => {
     const text = failedEdits.current.get(`${id} ${field}`);
     failedEdits.current.delete(`${id} ${field}`);
+    if (text !== undefined && !failedEdits.current.size) setEditError("");
     return text;
   };
 
@@ -243,7 +244,8 @@ export default function CalendarView({
     const turn = (lastSave.current.get(key) ?? 0) + 1;
     lastSave.current.set(key, turn);
     failedEdits.current.delete(key);
-    setEditError("");
+    // The note about another failed edit stays until that text has been taken back.
+    if (!failedEdits.current.size) setEditError("");
     try {
       await updateEvent({ id, [field]: text });
     } catch {

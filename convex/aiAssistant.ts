@@ -176,7 +176,7 @@ function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>
     list.every((a) => a === null || (only(a, ["action", "payload"]) && actionName(a) in PAYLOAD_KEYS && only((a as ActionItem).payload, PAYLOAD_KEYS[actionName(a)])));
   if (!tidy) return none("I couldn't read all of that,");
   if (!wanted.length) return { accounts: [], notes: [] };
-  if (list.length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
+  if (list.filter((a) => a !== null).length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];
   for (const a of wanted) {
     if (a.action === "add_account") raw.push(a.payload);
@@ -188,7 +188,7 @@ function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>
   if (raw.some((r) => r !== null && !only(r, ACCOUNT_KEYS))) return none("I couldn't read that list of accounts,");
   const nameOf = (r: unknown) => {
     const name = r && typeof r === "object" ? (r as { name?: unknown }).name : undefined;
-    return typeof name === "string" ? name.trim() : null;
+    return typeof name === "string" && name.trim() ? name.trim() : null;
   };
   const read = raw.map((r) => {
     try {
