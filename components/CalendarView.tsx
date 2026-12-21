@@ -250,8 +250,13 @@ export default function CalendarView({
   };
   // What the open editor started with. Clicking away without changing it saves nothing, even
   // if the event was changed meanwhile somewhere else.
-  const openedWith = useRef("");
-  const openWith = (text: string) => (openedWith.current = text);
+  // One snapshot per event and field, so opening another editor first can't change this one's.
+  const openedWith = useRef(new Map<string, string>());
+  const openWith = (id: string, field: "title" | "note", text: string) => {
+    openedWith.current.set(`${id} ${field}`, text);
+    return text;
+  };
+  const openedAs = (id: string, field: "title" | "note") => openedWith.current.get(`${id} ${field}`) ?? "";
   const draftOf = (id: string, field: "title" | "note") => drafts.current.get(`${id} ${field}`)?.text;
 
   const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string, unchanged: boolean) => {
@@ -516,17 +521,17 @@ export default function CalendarView({
                           value={editText}
                           onChange={(ev) => setEditText(ev.target.value)}
                           onKeyDown={(ev) => {
-                            if (ev.key === "Enter") saveEdit(e._id, openedWith.current);
+                            if (ev.key === "Enter") saveEdit(e._id, openedAs(e._id, "title"));
                             if (ev.key === "Escape") setEditingId(null);
                           }}
-                          onBlur={() => saveEdit(e._id, openedWith.current)}
+                          onBlur={() => saveEdit(e._id, openedAs(e._id, "title"))}
                           className={`w-full px-2 py-1.5 rounded text-sm outline-none ${textMain}`}
                           style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
                         />
                       ) : (
                         <p
                           className={`text-[15px] font-medium leading-snug cursor-text [overflow-wrap:anywhere] ${textMain}`}
-                          onClick={() => { setEditingId(e._id); setEditText(openWith(draftOf(e._id, "title") ?? e.title)); }}
+                          onClick={() => { setEditingId(e._id); setEditText(openWith(e._id, "title", draftOf(e._id, "title") ?? e.title)); }}
                           title="Click to edit"
                           style={{ textDecoration: e.done ? "line-through" : undefined }}
                         >
@@ -539,10 +544,10 @@ export default function CalendarView({
                           value={noteText}
                           onChange={(ev) => setNoteText(ev.target.value)}
                           onKeyDown={(ev) => {
-                            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id, openedWith.current); }
+                            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id, openedAs(e._id, "note")); }
                             if (ev.key === "Escape") setEditingNoteId(null);
                           }}
-                          onBlur={() => saveNote(e._id, openedWith.current)}
+                          onBlur={() => saveNote(e._id, openedAs(e._id, "note"))}
                           rows={2}
                           placeholder="Add a note…"
                           className={`w-full mt-1 px-2 py-1.5 rounded text-sm outline-none resize-none ${textMain}`}
@@ -551,7 +556,7 @@ export default function CalendarView({
                       ) : e.note && e.note !== e.title ? (
                         <p
                           className={`text-sm mt-1 leading-snug cursor-text [overflow-wrap:anywhere] ${text60}`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(draftOf(e._id, "note") ?? (e.note || ""))); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(e._id, "note", draftOf(e._id, "note") ?? (e.note || ""))); }}
                           title="Click to edit note"
                         >
                           {e.note}
@@ -559,7 +564,7 @@ export default function CalendarView({
                       ) : (
                         <button
                           className={`text-xs mt-1 ${text40} hover:underline`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(draftOf(e._id, "note") ?? "")); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(e._id, "note", draftOf(e._id, "note") ?? "")); }}
                         >
                           + add note
                         </button>
@@ -610,7 +615,7 @@ export default function CalendarView({
                     </div>
                     <div className="flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
                       {editingId === e._id ? (
-                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id, openedWith.current)} style={{ color: "var(--os-good)" }} title="Save">
+                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id, openedAs(e._id, "title"))} style={{ color: "var(--os-good)" }} title="Save">
                           <Check size={15} />
                         </button>
                       ) : null}

@@ -517,6 +517,16 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
   });
 
+  test("small talk gets no accounts note, and an investment of kind other is found", async () => {
+    const { owner } = setup();
+    modelSays('{"actions":[],"reply":"Hi there!"}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "hello" })).text).not.toContain("accounts");
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "Other", balance: 1 });
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "IRA", balance: 2 });
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"investment","investmentType":"other","balance":9}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Chase (other): $1 to $9");
+  });
+
   test("numbers are read as written: tiny ones refused, text with E in it is fine", async () => {
     const { owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });

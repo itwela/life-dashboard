@@ -209,7 +209,11 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them again on their own.`] });
   const tidy = only(parsed, ["actions"]) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
   // Whatever could not be read could have been an account, so a reply that is not tidy saves none.
-  if ((!tidy || oddNumbers) && parsed != null) return none("Part of that reply wasn't in a shape I know,");
+  // Only a reply that could hold an account gets the note: small talk with an extra field gets none.
+  if ((!tidy || oddNumbers) && parsed != null) {
+    const couldHoldOne = wanted.length > 0 || /name|balance|account/i.test(JSON.stringify(parsed));
+    return couldHoldOne ? none("Part of that reply wasn't in a shape I know,") : { accounts: [], notes: [] };
+  }
   if (!wanted.length) return { accounts: [], notes: [] };
   if (list.filter((a) => a !== null).length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];

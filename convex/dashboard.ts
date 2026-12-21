@@ -176,8 +176,8 @@ export const upsertAccountsFromDump = internalMutation({
       const named = rows.filter((r) => key(r.name) === key(name));
       // A bare name is enough when only one account has it. Otherwise the type has to match.
       const matches = type ? named.filter((r) => same(r, said)) : named;
-      // Unless all of it was said, another account it could also be means asking, even beside an exact match.
-      const alsoCould = detail(said) < 4 && named.some((r) => !matches.includes(r) && couldBeSame(r, said));
+      // Unless the kind was said (even "other"), another account it could also be means asking, even beside an exact match.
+      const alsoCould = detail(said) < 3 && named.some((r) => !matches.includes(r) && couldBeSame(r, said));
       if (matches.length > 1 || alsoCould || (!matches.length && named.some((r) => couldBeSame(r, said)))) {
         skip(`You already have ${named[0].name} saved as ${named.map(label).join(", ")}. Say which one it is, or change it in Finances.`);
         continue;
