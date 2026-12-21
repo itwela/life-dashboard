@@ -9,11 +9,11 @@ const MAX_ACTIONS = 10;
 const MAX_ACCOUNTS = 25;
 
 /**
- * A number as written that a balance can hold exactly: no exponent, at most 15 digits, and
- * not so small it reads as 0 ("0.000…1" with 324 zeros does).
+ * A number as written that a balance can hold exactly: no exponent, at most 6 decimal places
+ * and 15 digits. Tinier amounts ("0.000…3" with 323 zeros) read as 0 or as each other.
  */
 function plainNumber(written: string): boolean {
-  if (!/^-?\d+(\.\d+)?$/.test(written)) return false;
+  if (!/^-?\d+(\.\d{1,6})?$/.test(written)) return false;
   const digits = written.replace(/[-.]/g, "").replace(/^0+/, "");
   return digits.length <= 15 && (Number(written) !== 0 || !/[1-9]/.test(written));
 }
@@ -211,7 +211,11 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
   // Whatever could not be read could have been an account, so a reply that is not tidy saves none.
   // Only a reply that could hold an account gets the note: small talk with an extra field gets none.
   if ((!tidy || oddNumbers) && parsed != null) {
-    const couldHoldOne = wanted.length > 0 || /name|balance|account/i.test(JSON.stringify(parsed));
+    // Everything in the reply except a well-formed list of actions: any digit, $ or account word
+    // there could be an account written loosely ("Bank checking $880"), so it gets the note.
+    const { actions, ...rest } = parsed as { actions?: unknown };
+    const listOk = actions === undefined || (Array.isArray(actions) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem))));
+    const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || /name|balance|account|\$|\d/i.test(JSON.stringify(rest));
     return couldHoldOne ? none("Part of that reply wasn't in a shape I know,") : { accounts: [], notes: [] };
   }
   if (!wanted.length) return { accounts: [], notes: [] };

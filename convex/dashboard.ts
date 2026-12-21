@@ -168,7 +168,8 @@ export const upsertAccountsFromDump = internalMutation({
         skip("You gave both. Say which is right.");
         continue;
       }
-      const clearer = toUpsert.find((x) => key(x.name) === key(name) && couldBeSame(x, said) && detail(x) > detail(said));
+      // A stated kind, even "other", is clear enough on its own.
+      const clearer = detail(said) < 3 && toUpsert.find((x) => key(x.name) === key(name) && couldBeSame(x, said) && detail(x) > detail(said));
       if (clearer) {
         skip(`You also gave ${clearer.name.trim()} (${label(clearer)}). Say which account this one is.`);
         continue;

@@ -517,6 +517,23 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
   });
 
+  test("tiny twins, loose text and a stated other kind beside an IRA", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });
+    const z = "0." + "0".repeat(323);
+    modelSays(`{"actions":[{"action":"add_accounts_bulk","payload":{"accounts":[{"name":"Bank","type":"checking","balance":${z}3},{"name":"Bank","type":"checking","balance":${z}6}]}}]}`);
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Updated");
+    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}},"Bank checking $880"]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "Other", balance: 1 });
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "IRA", balance: 2 });
+    modelSays('{"actions":[{"action":"add_accounts_bulk","payload":{"accounts":[{"name":"Chase","type":"investment","investmentType":"other","balance":9},{"name":"Chase","type":"investment","investmentType":"ira","balance":10}]}}]}');
+    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+    expect(text).toContain("Updated Chase (other): $1 to $9");
+    expect(text).toContain("Updated Chase (ira): $2 to $10");
+    expect((await owner.query(api.dashboard.getAccounts, {})).find((a) => a.name === "Bank")?.balance).toBe(5000);
+  });
+
   test("small talk gets no accounts note, and an investment of kind other is found", async () => {
     const { owner } = setup();
     modelSays('{"actions":[],"reply":"Hi there!"}');

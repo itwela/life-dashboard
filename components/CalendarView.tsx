@@ -288,14 +288,14 @@ export default function CalendarView({
     return saveField(id, "note", noteText.trim(), noteText === shown);
   };
 
-  // A failed draft whose text has since reached the event (from another tab, say) is done.
+  // A failed draft whose text has since reached the event (from another tab, say) is done. Checked after every render, so a draft that fails after its text arrived is caught too.
   useEffect(() => {
     for (const [key, d] of drafts.current) {
       const [id, field] = key.split(" ");
       const event = events.find((e) => e._id === id);
       if (d.failed && event && (field === "title" ? event.title : event.note ?? "") === d.text) drafts.current.delete(key);
     }
-  }, [events]);
+  });
 
   return (
     <div className="relative flex-1 min-h-0 w-full p-3 sm:p-5 flex flex-col overflow-hidden">
