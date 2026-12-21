@@ -28,9 +28,10 @@ Supported actions and payloads (use exact keys, numbers for numeric fields):
 - set_school_progress: { "totalCU": number, "earnedCU": number, "activeCount": number, "termsCompleted": number, "termsTotal": number }
 - add_missed_day: { "date": number } — date = start of day in ms (user's timezone)
 - remove_missed_day: { "date": number }
-- add_accounts_bulk: { "accounts": [ { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" } ] } — for multiple accounts in one message
+- add_accounts_bulk: { "accounts": [ { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" (when type is investment) } ] } — for two or more accounts in one message, up to 25
 
-If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use multiple actions or add_accounts_bulk.
+If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use one action for each. For two or more accounts, put all of them in one add_accounts_bulk. Use at most 10 actions.
+"investmentType" goes only with "type": "investment".
 For accounts, include "type" only when the user says or clearly implies it (a credit card or loan is "debt"). Never guess it.
 For a debt, "balance" is the amount owed, as a positive number.
 If unclear or just chat, return { "actions": [] }.
@@ -152,6 +153,16 @@ const PAYLOAD_KEYS: Record<string, string[]> = {
   remove_missed_day: ["date"],
   add_accounts_bulk: ["accounts"],
 };
+// Plain values only: an object or a list inside a field could be an account in disguise.
+const plain = (value: unknown, keys: string[]) =>
+  only(value, keys) && Object.values(value as object).every((x) => x === null || ["string", "number", "boolean"].includes(typeof x));
+const payloadFits = (a: ActionItem) => {
+  const name = actionName(a);
+  if (!Object.hasOwn(PAYLOAD_KEYS, name)) return false;
+  if (name !== "add_accounts_bulk") return plain(a.payload, PAYLOAD_KEYS[name]);
+  const list = only(a.payload, ["accounts"]) ? (a.payload as { accounts?: unknown }).accounts : null;
+  return Array.isArray(list) && list.every((r) => r === null || plain(r, ACCOUNT_KEYS));
+};
 const actionName = (a: unknown) => {
   const name = a && typeof a === "object" ? (a as { action?: unknown }).action : undefined;
   return typeof name === "string" ? name : "";
@@ -167,15 +178,13 @@ const only = (value: unknown, keys: string[]) => !!value && typeof value === "ob
  */
 function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
   const list: unknown[] = parsed && typeof parsed === "object" && Array.isArray((parsed as { actions?: unknown }).actions) ? (parsed as { actions: unknown[] }).actions : [];
-  // An account written somewhere odd is still an account, so any mention of one counts.
   const wanted = list.filter(isAccountAction) as ActionItem[];
-  if (!wanted.length && !JSON.stringify(list).match(/"(accounts?|balance|add_accounts?\w*)"/)) return { accounts: [], notes: [] };
-  const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them on their own, in groups of up to ${MAX_ACCOUNTS}.`] });
-  const tidy =
-    only(parsed, ["actions"]) &&
-    list.every((a) => a === null || (only(a, ["action", "payload"]) && actionName(a) in PAYLOAD_KEYS && only((a as ActionItem).payload, PAYLOAD_KEYS[actionName(a)])));
+  const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them again on their own.`] });
+  const tidy = only(parsed, ["actions"]) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
+  // An account written anywhere odd in the reply is still an account, so any mention counts.
+  const mentioned = wanted.length > 0 || /"(accounts?|balance|add_accounts?\w*)"/.test(JSON.stringify(parsed ?? null));
+  if (!mentioned) return { accounts: [], notes: [] };
   if (!tidy) return none("I couldn't read all of that,");
-  if (!wanted.length) return { accounts: [], notes: [] };
   if (list.filter((a) => a !== null).length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];
   for (const a of wanted) {
@@ -185,7 +194,6 @@ function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>
   }
   if (raw.length > MAX_ACCOUNTS) return none(`That's more than ${MAX_ACCOUNTS} accounts at once,`);
   // Only a real empty entry is about no account. Text or a number in a list could be about any.
-  if (raw.some((r) => r !== null && !only(r, ACCOUNT_KEYS))) return none("I couldn't read that list of accounts,");
   const nameOf = (r: unknown) => {
     const name = r && typeof r === "object" ? (r as { name?: unknown }).name : undefined;
     return typeof name === "string" && name.trim() ? name.trim() : null;

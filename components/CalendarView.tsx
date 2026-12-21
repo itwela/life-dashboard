@@ -76,8 +76,6 @@ export default function CalendarView({
   const [editError, setEditError] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
-  // Titles and notes that did not save while another editor was open, by event.
-  const failedEdits = useRef(new Map<string, string>());
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
 
   const textMain = "text-[var(--os-ink)]";
@@ -230,42 +228,42 @@ export default function CalendarView({
     setSelected(date);
   };
 
-  const takeFailed = (id: string, field: "title" | "note") => {
-    const text = failedEdits.current.get(`${id} ${field}`);
-    failedEdits.current.delete(`${id} ${field}`);
-    if (text !== undefined && !failedEdits.current.size) setEditError("");
-    return text;
+  // Text sent for a title or note, kept until its latest save is through. Opening the editor
+  // again shows it, not the older text still on screen; a failed one waits to be taken back.
+  const drafts = useRef(new Map<string, { text: string; turn: number; failed: boolean }>());
+  const turns = useRef(0);
+  const showFailed = () => {
+    const failed = [...drafts.current.values()].filter((d) => d.failed).length;
+    setEditError(failed ? `${failed === 1 ? "An edit" : `${failed} edits`} didn't save. Click the event to get the text back; a note may be too long.` : "");
   };
+  const draftOf = (id: string, field: "title" | "note") => drafts.current.get(`${id} ${field}`)?.text;
 
-  // Which save of each title and note is the latest. Only that one's failure is kept.
-  const lastSave = useRef(new Map<string, number>());
-  const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string) => {
+  const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string, shown: string) => {
     const key = `${id} ${field}`;
-    const turn = (lastSave.current.get(key) ?? 0) + 1;
-    lastSave.current.set(key, turn);
-    failedEdits.current.delete(key);
-    // The note about another failed edit stays until that text has been taken back.
-    if (!failedEdits.current.size) setEditError("");
+    // Clicking away without a change saves nothing, unless that text never got through.
+    if (text === shown && !drafts.current.has(key)) return;
+    const turn = ++turns.current;
+    drafts.current.set(key, { text, turn, failed: false });
+    showFailed();
     try {
       await updateEvent({ id, [field]: text });
+      if (drafts.current.get(key)?.turn === turn) drafts.current.delete(key);
     } catch {
-      if (lastSave.current.get(key) !== turn) return;
-      failedEdits.current.set(key, text);
-      setEditError(field === "title"
-        ? `"${text.slice(0, 60)}" didn't save. Click it to get your text back.`
-        : "A note didn't save. Open it to get your text back; it may be too long.");
+      const draft = drafts.current.get(key);
+      if (draft?.turn === turn) draft.failed = true;
     }
+    showFailed();
   };
 
-  const saveEdit = (id: Id<"calendarEvents">) => {
+  const saveEdit = (id: Id<"calendarEvents">, shown: string) => {
     const title = editText.trim();
     setEditingId(null);
-    if (title) return saveField(id, "title", title);
+    if (title) return saveField(id, "title", title, shown);
   };
 
-  const saveNote = (id: Id<"calendarEvents">) => {
+  const saveNote = (id: Id<"calendarEvents">, shown: string) => {
     setEditingNoteId(null);
-    return saveField(id, "note", noteText.trim());
+    return saveField(id, "note", noteText.trim(), shown);
   };
 
   return (
@@ -492,17 +490,17 @@ export default function CalendarView({
                           value={editText}
                           onChange={(ev) => setEditText(ev.target.value)}
                           onKeyDown={(ev) => {
-                            if (ev.key === "Enter") saveEdit(e._id);
+                            if (ev.key === "Enter") saveEdit(e._id, e.title);
                             if (ev.key === "Escape") setEditingId(null);
                           }}
-                          onBlur={() => saveEdit(e._id)}
+                          onBlur={() => saveEdit(e._id, e.title)}
                           className={`w-full px-2 py-1.5 rounded text-sm outline-none ${textMain}`}
                           style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
                         />
                       ) : (
                         <p
                           className={`text-[15px] font-medium leading-snug cursor-text [overflow-wrap:anywhere] ${textMain}`}
-                          onClick={() => { setEditingId(e._id); setEditText(takeFailed(e._id, "title") ?? e.title); }}
+                          onClick={() => { setEditingId(e._id); setEditText(draftOf(e._id, "title") ?? e.title); }}
                           title="Click to edit"
                           style={{ textDecoration: e.done ? "line-through" : undefined }}
                         >
@@ -515,10 +513,10 @@ export default function CalendarView({
                           value={noteText}
                           onChange={(ev) => setNoteText(ev.target.value)}
                           onKeyDown={(ev) => {
-                            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id); }
+                            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id, e.note || ""); }
                             if (ev.key === "Escape") setEditingNoteId(null);
                           }}
-                          onBlur={() => saveNote(e._id)}
+                          onBlur={() => saveNote(e._id, e.note || "")}
                           rows={2}
                           placeholder="Add a note…"
                           className={`w-full mt-1 px-2 py-1.5 rounded text-sm outline-none resize-none ${textMain}`}
@@ -527,7 +525,7 @@ export default function CalendarView({
                       ) : e.note && e.note !== e.title ? (
                         <p
                           className={`text-sm mt-1 leading-snug cursor-text [overflow-wrap:anywhere] ${text60}`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(takeFailed(e._id, "note") ?? (e.note || "")); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(draftOf(e._id, "note") ?? (e.note || "")); }}
                           title="Click to edit note"
                         >
                           {e.note}
@@ -535,7 +533,7 @@ export default function CalendarView({
                       ) : (
                         <button
                           className={`text-xs mt-1 ${text40} hover:underline`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(takeFailed(e._id, "note") ?? ""); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(draftOf(e._id, "note") ?? ""); }}
                         >
                           + add note
                         </button>
@@ -586,7 +584,7 @@ export default function CalendarView({
                     </div>
                     <div className="flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
                       {editingId === e._id ? (
-                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id)} style={{ color: "var(--os-good)" }} title="Save">
+                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id, e.title)} style={{ color: "var(--os-good)" }} title="Save">
                           <Check size={15} />
                         </button>
                       ) : null}

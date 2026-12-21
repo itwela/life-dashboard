@@ -78,6 +78,7 @@ export default function CheckInView() {
   // Which opening of the form a save belongs to. A late one must not clear another day's.
   const formSession = useRef(0);
   const savingCheckIn = useRef(false);
+  const [savingNow, setSavingNow] = useState(false);
   // The form as it is now. The form is shared by every empty day, so a save that finishes
   // after another day was scrolled to clears it only if nothing was typed since.
   const form = useRef({ timeOfDay, selectedEmotions, journal, tags, selectedDate });
@@ -216,6 +217,7 @@ export default function CheckInView() {
     // Two presses are one save: a second answer would read the first one's reset as new typing.
     if (!selectedEmotions.length || savingCheckIn.current) return;
     savingCheckIn.current = true;
+    setSavingNow(true);
     const session = formSession.current;
     const sent = form.current;
     setPolishError("");
@@ -233,6 +235,7 @@ export default function CheckInView() {
         : `Your check-in for ${ds} didn't save.`);
     }
     savingCheckIn.current = false;
+    setSavingNow(false);
   }
 
   return (
@@ -547,7 +550,7 @@ export default function CheckInView() {
                       </div>
 
                       {/* Save */}
-                      <button onClick={() => handleSave(ds)} disabled={!selectedEmotions.length} style={{
+                      <button onClick={() => handleSave(ds)} disabled={!selectedEmotions.length || savingNow} style={{
                         width: "100%", padding: "12px", borderRadius: 16, border: "none",
                         background: selectedEmotions.length ? "#3b82f6" : "var(--os-card-2)",
                         color: selectedEmotions.length ? "#fff" : "var(--os-ink-2)",
@@ -555,7 +558,7 @@ export default function CheckInView() {
                         transition: "background-color 0.3s ease", fontFamily: "var(--font-ui)",
                         letterSpacing: "-0.01em",
                       }}>
-                        Save entry
+                        {savingNow ? "Saving…" : "Save entry"}
                       </button>
                     </div>
                   )}

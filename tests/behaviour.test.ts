@@ -452,6 +452,10 @@ describe("the assistant", () => {
       { actions: [{ action: { toString: null }, payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1 } }] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: "Other", balance: 1, accounts: [{ name: "Bank", balance: 2 }] }] } }] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: " ", type: "checking", balance: 880 }] } }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_book", payload: { title: "B", author: "A", status: "reading", notes: { name: "Bank", type: "debt", balance: 1200 } } }] },
+      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200, type: ["debt"] }] } }] },
+      { actions: [{ action: "toString", payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
+      { actions: [{ action: "constructor", payload: { x: 1 } }, { action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
       { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 100 } }, ...Array(10).fill({ action: "add_book", payload: { title: "B", author: "A", status: "reading" } })] },
     ];
     for (const reply of replies) {
@@ -469,6 +473,30 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("I didn't save $-250 for Loan. A debt is what you owe");
     modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Amex", type: "debt", balance: -1200 } }] }));
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("I didn't save $-1200 for Amex. A debt is what you owe, so it can't be below zero.");
+  });
+
+  test("accounts outside the list of actions are not dropped without a word", async () => {
+    const { owner } = setup();
+    modelSays(JSON.stringify({ actions: [{ action: "add_book", payload: { title: "B", author: "A", status: "reading" } }], accounts: [{ name: "Bank", type: "debt", balance: 1200 }] }));
+    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+    expect(text).toContain("Added book: B");
+    expect(text).toContain("so I saved none of the accounts");
+    // Every action the prompt describes, with optional fields left out or empty, is accepted.
+    modelSays(JSON.stringify({ actions: [
+      { action: "add_workout", payload: { exerciseType: "Run", duration: 30, notes: null } },
+      { action: "add_book", payload: { title: "C", author: "D", status: "completed" } },
+      { action: "add_content", payload: { title: "E", platform: "YouTube", type: "video", status: "idea" } },
+      { action: "add_project", payload: { name: "F", status: "active", revenue: 120, description: null } },
+      { action: "set_school_progress", payload: { totalCU: 120, earnedCU: 30, activeCount: 2, termsCompleted: 2, termsTotal: 8 } },
+      { action: "add_missed_day", payload: { date: 1_800_000_000_000 } },
+      { action: "remove_missed_day", payload: { date: 1_800_000_000_000 } },
+      { action: "add_account", payload: { name: "Ally", type: "savings", balance: 10, investmentType: null } },
+      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Fidelity", type: "investment", investmentType: "ira", balance: 5 }] } },
+    ] }));
+    const all = (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    expect(all).not.toMatch(/couldn't|didn't/);
+    expect(all).toContain("Added Ally (savings): $10");
+    expect(all).toContain("Added Fidelity (ira): $5");
   });
 
   test("401(k) however it was saved is one kind", async () => {
