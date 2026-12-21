@@ -73,7 +73,6 @@ export default function CalendarView({
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [editingId, setEditingId] = useState<Id<"calendarEvents"> | null>(null);
   const [editText, setEditText] = useState("");
-  const [editError, setEditError] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
@@ -232,10 +231,18 @@ export default function CalendarView({
   // again shows it, not the older text still on screen; a failed one waits to be taken back.
   const drafts = useRef(new Map<string, { text: string; turn: number; failed: boolean }>());
   const turns = useRef(0);
-  const showFailed = () => {
-    const failed = [...drafts.current.values()].filter((d) => d.failed).length;
-    setEditError(failed ? `${failed === 1 ? "An edit" : `${failed} edits`} didn't save. Click the event to get the text back; a note may be too long.` : "");
-  };
+  // The note is worked out from the drafts on every render, so it names the event and goes
+  // away when that event is gone or already holds the text.
+  const [, redraw] = useState(0);
+  const showFailed = () => redraw((n) => n + 1);
+  const failedNow = [...drafts.current.entries()].flatMap(([key, d]) => {
+    const [id, field] = key.split(" ") as [string, "title" | "note"];
+    const event = events.find((e) => e._id === id);
+    return d.failed && event && (field === "title" ? event.title : event.note ?? "") !== d.text ? [event] : [];
+  });
+  const failedNote = !failedNow.length ? "" : failedNow.length === 1
+    ? `An edit to "${failedNow[0].title.slice(0, 60)}" on ${failedNow[0].date} didn't save. Click it to get the text back; a note may be too long.`
+    : `${failedNow.length} edits didn't save, on ${[...new Set(failedNow.map((e) => e.date))].join(", ")}. Click each event to get the text back.`;
   // A deleted event has nothing left to take back.
   const forgetDrafts = (id: string) => {
     for (const field of ["title", "note"]) drafts.current.delete(`${id} ${field}`);
@@ -624,7 +631,7 @@ export default function CalendarView({
               </button>
             </div>
             {saving && <p role="status" className={`text-sm mt-2 ${text60}`}>Saving…</p>}
-            {editError && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{editError}</p>}
+            {failedNote && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{failedNote}</p>}
             {unsaved.map((u, i) => (
               <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="text-sm mt-2 flex flex-wrap items-center gap-2">
                 <span className="basis-full line-clamp-3 break-all" style={{ color: "var(--os-bad)" }}>Not saved for {u.date}: {u.raw}</span>
