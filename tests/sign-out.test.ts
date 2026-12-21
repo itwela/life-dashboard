@@ -33,6 +33,17 @@ test("stays and says so when Clerk claims success but the session is still there
   }
 });
 
+test("pressing it twice leaves once, and it can be pressed again after a failure", async () => {
+  let finish = () => {};
+  const signOut = vi.fn((leave: () => void) => new Promise<void>((ok) => { finish = () => { leave(); ok(); }; }));
+  const [a, b] = [run(clerk(0, signOut)), run(clerk(0, signOut))];
+  finish();
+  await Promise.all([a.done, b.done]);
+  expect([signOut.mock.calls.length, a.go.mock.calls.length + b.go.mock.calls.length]).toEqual([1, 1]);
+  await expect(run(clerk(1, async () => {})).done).rejects.toThrow();
+  await run(clerk(0, async () => {})).done;
+});
+
 test("does not call it signed out when Clerk has not loaded", async () => {
   const { go, done } = run({ client: undefined, signOut: async () => {} } as unknown as Clerk);
   await expect(done).rejects.toThrow("still signed in");

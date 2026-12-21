@@ -75,6 +75,8 @@ export default function CheckInView() {
   const addCheckIn  = useMutation(api.checkIns.add);
   const polishJournal = useAction(api.aiAssistant.polishJournal);
   const [polishError, setPolishError] = useState("");
+  // Which opening of the form a save belongs to. A late one must not clear another day's.
+  const formSession = useRef(0);
 
   const checkInByDate = useMemo(() => {
     const m: Record<string, typeof allCheckIns[0]> = {};
@@ -147,6 +149,8 @@ export default function CheckInView() {
   }
 
   function startEdit(ds: string) {
+    formSession.current++;
+    setPolishError("");
     const e = checkInByDate[ds];
     if (e) { setTimeOfDay(e.timeOfDay); setSelectedEmotions(e.emotions); setJournal(e.journal??""); setTags(e.tags??[]); }
     else resetForm();
@@ -203,8 +207,16 @@ export default function CheckInView() {
 
   async function handleSave(ds: string) {
     if (!selectedEmotions.length) return;
-    await addCheckIn({ date: ds, timeOfDay, emotions: selectedEmotions, journal: journal.trim()||undefined, tags: tags.length>0?tags:undefined });
-    setSavedDate(ds); setEditingDate(null); resetForm();
+    const session = formSession.current;
+    setPolishError("");
+    try {
+      await addCheckIn({ date: ds, timeOfDay, emotions: selectedEmotions, journal: journal.trim()||undefined, tags: tags.length>0?tags:undefined });
+      if (session === formSession.current) { setSavedDate(ds); setEditingDate(null); resetForm(); }
+    } catch {
+      setPolishError(session === formSession.current
+        ? "That didn't save. Your entry is still here. A journal can be 50,000 characters and a tag 100."
+        : `Your check-in for ${ds} didn't save.`);
+    }
   }
 
   return (

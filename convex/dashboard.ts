@@ -105,6 +105,12 @@ export const getProjects = ownerQuery({
 
 // ─── Internal (AI finance dump) ─────────────────────────────────────────────
 
+type Account = { type?: string; investmentType?: string };
+
+/**
+ * Saves balances the assistant was told. It updates an account only on an exact match, or
+ * on a name only one account has. If it could be the same account, it asks and saves nothing.
+ */
 export const upsertAccountsFromDump = internalMutation({
   args: {
     accounts: v.array(
@@ -133,40 +139,50 @@ export const upsertAccountsFromDump = internalMutation({
     const changes: string[] = [];
     const rows = await ctx.db.query("accounts").collect();
     const key = (name: string) => name.trim().toLowerCase();
-    const done = new Set<string>();
-    for (const { name, type, balance, investmentType } of toUpsert) {
-      // "Chase checking" and "Chase savings" are two accounts, so a stated type has to match.
-      // Same for a 401k and an IRA at one bank.
+    const kindOf = (a: Account) => (a.type === "investment" ? a.investmentType : undefined);
+    const label = (a: Account) => kindOf(a) ?? a.type ?? "no type";
+    const same = (a: Account, b: Account) => a.type === b.type && kindOf(a) === kindOf(b);
+    // How much is known: nothing, "other", an investment, an investment of "other" kind, all of it.
+    const detail = (a: Account) =>
+      !a.type ? 0 : a.type === "other" ? 1 : a.type !== "investment" ? 4 : !a.investmentType ? 2 : a.investmentType === "other" ? 3 : 4;
+    const couldBeSame = (a: Account, b: Account) =>
+      !same(a, b) && (Math.min(detail(a), detail(b)) < 2 || (a.type === b.type && Math.min(detail(a), detail(b)) < 4));
+
+    // Every decision is made against the accounts as they were, so the order said in does not matter.
+    const saved: { said: (typeof toUpsert)[number]; balance: number | null }[] = [];
+    for (const said of toUpsert) {
+      const { name, type, balance, investmentType } = said;
+      const skip = (why: string) => {
+        changes.push(`I didn't save $${balance} for ${name.trim()}. ${why}`);
+        saved.push({ said, balance: null });
+      };
+      const repeat = saved.find((x) => key(x.said.name) === key(name) && same(x.said, said));
+      if (repeat) {
+        if (repeat.balance != null) changes.push(`You gave ${name.trim()} twice. I kept $${repeat.balance}, not $${balance}.`);
+        continue;
+      }
+      const clearer = toUpsert.find((x) => key(x.name) === key(name) && couldBeSame(x, said) && detail(x) > detail(said));
+      if (clearer) {
+        skip(`You also gave ${clearer.name.trim()} (${label(clearer)}). Say which account this one is.`);
+        continue;
+      }
       const named = rows.filter((r) => key(r.name) === key(name));
-      const matches = named.filter((r) => (!type || r.type === type) && (!investmentType || r.investmentType === investmentType));
-      if (matches.length > 1) {
-        changes.push(`You have ${matches.length} accounts called ${name}. Change that one in Finances.`);
+      // A bare name is enough when only one account has it. Otherwise the type has to match.
+      const matches = type ? named.filter((r) => same(r, said)) : named;
+      if (matches.length > 1 || (!matches.length && named.some((r) => couldBeSame(r, said)))) {
+        skip(`You already have ${named[0].name} saved as ${named.map(label).join(", ")}. Say which one it is, or change it in Finances.`);
         continue;
       }
-      const label = (r: { type: string; investmentType?: string }) => (r.type === "investment" && r.investmentType) || r.type;
-      // Saved as "other", or as an investment of no stated kind: it could be this account or
-      // a different one. Only its owner knows, so nothing changes.
-      const unclear = named.find((r) => r.type === "other" || (r.type === "investment" && type === "investment" && !r.investmentType));
-      if (!matches.length && unclear) {
-        changes.push(`You already have ${unclear.name} saved as ${label(unclear)}. If it's the same account, change its type in Finances. If not, add the new one there.`);
-        continue;
-      }
-      const data = { balance, updatedAt: now, ...(type && { type }), ...(investmentType != null && { investmentType }) };
       const [existing] = matches;
-      if (existing && done.has(existing._id)) {
-        changes.push(`You gave ${existing.name} twice. I kept $${existing.balance}, not $${balance}.`);
-      } else if (existing) {
-        done.add(existing._id);
-        await ctx.db.patch(existing._id, data);
-        changes.push(`Updated ${existing.name} (${label({ ...existing, ...data })}): $${existing.balance} to $${balance}`);
-        Object.assign(existing, data);
+      if (existing) {
+        await ctx.db.patch(existing._id, { balance, updatedAt: now });
+        changes.push(`Updated ${existing.name} (${label(existing)}): $${existing.balance} to $${balance}`);
       } else {
-        const id = await ctx.db.insert("accounts", { name: name.trim(), type: type ?? "other", ...data });
-        const row = (await ctx.db.get(id))!;
-        rows.push(row);
-        done.add(id);
+        const row = { name: name.trim(), type: type ?? ("other" as const), balance, ...(investmentType != null && { investmentType }) };
+        await ctx.db.insert("accounts", { ...row, updatedAt: now });
         changes.push(`Added ${row.name} (${label(row)}): $${balance}`);
       }
+      saved.push({ said, balance });
     }
     return changes;
   },

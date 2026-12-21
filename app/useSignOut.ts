@@ -3,11 +3,18 @@ import { useState } from "react";
 
 type Clerk = Pick<ReturnType<typeof useClerk>, "signOut" | "client">;
 
+// Two presses, or a press in two places, are one sign-out.
+let inFlight: Promise<void> | null = null;
+
 /**
  * Signs out and leaves, or throws while the session is still there. Clerk's own
  * signOut waits forever offline, and reports success when it cannot reach its server.
  */
-export async function signOutForReal(getClerk: () => Clerk, go: (to: string) => void) {
+export function signOutForReal(getClerk: () => Clerk, go: (to: string) => void) {
+  return (inFlight ??= attempt(getClerk, go).finally(() => { inFlight = null; }));
+}
+
+async function attempt(getClerk: () => Clerk, go: (to: string) => void) {
   if (navigator.onLine === false) throw new Error("offline");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLong = new Promise<never>((_, fail) => {

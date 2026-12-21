@@ -316,7 +316,7 @@ describe("the assistant", () => {
     expect(await say("add_account", { name: "chase ", type: "checking", balance: 600 })).toBe("Updated Chase (checking): $500 to $600");
     expect(await say("add_accounts_bulk", { accounts: [{ name: "Chase", balance: 700 }] })).toBe("Updated Chase (checking): $600 to $700");
     expect(await say("add_account", { name: "Chase", type: "savings", balance: 50 })).toBe("Added Chase (savings): $50");
-    expect(await say("add_account", { name: "Chase", balance: 1 })).toContain("2 accounts called Chase");
+    expect(await say("add_account", { name: "Chase", balance: 1 })).toContain("already have Chase saved as checking, savings");
     expect(await say("add_account", { type: "debt", balance: 1 })).toContain("couldn't read the details for one account");
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance]).sort()).toEqual([
       ["Chase", "checking", 700],
@@ -348,9 +348,9 @@ describe("the assistant", () => {
     expect(await say({ name: "Fidelity", type: "investment", investmentType: "401k", balance: 50000 })).toBe("Added Fidelity (401k): $50000");
     expect(await say({ name: "Fidelity", investmentType: "IRA", balance: 7000 })).toBe("Added Fidelity (ira): $7000");
     expect(await say({ name: "Fidelity", investmentType: "ira", balance: 7100 })).toBe("Updated Fidelity (ira): $7000 to $7100");
-    expect(await say({ name: "Fidelity", balance: 1 })).toContain("2 accounts called Fidelity");
+    expect(await say({ name: "Fidelity", balance: 1 })).toContain("already have Fidelity saved as 401k, ira");
     await say({ name: "Checking", type: "checking", balance: 5000 });
-    for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }]) {
+    for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }, { investment_type: "ira" }, { investmentType: [] }, { type: {} }]) {
       expect(await say({ name: "Checking", balance: 710, ...odd })).toContain("couldn't read the details for Checking");
     }
     expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("couldn't save");
@@ -373,6 +373,63 @@ describe("the assistant", () => {
     expect(await say({ name: "Mom", balance: 5100 }, { name: "Vanguard", type: "investment", balance: 950 })).toBe(
       "Updated Mom (other): $5000 to $5100\nUpdated Vanguard (investment): $900 to $950",
     );
+  });
+
+  test("asks whenever it might be the same account, and only then", async () => {
+    // [saved as, said as, what happens]. Both at one bank, under one name.
+    const cases: [string, string, "update" | "add" | "ask"][] = [
+      ["checking", "", "update"], ["other", "", "update"], ["401k", "", "update"],
+      ["checking", "checking", "update"], ["other", "other", "update"], ["401k", "401(k)", "update"], ["investment", "investment", "update"], ["kind other", "kind other", "update"],
+      ["checking", "savings", "add"], ["checking", "401k", "add"], ["401k", "ira", "add"], ["debt", "investment", "add"],
+      ["other", "debt", "ask"], ["checking", "other", "ask"], ["investment", "ira", "ask"], ["401k", "investment", "ask"], ["kind other", "ira", "ask"], ["401k", "kind other", "ask"],
+    ];
+    const spell = (word: string) =>
+      !word ? {} : word === "kind other" ? { type: "investment", investmentType: "other" } : ["401k", "401(k)", "ira"].includes(word) ? { type: "investment", investmentType: word } : { type: word };
+    for (const [saved, said, outcome] of cases) {
+      const { owner } = setup();
+      await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", balance: 5000, ...(spell(saved) as { type: "investment" }) });
+      modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Bank", balance: 70, ...spell(said) } }] }));
+      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+      const balances = (await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance);
+      expect([saved, said, balances]).toEqual([saved, said, outcome === "update" ? [70] : outcome === "add" ? [5000, 70] : [5000]]);
+      expect(text).toContain({ update: "Updated Bank", add: "Added Bank", ask: "I didn't save $70 for Bank" }[outcome]);
+    }
+  });
+
+  test("the order inside one message changes nothing", async () => {
+    const said = [
+      { name: "Chase", balance: 800 },
+      { name: "Chase", type: "savings", balance: 500 },
+      { name: "Fidelity", type: "investment", balance: 7000 },
+      { name: "Fidelity", type: "investment", investmentType: "401k", balance: 51000 },
+      { name: "New", type: "other", balance: 1 },
+      { name: "New", type: "debt", balance: 2 },
+    ];
+    for (const accounts of [said, [...said].reverse()]) {
+      const { owner } = setup();
+      await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 3000 });
+      await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "401k", balance: 50000 });
+      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
+      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
+      expect(text).toContain("I didn't save $800 for Chase. You also gave Chase (savings).");
+      expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => `${a.name} ${a.type} ${a.balance}`).sort()).toEqual([
+        "Chase checking 3000", "Chase savings 500", "Fidelity investment 51000", "New debt 2",
+      ]);
+    }
+  });
+
+  test("a type in the wrong place is understood, and a repeat of a question is not called saved", async () => {
+    const { owner } = setup();
+    const say = async (...accounts: unknown[]) => {
+      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
+      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    };
+    expect(await say({ name: "Coinbase", type: "crypto", balance: 800 })).toBe("Added Coinbase (crypto): $800");
+    expect(await say({ name: "Chase", type: "checking", investmentType: "other", balance: 5 }, { name: "Chase", type: "savings", investmentType: null, balance: 6 })).toBe(
+      "Added Chase (checking): $5\nAdded Chase (savings): $6",
+    );
+    expect(await say({ name: "Chase", balance: 1 }, { name: "Chase", balance: 2 })).not.toContain("kept");
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([800, 5, 6]);
   });
 
   test("one reply is one save: repeats and the limit count across its actions", async () => {

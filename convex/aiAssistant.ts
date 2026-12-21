@@ -108,22 +108,31 @@ export const polishJournal = ownerAction({
 const ACCOUNT_TYPES = ["checking", "savings", "investment", "debt", "other"] as const;
 const INVESTMENT_TYPES = ["brokerage", "401k", "ira", "crypto", "other"];
 
+const ACCOUNT_FIELDS = ["name", "type", "balance", "investmentType"];
+
 /**
- * An account as the model wrote it. No name, no balance or a type we do not have is an
- * error: dropping an odd type would match on the name alone and overwrite another account.
+ * An account as the model wrote it. Anything odd is an error, never dropped: without its
+ * type, "Chase credit card 1200" would match on the name and overwrite Chase checking.
  */
 function toAccount(raw: unknown) {
-  if (!raw || typeof raw !== "object") throw new Error("not an account");
-  const p = raw as { name?: unknown; type?: unknown; balance?: unknown; investmentType?: unknown };
+  if (!raw || typeof raw !== "object" || Object.keys(raw).some((k) => !ACCOUNT_FIELDS.includes(k))) throw new Error("not an account");
+  const p = raw as Record<string, unknown>;
   if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 200) throw new Error("no account name");
-  const kind = p.investmentType == null ? "" : String(p.investmentType).trim().toLowerCase();
-  if (kind && !INVESTMENT_TYPES.includes(kind)) throw new Error("unknown investment type");
-  // "An IRA" already says it is an investment.
-  const said = (p.type == null ? "" : String(p.type).trim().toLowerCase()) || (kind && "investment");
-  const type = ACCOUNT_TYPES.find((t) => t === said);
-  if (said && !type) throw new Error("unknown account type");
-  if (kind && type !== "investment") throw new Error("two different types");
-  return { name: p.name, balance: num(p.balance), ...(type && { type }), ...(kind && { investmentType: kind }) };
+  const word = (value: unknown) => {
+    if (value == null) return "";
+    if (typeof value !== "string") throw new Error("not a word");
+    const w = value.trim().toLowerCase();
+    return w === "401(k)" ? "401k" : w;
+  };
+  let [type, kind] = [word(p.type), word(p.investmentType)];
+  // "other" says nothing unless it is about an investment.
+  if (kind === "other" && type !== "investment") kind = "";
+  // "An IRA" already says it is an investment, in either field.
+  if (!kind && type !== "other" && INVESTMENT_TYPES.includes(type)) [type, kind] = ["investment", type];
+  if (kind && !type) type = "investment";
+  const known = ACCOUNT_TYPES.find((t) => t === type);
+  if ((type && !known) || (kind && (type !== "investment" || !INVESTMENT_TYPES.includes(kind)))) throw new Error("unknown account type");
+  return { name: p.name, balance: num(p.balance), ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
 export const chat = ownerAction({
@@ -160,7 +169,7 @@ export const chat = ownerAction({
       try {
         accounts.push(toAccount(raw));
       } catch {
-        results.push(`I couldn't read the details for ${String((raw as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}.`);
+        results.push(`I couldn't read the details for ${String((raw as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}. Try it like "Chase savings $500".`);
       }
     };
     for (const { action: act, payload } of actions) {

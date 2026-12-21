@@ -73,7 +73,7 @@ test("a part of a file comes back as that part", async () => {
 test("one range goes through, several do not, and an impossible one says so", async () => {
   await get({ Range: "bytes=0-9" });
   expect(upstream.mock.calls[0][1].headers).toEqual({ Range: "bytes=0-9" });
-  for (const Range of ["bytes=0-9,20-29", "bytes=-50", "lines=1-2", "bytes=4-2"]) {
+  for (const Range of ["bytes=0-9,20-29", "bytes=-50", "lines=1-2", "bytes=4-2", "bytes=9007199254740993-9007199254740992"]) {
     await get({ Range });
     expect(upstream.mock.lastCall![1].headers).toEqual({});
   }

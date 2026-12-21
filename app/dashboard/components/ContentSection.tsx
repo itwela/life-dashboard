@@ -53,6 +53,12 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError]     = useState("");
   const [addError, setAddError]     = useState("");
+  const addSession = useRef(0);
+  const savingAdd = useRef<number | null>(null);
+  // About a save that failed after its dialog was gone.
+  const [notice, setNotice] = useState("");
+  // Edits that did not save, by post, so opening the post again brings them back.
+  const unsaved = useRef(new Map<string, { title: string; notes: string; status: Doc<"contentPosts">["status"] }>());
   // Which opening of the editor a reply belongs to. A late one must not land on another post.
   const editSession = useRef(0);
 
@@ -79,16 +85,28 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   const recent = [...posts].sort((a, b) => b._creationTime - a._creationTime);
 
+  function openAdd() {
+    addSession.current++;
+    setAddOpen(true); setAddError(""); setTitle(""); setPlatform(""); setType("video"); setStatus("idea");
+  }
+
   async function handleAdd() {
-    if (!title.trim()) return;
+    const session = addSession.current;
+    if (!title.trim() || savingAdd.current === session) return;
+    savingAdd.current = session;
     setAddError("");
     try {
       await addContentPost({ title: title.trim(), platform: platform || "Other", type, status });
+      // Another one may be half typed by now. Saving this one must not close or clear it.
+      if (session === addSession.current) setAddOpen(false);
     } catch {
-      setAddError("That didn't save. Try again.");
-      return;
+      if (session === addSession.current) {
+        setAddOpen(true);
+        setAddError("That didn't save. Try again.");
+      } else setNotice(`"${title.trim()}" didn't save. Add it again.`);
+    } finally {
+      if (savingAdd.current === session) savingAdd.current = null;
     }
-    setAddOpen(false); setTitle(""); setPlatform(""); setType("video"); setStatus("idea");
   }
 
   function openView(p: Doc<"contentPosts">) {
@@ -100,9 +118,10 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
     editSession.current++;
     setGenerating(false);
     setEditingPost(p);
-    setEditTitle(p.title);
-    setEditNotes(p.notes ?? "");
-    setEditStatus(p.status);
+    const draft = unsaved.current.get(p._id);
+    setEditTitle(draft?.title ?? p.title);
+    setEditNotes(draft?.notes ?? p.notes ?? "");
+    setEditStatus(draft?.status ?? p.status);
     setBrainstorm("");
     setGenError("");
     setEditOpen(true);
@@ -112,6 +131,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
     if (!editingPost) return;
     const session = editSession.current;
     setGenError("");
+    setNotice("");
+    unsaved.current.delete(editingPost._id);
     try {
       await updateContentPost({
         id: editingPost._id,
@@ -124,7 +145,8 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
       if (session === editSession.current) setEditOpen(false);
     } catch {
       if (session !== editSession.current) {
-        setGenError(`"${editingPost.title}" didn't save. Open it and try again.`);
+        unsaved.current.set(editingPost._id, { title: editTitle, notes: editNotes, status: editStatus });
+        setNotice(`"${editingPost.title}" didn't save. Open it again to get your changes back.`);
         return;
       }
       setEditOpen(true);
@@ -163,8 +185,9 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   return (
     <AppPanel
       note={`${ideas} idea${ideas === 1 ? "" : "s"}, ${inProgress} in progress, ${published} published`}
-      actions={<button type="button" className="os-btn" onClick={() => { setAddOpen(true); setAddError(""); setTitle(""); setPlatform(""); setType("video"); setStatus("idea"); }}>Add content</button>}
+      actions={<button type="button" className="os-btn" onClick={openAdd}>Add content</button>}
     >
+      {notice && <p role="alert" className="text-sm text-[var(--os-bad)]">{notice}</p>}
       {/* 2-col layout */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
 

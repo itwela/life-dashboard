@@ -64,11 +64,9 @@ export default function CalendarView({
   const [month, setMonth] = useState(now.getMonth());
   const [selected, setSelected] = useState<string>(fmt(now.getFullYear(), now.getMonth(), now.getDate()));
   const [newTitle, setNewTitle] = useState("");
-  const [addError, setAddError] = useState("");
   // Enter and the button both add; one press at a time, or the event is saved twice.
   const adding = useRef(false);
-  const box = useRef<HTMLInputElement>(null);
-  // Events that failed while something else was being typed, each with its own day.
+  // Events that did not save, each with its own day.
   const [unsaved, setUnsaved] = useState<{ date: string; raw: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -180,7 +178,7 @@ export default function CalendarView({
   const submitNew = () => {
     const raw = newTitle.trim();
     if (!raw || adding.current) return;
-    // Cleared at once, so the next thing typed starts fresh. Put back if it fails.
+    // Cleared at once, so the next thing typed starts fresh.
     setNewTitle("");
     return saveNew(selected, raw);
   };
@@ -189,7 +187,6 @@ export default function CalendarView({
     if (adding.current) return;
     adding.current = true;
     setSaving(true);
-    setAddError("");
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
     const urlMatch = raw.match(/https?:\/\/\S+/);
     const link = urlMatch ? urlMatch[0] : undefined;
@@ -197,14 +194,7 @@ export default function CalendarView({
     try {
       await addEvent({ date, title, note: link ? raw : undefined, link });
     } catch {
-      if (box.current?.value) {
-        setUnsaved((list) => [...list, { date, raw }]);
-      } else {
-        // The text goes back with its day, or the next Enter would add it to another one.
-        setNewTitle(raw);
-        setSelected(date);
-        setAddError("That didn't save. Check the link and try again.");
-      }
+      setUnsaved((list) => [...list, { date, raw }]);
     } finally {
       adding.current = false;
       setSaving(false);
@@ -586,7 +576,6 @@ export default function CalendarView({
             </div>
             <div className="shrink-0 flex gap-2 mt-3">
               <input
-                ref={box}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") submitNew(); }}
@@ -599,11 +588,11 @@ export default function CalendarView({
               </button>
             </div>
             {saving && <p role="status" className={`text-sm mt-2 ${text60}`}>Saving…</p>}
-            {addError && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{addError}</p>}
             {unsaved.map((u, i) => (
-              <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="text-sm mt-2 flex items-center gap-2">
-                <span className="flex-1 min-w-0 line-clamp-2 break-words" style={{ color: "var(--os-bad)" }}>Not saved for {u.date}: {u.raw}</span>
+              <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="text-sm mt-2 flex flex-wrap items-center gap-2">
+                <span className="basis-full line-clamp-3 break-all" style={{ color: "var(--os-bad)" }}>Not saved for {u.date}: {u.raw}</span>
                 <button type="button" className="os-btn" disabled={saving} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); saveNew(u.date, u.raw); }}>Try again</button>
+                <button type="button" className="os-btn" data-quiet disabled={!!newTitle} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); setSelected(u.date); setNewTitle(u.raw); }}>Edit</button>
                 <button type="button" aria-label="Forget it" onClick={() => setUnsaved((list) => list.filter((x) => x !== u))}><X size={15} /></button>
               </div>
             ))}

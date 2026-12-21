@@ -49,7 +49,7 @@ export default function SchoolSection({ courses, upsertCourse, schoolProgress, s
   const queued      = courses.filter((c) => c.status === "not_started");
   const earnedCU    = completed.reduce((s, c) => s + c.creditUnits, 0);
   const pct         = schoolProgress.totalCU > 0 ? Math.round((earnedCU / schoolProgress.totalCU) * 100) : 0;
-  const cuRemaining = schoolProgress.totalCU - earnedCU;
+  const cuRemaining = Math.max(0, schoolProgress.totalCU - earnedCU);
 
   const textMain  = "text-[var(--os-ink)]";
   const text80    = "text-[var(--os-ink)]";

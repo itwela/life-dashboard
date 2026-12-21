@@ -45,7 +45,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   // Passing the range through lets a browser jump around a large PDF.
   // One range only: several come back as a multipart body, and no viewer needs that.
   const asked = req.headers.get("Range");
-  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(asked ?? "") ?? [];
+  const [, from, to] = /^bytes=(\d{1,15})-(\d{0,15})$/.exec(asked ?? "") ?? [];
   const range = from && (!to || Number(from) <= Number(to)) ? asked : null;
   const upstream = await fetch(file.url, { cache: "no-store", headers: range ? { Range: range } : {} });
   // Storage can answer a start past the end with an empty 206 and a nonsense range.
