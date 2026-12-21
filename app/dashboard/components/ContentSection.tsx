@@ -99,6 +99,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
 
   function openAdd() {
     addSession.current++;
+    setNotice("");
     setAddOpen(true); setAddError(""); setTitle(""); setPlatform(""); setType("video"); setStatus("idea");
   }
 

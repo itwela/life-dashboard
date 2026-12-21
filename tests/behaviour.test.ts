@@ -350,9 +350,10 @@ describe("the assistant", () => {
     expect(await say({ name: "Fidelity", investmentType: "ira", balance: 7100 })).toBe("Updated Fidelity (ira): $7000 to $7100");
     expect(await say({ name: "Fidelity", balance: 1 })).toContain("already have Fidelity saved as 401k, ira");
     await say({ name: "Checking", type: "checking", balance: 5000 });
-    for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }, { investment_type: "ira" }, { investmentType: [] }, { type: {} }, { investmentType: "other" }, { balance: "0x20" }, { type: "debt", balance: -250 }]) {
+    for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }, { investment_type: "ira" }, { investmentType: [] }, { type: {} }, { investmentType: "other" }, { balance: "0x20" }]) {
       expect(await say({ name: "Checking", balance: 710, ...odd })).toContain("couldn't read the details for Checking");
     }
+    expect(await say({ name: "Checking", type: "debt", balance: -250 })).toContain("A debt is what you owe");
     expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("couldn't read that list of accounts");
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.investmentType, a.balance])).toEqual([
       ["Fidelity", "investment", "401k", 50000], ["Fidelity", "investment", "ira", 7100], ["Checking", "checking", undefined, 5000],
@@ -454,7 +455,9 @@ describe("the assistant", () => {
     const { owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Loan", type: "debt", balance: 900 });
     modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Loan", balance: -250 } }] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("I didn't save $-250 for Loan");
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("I didn't save $-250 for Loan. A debt is what you owe");
+    modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Amex", type: "debt", balance: -1200 } }] }));
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("I didn't save $-1200 for Amex. A debt is what you owe, so it can't be below zero.");
   });
 
   test("401(k) however it was saved is one kind", async () => {

@@ -32,6 +32,7 @@ Supported actions and payloads (use exact keys, numbers for numeric fields):
 
 If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use multiple actions or add_accounts_bulk.
 For accounts, include "type" only when the user says or clearly implies it (a credit card or loan is "debt"). Never guess it.
+For a debt, "balance" is the amount owed, as a positive number.
 If unclear or just chat, return { "actions": [] }.
 Today's date for "today" or "this morning": use current day start in UTC for date fields if needed.`;
 
@@ -134,10 +135,8 @@ function toAccount(raw: unknown) {
   if (kind && !type) type = "investment";
   const known = ACCOUNT_TYPES.find((t) => t === type);
   if ((type && !known) || (kind && (type !== "investment" || !INVESTMENT_TYPES.includes(kind)))) throw new Error("unknown account type");
-  const balance = num(p.balance);
-  // Debts are saved as what is owed. A minus here would add to net worth.
-  if (known === "debt" && balance < 0) throw new Error("negative debt");
-  return { name: p.name, balance, ...(known && { type: known }), ...(kind && { investmentType: kind }) };
+  // A debt below zero is refused when it is saved, with a reason the owner can act on.
+  return { name: p.name, balance: num(p.balance), ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
 const isAccountAction = (a: ActionItem) => a.action === "add_account" || a.action === "add_accounts_bulk";
