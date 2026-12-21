@@ -517,6 +517,24 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
   });
 
+  test("two kinds at once, money in words, long workout decimals, actions as one object", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "IRA", balance: 50000 });
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "Other", balance: 900 });
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 5000 });
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"ira","investmentType":"other","balance":950}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toMatch(/couldn't read the details for Fidelity/);
+    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}}],"reply":"Set Chase checking to eight hundred dollars"}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
+    modelSays('{"actions":{"action":"add_account","payload":{"name":"Chase","balance":880}}}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([50000, 900, 5000]);
+    modelSays('{"actions":[{"action":"add_workout","payload":{"exerciseType":"Run","duration":1.66666667}},{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":500}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Chase (checking): $5000 to $500");
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"ira","balance":51000}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Fidelity (ira): $50000 to $51000");
+  });
+
   test("tiny twins, loose text and a stated other kind beside an IRA", async () => {
     const { owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });

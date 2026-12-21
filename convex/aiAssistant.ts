@@ -18,6 +18,18 @@ function plainNumber(written: string): boolean {
   return digits.length <= 15 && (Number(written) !== 0 || !/[1-9]/.test(written));
 }
 
+/**
+ * A number anywhere in a reply that reads back as itself: no exponent, at most 15 digits,
+ * and not so tiny (under 0.000001) that two amounts could read as one or as 0. A workout of
+ * 1.66666667 minutes is fine; balances themselves are held to 6 decimal places by num().
+ */
+function safeNumber(written: string): boolean {
+  if (!/^-?\d+(\.\d+)?$/.test(written)) return false;
+  const digits = written.replace(/[-.]/g, "").replace(/^0+/, "").replace(/0+$/, "");
+  const n = Math.abs(Number(written));
+  return digits.length <= 15 && (n === 0 ? !/[1-9]/.test(written) : n >= 1e-6);
+}
+
 /** Every number in a JSON reply, as written, outside its strings. Text like "S1E2" is not a number. */
 function numbersAsWritten(text: string): string[] {
   const found: string[] = [];
@@ -157,6 +169,8 @@ function toAccount(raw: unknown) {
   let [type, kind] = [word(p.type), word(p.investmentType)];
   // "other" says nothing about a checking or debt account. On its own it is too vague to use.
   if (kind === "other" && !type) throw new Error("unclear account type");
+  // "type": "ira" with "investmentType": "other" names two kinds: neither can be trusted.
+  if (kind && type !== "other" && INVESTMENT_TYPES.includes(type) && kind !== type) throw new Error("two account kinds");
   if (kind === "other" && type !== "investment") kind = "";
   // "An IRA" already says it is an investment, in either field.
   if (!kind && type !== "other" && INVESTMENT_TYPES.includes(type)) [type, kind] = ["investment", type];
@@ -207,7 +221,8 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
   const list: unknown[] = parsed && typeof parsed === "object" && Array.isArray((parsed as { actions?: unknown }).actions) ? (parsed as { actions: unknown[] }).actions : [];
   const wanted = list.filter(isAccountAction) as ActionItem[];
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them again on their own.`] });
-  const tidy = only(parsed, ["actions"]) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
+  const actionsGiven = (parsed as { actions?: unknown } | null)?.actions;
+  const tidy = only(parsed, ["actions"]) && (actionsGiven === undefined || Array.isArray(actionsGiven)) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
   // Whatever could not be read could have been an account, so a reply that is not tidy saves none.
   // Only a reply that could hold an account gets the note: small talk with an extra field gets none.
   if ((!tidy || oddNumbers) && parsed != null) {
@@ -216,7 +231,8 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
     const isObject = typeof parsed === "object" && !Array.isArray(parsed);
     const { actions, ...rest } = isObject ? (parsed as { actions?: unknown }) : { actions: undefined, whole: parsed };
     const listOk = actions === undefined || (Array.isArray(actions) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem))));
-    const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || /name|balance|account|\$|\d/i.test(JSON.stringify(rest));
+    const moneyWords = [...ACCOUNT_TYPES, ...INVESTMENT_TYPES].filter((w) => w !== "other").concat(["name", "balance", "account", "dollar", "bank", "owe", "loan", "card", "saving", "invest", "\\$", "\\d"]);
+    const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || new RegExp(moneyWords.join("|"), "i").test(JSON.stringify(rest));
     return couldHoldOne ? none("Part of that reply wasn't in a shape I know,") : { accounts: [], notes: [] };
   }
   if (!wanted.length) return { accounts: [], notes: [] };
@@ -278,7 +294,7 @@ export const chat = ownerAction({
     }
     const results: string[] = [];
     // Money is never written as 1e-999 or with 324 zeros: such numbers read as 0 and would wipe a balance.
-    const { accounts, notes } = readAccounts(parsed, !numbersAsWritten(reply.text).every(plainNumber));
+    const { accounts, notes } = readAccounts(parsed, !numbersAsWritten(reply.text).every(safeNumber));
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");
