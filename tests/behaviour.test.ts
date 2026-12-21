@@ -590,6 +590,17 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("Added Acct 12E34 (savings): $10.5");
   });
 
+  test("an account edit that leaves the balance out keeps the one saved now", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 500 });
+    const [row] = await owner.query(api.dashboard.getAccounts, {});
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":800}}]}');
+    await owner.action(api.aiAssistant.chat, { message: "x" });
+    await owner.mutation(api.dashboard.upsertAccount, { id: row._id, name: "Chase Main", type: "checking" });
+    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.balance])).toEqual([["Chase Main", 800]]);
+    await expect(owner.mutation(api.dashboard.upsertAccount, { name: "New", type: "savings" })).rejects.toThrow(/needs a balance/);
+  });
+
   test("401(k) however it was saved is one kind", async () => {
     const { owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "investment", investmentType: "401(k)", balance: 5000 });

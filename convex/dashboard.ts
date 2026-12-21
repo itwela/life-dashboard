@@ -378,19 +378,22 @@ export const upsertAccount = ownerMutation({
       v.literal("debt"),
       v.literal("other")
     ),
-    balance: v.number(),
+    // Left out on an edit that didn't touch it, so a rename sent late (say, from a tab that was
+    // offline) can't put back a balance the assistant has changed since.
+    balance: v.optional(v.number()),
     investmentType: v.optional(v.string()),
   },
   handler: async (ctx, { id, name, type, balance, investmentType }) => {
     checkText(name, "Account name");
     checkText(investmentType, "Investment type");
-    checkNumber(balance, "Balance");
+    if (balance !== undefined) checkNumber(balance, "Balance");
     const now = Date.now();
-    const data = { name, type, balance, updatedAt: now, ...(investmentType != null && { investmentType }) };
+    const kind = investmentType != null ? { investmentType } : {};
     if (id) {
-      await ctx.db.patch(id, data);
+      await ctx.db.patch(id, { name, type, updatedAt: now, ...(balance !== undefined && { balance }), ...kind });
     } else {
-      await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...(investmentType != null && { investmentType }) });
+      if (balance === undefined) throw new Error("A new account needs a balance.");
+      await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...kind });
     }
   },
 });

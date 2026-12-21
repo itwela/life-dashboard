@@ -28,7 +28,7 @@ interface Props {
     id?: Id<"accounts">;
     name: string;
     type: "checking" | "savings" | "investment" | "debt" | "other";
-    balance: number;
+    balance?: number;
     investmentType?: string;
   }) => Promise<unknown>;
   generateUploadUrl: () => Promise<string>;
@@ -62,6 +62,11 @@ export default function FinancesSection({
   const [accName, setAccName] = useState("");
   const [accType, setAccType] = useState<"checking" | "savings" | "investment" | "debt" | "other">("checking");
   const [accBalance, setAccBalance] = useState("");
+  // Whether the balance was typed in since the form opened: an untouched one isn't sent.
+  const [balanceTouched, setBalanceTouched] = useState(false);
+  const [accError, setAccError] = useState("");
+  const [savingAcc, setSavingAcc] = useState(false);
+  const savingAccNow = useRef(false);
   const [accInvestmentType, setAccInvestmentType] = useState<string>("brokerage");
   const [fileUploading, setFileUploading] = useState(false);
   const [fileError, setFileError] = useState("");
@@ -95,6 +100,8 @@ export default function FinancesSection({
     setAccName("");
     setAccType("checking");
     setAccBalance("");
+    setBalanceTouched(false);
+    setAccError("");
     setAccInvestmentType("brokerage");
     setAccountModal(true);
   }
@@ -103,24 +110,42 @@ export default function FinancesSection({
     setAccName(a.name);
     setAccType(a.type);
     setAccBalance(String(a.balance));
+    setBalanceTouched(false);
+    setAccError("");
     setAccInvestmentType("investmentType" in a && a.investmentType ? a.investmentType : "brokerage");
     setAccountModal(true);
   }
 
   async function handleAccountSubmit() {
-    if (!accName.trim()) return;
-    // A balance left as it was opened keeps whatever is saved now: the assistant may have
-    // changed it while this was open, and saving a new name shouldn't undo that.
-    const live = editingAccount && accounts.find((a) => a._id === editingAccount._id);
-    const untouched = live && accBalance === String(editingAccount.balance);
-    await upsertAccount({
-      id: editingAccount?._id,
-      name: accName.trim(),
-      type: accType,
-      balance: untouched ? live.balance : Number(accBalance) || 0,
-      investmentType: accType === "investment" ? accInvestmentType : undefined,
-    });
-    setAccountModal(false);
+    if (!accName.trim() || savingAccNow.current) return;
+    // A balance left as it was opened isn't sent: the assistant may have changed it while this
+    // was open, and saving a new name shouldn't undo that, even if this tab was offline.
+    const send = !editingAccount || balanceTouched;
+    // A new account with no balance starts at 0; an edited one cleared or unreadable is asked again.
+    const blank = accBalance.trim() === "";
+    const balance = blank ? 0 : Number(accBalance);
+    if (send && ((blank && editingAccount) || !Number.isFinite(balance))) {
+      setAccError("Enter the balance as a number, like 1500.25.");
+      return;
+    }
+    savingAccNow.current = true;
+    setSavingAcc(true);
+    setAccError("");
+    try {
+      await upsertAccount({
+        id: editingAccount?._id,
+        name: accName.trim(),
+        type: accType,
+        ...(send && { balance }),
+        investmentType: accType === "investment" ? accInvestmentType : undefined,
+      });
+      setAccountModal(false);
+    } catch {
+      setAccError("That didn't save. Check the name and the balance (up to a trillion), then try again.");
+    } finally {
+      savingAccNow.current = false;
+      setSavingAcc(false);
+    }
   }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -322,6 +347,7 @@ export default function FinancesSection({
         open={accountModal}
         onClose={() => setAccountModal(false)}
         onSubmit={handleAccountSubmit}
+        submitLabel={savingAcc ? "Saving…" : "Save"}
         accentColor={ACCENT}
         isDark={isDark}
       >
@@ -353,8 +379,9 @@ export default function FinancesSection({
           </FormField>
         )}
         <FormField label="Balance ($)" isDark={isDark}>
-          <FormInput value={accBalance} onChange={setAccBalance} type="number" placeholder="0.00" isDark={isDark} />
+          <FormInput value={accBalance} onChange={(v) => { setAccBalance(v); setBalanceTouched(true); }} type="number" placeholder="0.00" isDark={isDark} />
         </FormField>
+        {accError && <p role="alert" className="text-sm" style={{ color: "var(--os-bad)" }}>{accError}</p>}
       </AddModal>
     </AppPanel>
   );

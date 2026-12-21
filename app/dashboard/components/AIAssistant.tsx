@@ -22,7 +22,7 @@ export function useGardenLog() {
       const result = await chat({ message: text });
       setMessages((m) => [...m, { role: "assistant", text: result.text }]);
     } catch {
-      setMessages((m) => [...m, { role: "assistant", text: "Something went wrong. Try again." }]);
+      setMessages((m) => [...m, { role: "assistant", text: "That didn't finish, or the answer got lost on the way. Some of it may have saved, so check Bank and your logs before sending it again." }]);
     } finally {
       setLoading(false);
     }
