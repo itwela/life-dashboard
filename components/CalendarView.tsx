@@ -1,7 +1,7 @@
 // components/CalendarView.tsx
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -254,10 +254,10 @@ export default function CalendarView({
   const openWith = (text: string) => (openedWith.current = text);
   const draftOf = (id: string, field: "title" | "note") => drafts.current.get(`${id} ${field}`)?.text;
 
-  const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string, shown: string) => {
+  const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string, unchanged: boolean) => {
     const key = `${id} ${field}`;
     // Clicking away without a change saves nothing, unless that text never got through.
-    if (text === shown && !drafts.current.has(key)) return;
+    if (unchanged && !drafts.current.has(key)) return;
     const turn = ++turns.current;
     drafts.current.set(key, { text, turn, failed: false });
     showFailed();
@@ -271,16 +271,26 @@ export default function CalendarView({
     showFailed();
   };
 
+  // Compared before trimming: "Call " opened and left alone is unchanged.
   const saveEdit = (id: Id<"calendarEvents">, shown: string) => {
     const title = editText.trim();
     setEditingId(null);
-    if (title) return saveField(id, "title", title, shown);
+    if (title) return saveField(id, "title", title, editText === shown);
   };
 
   const saveNote = (id: Id<"calendarEvents">, shown: string) => {
     setEditingNoteId(null);
-    return saveField(id, "note", noteText.trim(), shown);
+    return saveField(id, "note", noteText.trim(), noteText === shown);
   };
+
+  // A failed draft whose text has since reached the event (from another tab, say) is done.
+  useEffect(() => {
+    for (const [key, d] of drafts.current) {
+      const [id, field] = key.split(" ");
+      const event = events.find((e) => e._id === id);
+      if (d.failed && event && (field === "title" ? event.title : event.note ?? "") === d.text) drafts.current.delete(key);
+    }
+  }, [events]);
 
   return (
     <div className="relative flex-1 min-h-0 w-full p-3 sm:p-5 flex flex-col overflow-hidden">

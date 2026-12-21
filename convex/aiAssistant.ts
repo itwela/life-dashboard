@@ -8,10 +8,37 @@ import { ownerAction } from "./lib/owner";
 const MAX_ACTIONS = 10;
 const MAX_ACCOUNTS = 25;
 
+/**
+ * A number as written that a balance can hold exactly: no exponent, at most 15 digits, and
+ * not so small it reads as 0 ("0.000…1" with 324 zeros does).
+ */
+function plainNumber(written: string): boolean {
+  if (!/^-?\d+(\.\d+)?$/.test(written)) return false;
+  const digits = written.replace(/[-.]/g, "").replace(/^0+/, "");
+  return digits.length <= 15 && (Number(written) !== 0 || !/[1-9]/.test(written));
+}
+
+/** Every number in a JSON reply, as written, outside its strings. Text like "S1E2" is not a number. */
+function numbersAsWritten(text: string): string[] {
+  const found: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
+    } else if (/[-\d]/.test(text[i]) && !/[\w.]/.test(text[i - 1] ?? "")) {
+      const m = /^-?[\d.]+(?:[eE][+-]?\d+)?/.exec(text.slice(i));
+      if (m) {
+        found.push(m[0]);
+        i += m[0].length - 1;
+      }
+    }
+  }
+  return found;
+}
+
 /** A number the model really gave. Never a default: a made-up balance is worse than a skipped one. */
 function num(value: unknown, min = -1e12, max = 1e12): number {
   // Plain decimals only: Number() also reads "0x20" and "1e3".
-  const n = typeof value === "number" ? value : typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : NaN;
+  const n = typeof value === "number" ? value : typeof value === "string" && plainNumber(value.trim()) ? Number(value) : NaN;
   if (!Number.isFinite(n) || n < min || n > max) throw new Error("bad number");
   return n;
 }
@@ -241,8 +268,8 @@ export const chat = ownerAction({
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
     const results: string[] = [];
-    // Money is never written as 1e-999: a number like that reads as 0 and would wipe a balance.
-    const { accounts, notes } = readAccounts(parsed, /\d[eE][+-]?\d/.test(reply.text));
+    // Money is never written as 1e-999 or with 324 zeros: such numbers read as 0 and would wipe a balance.
+    const { accounts, notes } = readAccounts(parsed, !numbersAsWritten(reply.text).every(plainNumber));
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");

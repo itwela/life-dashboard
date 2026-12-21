@@ -517,6 +517,24 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
   });
 
+  test("numbers are read as written: tiny ones refused, text with E in it is fine", async () => {
+    const { owner } = setup();
+    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });
+    const tiny = "0." + "0".repeat(324) + "1";
+    for (const reply of [
+      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":${tiny}}}]}`,
+      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":"${tiny}"}}]}`,
+      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":1234567890123456789}}]}`,
+    ]) {
+      modelSays(reply);
+      expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Updated");
+    }
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":200}},{"action":"add_project","payload":{"name":"S1E2","status":"active"}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Bank (checking): $5000 to $200");
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Acct 12E34","type":"savings","balance":10.5}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("Added Acct 12E34 (savings): $10.5");
+  });
+
   test("401(k) however it was saved is one kind", async () => {
     const { owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "investment", investmentType: "401(k)", balance: 5000 });
