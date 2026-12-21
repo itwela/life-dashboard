@@ -535,6 +535,12 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Chase (checking): $5000 to $500");
     modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"ira","balance":51000}}]}');
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Fidelity (ira): $50000 to $51000");
+    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"IRA","investmentType":"ira","balance":52000}}]}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Fidelity (ira): $51000 to $52000");
+    for (const small of ['{"actions":null}', '{"actions":{}}']) {
+      modelSays(small);
+      expect((await owner.action(api.aiAssistant.chat, { message: "hi" })).text).not.toContain("accounts");
+    }
   });
 
   test("tiny twins, loose text and a stated other kind beside an IRA", async () => {

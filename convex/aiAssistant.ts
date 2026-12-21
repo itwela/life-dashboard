@@ -21,7 +21,7 @@ function plainNumber(written: string): boolean {
 /**
  * A number anywhere in a reply that reads back as itself: no exponent, at most 15 digits,
  * and not so tiny (under 0.000001) that two amounts could read as one or as 0. A workout of
- * 1.66666667 minutes is fine; balances themselves are held to 6 decimal places by num().
+ * 1.66666667 minutes is fine. Balances sent as text are held to 6 decimal places by num().
  */
 function safeNumber(written: string): boolean {
   if (!/^-?\d+(\.\d+)?$/.test(written)) return false;
@@ -173,7 +173,8 @@ function toAccount(raw: unknown) {
   if (kind && type !== "other" && INVESTMENT_TYPES.includes(type) && kind !== type) throw new Error("two account kinds");
   if (kind === "other" && type !== "investment") kind = "";
   // "An IRA" already says it is an investment, in either field.
-  if (!kind && type !== "other" && INVESTMENT_TYPES.includes(type)) [type, kind] = ["investment", type];
+  // (A kind in both fields is the same kind by now: two different ones were refused above.)
+  if (type !== "other" && INVESTMENT_TYPES.includes(type)) [type, kind] = ["investment", type];
   if (kind && !type) type = "investment";
   const known = ACCOUNT_TYPES.find((t) => t === type);
   if ((type && !known) || (kind && (type !== "investment" || !INVESTMENT_TYPES.includes(kind)))) throw new Error("unknown account type");
@@ -229,8 +230,10 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
     // Everything in the reply except a well-formed list of actions: any digit, $ or account word
     // there could be an account written loosely ("Bank checking $880"), so it gets the note.
     const isObject = typeof parsed === "object" && !Array.isArray(parsed);
-    const { actions, ...rest } = isObject ? (parsed as { actions?: unknown }) : { actions: undefined, whole: parsed };
-    const listOk = actions === undefined || (Array.isArray(actions) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem))));
+    const { actions, ...others } = isObject ? (parsed as { actions?: unknown }) : { actions: undefined, whole: parsed };
+    // Actions that aren't a list are read like any other extra text: {"actions":null} is small talk.
+    const rest = Array.isArray(actions) || actions === undefined ? others : { ...others, actions };
+    const listOk = !Array.isArray(actions) || list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
     const moneyWords = [...ACCOUNT_TYPES, ...INVESTMENT_TYPES].filter((w) => w !== "other").concat(["name", "balance", "account", "dollar", "bank", "owe", "loan", "card", "saving", "invest", "\\$", "\\d"]);
     // Actions taken beside text that was left out: that text could have been an account in any words.
     const actedBeside = list.some((a) => a !== null) && Object.keys(rest).length > 0;
