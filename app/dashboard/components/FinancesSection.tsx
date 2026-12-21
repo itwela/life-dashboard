@@ -31,6 +31,7 @@ interface Props {
     type: "checking" | "savings" | "investment" | "debt" | "other";
     balance?: number;
     investmentType?: string;
+    expectedBalance?: number;
   }) => Promise<unknown>;
   generateUploadUrl: () => Promise<string>;
   saveFinanceFile: (args: { name: string; storageId: Id<"_storage">; notes?: string }) => Promise<SaveResult>;
@@ -122,7 +123,8 @@ export default function FinancesSection({
     setAccBalance(String(a.balance));
     setBalanceTouched(false);
     setAccError("");
-    setAccInvestmentType("investmentType" in a && a.investmentType ? a.investmentType : "brokerage");
+    // An investment saved with no kind stays that way until one is picked.
+    setAccInvestmentType("investmentType" in a && a.investmentType ? a.investmentType : a.type === "investment" ? "" : "brokerage");
     setAccountModal(true);
   }
 
@@ -145,18 +147,22 @@ export default function FinancesSection({
     setAccError("");
     const here = () => accSession.current === session;
     try {
-      await upsertAccount({
+      const added = await upsertAccount({
         id: editing?._id,
         name: accName.trim(),
         type: accType,
         ...(send && { balance, ...(editing && { expectedBalance: editing.balance }) }),
-        investmentType: accType === "investment" ? accInvestmentType : undefined,
+        investmentType: accType === "investment" && accInvestmentType ? accInvestmentType : undefined,
       });
       // Only the form this save came from is closed, and only if nothing was changed meanwhile.
       if (!here()) return;
       if (accRevision.current === revision) setAccountModal(false);
       else {
-        if (editing && send) setEditingAccount({ ...editing, balance });
+        // The form stays open with newer changes. A new account is now saved, so the next Save
+        // edits it instead of adding a second one.
+        if (!editing && typeof added === "string") {
+          setEditingAccount({ _id: added as Id<"accounts">, _creationTime: 0, name: accName.trim(), type: accType, balance, updatedAt: 0 } as Doc<"accounts">);
+        } else if (editing && send) setEditingAccount({ ...editing, balance });
         setAccError("Saved what you had. Your newer changes are still here: press Save again to keep them.");
       }
     } catch (e) {
@@ -376,7 +382,11 @@ export default function FinancesSection({
       <AddModal
         title={editingAccount ? "Edit Account" : "Add Account"}
         open={accountModal}
-        onClose={() => setAccountModal(false)}
+        onClose={() => {
+          // A save still running for this form now reports on the page, not in a closed form.
+          accSession.current++;
+          setAccountModal(false);
+        }}
         onSubmit={handleAccountSubmit}
         submitLabel={savingSession === accSession.current ? "Saving…" : "Save"}
         accentColor={ACCENT}
@@ -404,7 +414,7 @@ export default function FinancesSection({
             <FormSelect
               value={accInvestmentType}
               onChange={(v) => { setAccInvestmentType(v); changed(); }}
-              options={INVESTMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+              options={[...(accInvestmentType === "" ? [{ value: "", label: "Not set" }] : []), ...INVESTMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))]}
               isDark={isDark}
             />
           </FormField>

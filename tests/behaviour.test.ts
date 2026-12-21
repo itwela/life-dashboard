@@ -607,6 +607,8 @@ describe("the assistant", () => {
     expect((await owner.query(api.dashboard.getAccounts, {}))[0].balance).toBe(600);
     await owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "investment", investmentType: "401k" });
     await owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking" });
+    // An old page that sends a balance without saying what it replaces is refused.
+    await expect(owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking", balance: 1 })).rejects.toThrow(/which balance/);
     const [after] = await owner.query(api.dashboard.getAccounts, {});
     expect([after.type, after.balance, "investmentType" in after]).toEqual(["checking", 600, false]);
   });

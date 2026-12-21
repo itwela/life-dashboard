@@ -395,7 +395,10 @@ export const upsertAccount = ownerMutation({
     if (id) {
       const row = await ctx.db.get(id);
       if (!row) throw new ConvexError({ gone: true });
-      if (balance !== undefined && expectedBalance !== undefined && row.balance !== expectedBalance) {
+      // A balance for an existing account must say what it replaces, so no page (an old one still
+      // open, say) can quietly write over a newer balance.
+      if (balance !== undefined && expectedBalance === undefined) throw new Error("Say which balance this replaces.");
+      if (balance !== undefined && row.balance !== expectedBalance) {
         throw new ConvexError({ changed: true, balance: row.balance });
       }
       // An account that is no longer an investment keeps no investment kind.
@@ -403,7 +406,7 @@ export const upsertAccount = ownerMutation({
       await ctx.db.patch(id, { name, type, updatedAt: now, ...(balance !== undefined && { balance }), ...kindNow });
     } else {
       if (balance === undefined) throw new Error("A new account needs a balance.");
-      await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...kind });
+      return await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...kind });
     }
   },
 });
