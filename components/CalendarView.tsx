@@ -1,7 +1,7 @@
 // components/CalendarView.tsx
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -76,13 +76,8 @@ export default function CalendarView({
   const [editError, setEditError] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
-  // Which editor is open now, for a save that fails later: it must not take over another one.
-  const openEditor = useRef<string | null>(null);
   // Titles and notes that did not save while another editor was open, by event.
   const failedEdits = useRef(new Map<string, string>());
-  useEffect(() => {
-    openEditor.current = editingId ?? editingNoteId;
-  }, [editingId, editingNoteId]);
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
 
   const textMain = "text-[var(--os-ink)]";
@@ -241,39 +236,34 @@ export default function CalendarView({
     return text;
   };
 
-  const saveEdit = async (id: Id<"calendarEvents">) => {
-    const title = editText.trim();
-    setEditingId(null);
+  // Which save of each title and note is the latest. Only that one's failure is kept.
+  const lastSave = useRef(new Map<string, number>());
+  const saveField = async (id: Id<"calendarEvents">, field: "title" | "note", text: string) => {
+    const key = `${id} ${field}`;
+    const turn = (lastSave.current.get(key) ?? 0) + 1;
+    lastSave.current.set(key, turn);
+    failedEdits.current.delete(key);
     setEditError("");
-    if (!title) return;
     try {
-      await updateEvent({ id, title });
+      await updateEvent({ id, [field]: text });
     } catch {
-      if (openEditor.current) {
-        failedEdits.current.set(`${id} title`, title);
-        return setEditError(`"${title.slice(0, 60)}" didn't save. Click it to get your text back.`);
-      }
-      setEditingId(id);
-      setEditText(title);
-      setEditError("That didn't save. Your text is still here.");
+      if (lastSave.current.get(key) !== turn) return;
+      failedEdits.current.set(key, text);
+      setEditError(field === "title"
+        ? `"${text.slice(0, 60)}" didn't save. Click it to get your text back.`
+        : "A note didn't save. Open it to get your text back; it may be too long.");
     }
   };
 
-  const saveNote = async (id: Id<"calendarEvents">) => {
-    const note = noteText.trim();
+  const saveEdit = (id: Id<"calendarEvents">) => {
+    const title = editText.trim();
+    setEditingId(null);
+    if (title) return saveField(id, "title", title);
+  };
+
+  const saveNote = (id: Id<"calendarEvents">) => {
     setEditingNoteId(null);
-    setEditError("");
-    try {
-      await updateEvent({ id, note });
-    } catch {
-      if (openEditor.current) {
-        failedEdits.current.set(`${id} note`, note);
-        return setEditError("A note didn't save. Open it to get your text back; it may be too long.");
-      }
-      setEditingNoteId(id);
-      setNoteText(note);
-      setEditError("That note didn't save. It is still here; shorten it and try again.");
-    }
+    return saveField(id, "note", noteText.trim());
   };
 
   return (

@@ -77,6 +77,7 @@ export default function CheckInView() {
   const [polishError, setPolishError] = useState("");
   // Which opening of the form a save belongs to. A late one must not clear another day's.
   const formSession = useRef(0);
+  const savingCheckIn = useRef(false);
   // The form as it is now. The form is shared by every empty day, so a save that finishes
   // after another day was scrolled to clears it only if nothing was typed since.
   const form = useRef({ timeOfDay, selectedEmotions, journal, tags, selectedDate });
@@ -212,7 +213,9 @@ export default function CheckInView() {
   }
 
   async function handleSave(ds: string) {
-    if (!selectedEmotions.length) return;
+    // Two presses are one save: a second answer would read the first one's reset as new typing.
+    if (!selectedEmotions.length || savingCheckIn.current) return;
+    savingCheckIn.current = true;
     const session = formSession.current;
     const sent = form.current;
     setPolishError("");
@@ -221,7 +224,6 @@ export default function CheckInView() {
       const now = form.current;
       const untouched = now.journal === sent.journal && now.tags === sent.tags && now.selectedEmotions === sent.selectedEmotions && now.timeOfDay === sent.timeOfDay;
       if (session === formSession.current && untouched) { setSavedDate(ds); setEditingDate(null); resetForm(); }
-      // Typed into while saving: what was sent is saved, the rest stays open to save.
       // Typed into while saving. Kept open on its own day; if another day is open now, what is
       // typed belongs to that day, so nothing moves.
       else if (session === formSession.current && now.selectedDate === sent.selectedDate) { setEditingDate(ds); setPolishError("Saved what you had. Your newer changes aren't saved yet."); }
@@ -230,6 +232,7 @@ export default function CheckInView() {
         ? "That didn't save. Your entry is still here. A journal can be 50,000 characters and a tag 100."
         : `Your check-in for ${ds} didn't save.`);
     }
+    savingCheckIn.current = false;
   }
 
   return (

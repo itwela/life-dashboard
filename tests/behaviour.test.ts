@@ -351,10 +351,10 @@ describe("the assistant", () => {
     expect(await say({ name: "Fidelity", balance: 1 })).toContain("already have Fidelity saved as 401k, ira");
     await say({ name: "Checking", type: "checking", balance: 5000 });
     for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }, { investment_type: "ira" }, { investmentType: [] }, { type: {} }, { investmentType: "other" }, { balance: "0x20" }]) {
-      expect(await say({ name: "Checking", balance: 710, ...odd })).toContain("couldn't read the details for Checking");
+      expect(await say({ name: "Checking", balance: 710, ...odd })).toMatch(/couldn't read (the details for Checking|all of that)/);
     }
     expect(await say({ name: "Checking", type: "debt", balance: -250 })).toContain("A debt is what you owe");
-    expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("couldn't read that list of accounts");
+    expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("so I saved none of the accounts");
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.investmentType, a.balance])).toEqual([
       ["Fidelity", "investment", "401k", 50000], ["Fidelity", "investment", "ira", 7100], ["Checking", "checking", undefined, 5000],
     ]);
@@ -446,6 +446,11 @@ describe("the assistant", () => {
       { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }, "Bank checking $880"] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, "Bank checking $880"] } }] },
       { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_accounts", payload: { accounts: [{ name: "Bank", type: "debt", balance: 1200 }] } }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_project", payload: { name: "Bank", type: "debt", balance: 1200 } }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }, { action: "add_book", payload: { title: "B", author: "A", status: "reading", balance: 880 } }] },
+      { actions: [{ action: ["add_account"], payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }] } }] },
+      { actions: [{ action: { toString: null }, payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1 } }] },
+      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: "Other", balance: 1, accounts: [{ name: "Bank", balance: 2 }] }] } }] },
       { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 100 } }, ...Array(10).fill({ action: "add_book", payload: { title: "B", author: "A", status: "reading" } })] },
     ];
     for (const reply of replies) {

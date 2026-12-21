@@ -139,11 +139,24 @@ function toAccount(raw: unknown) {
   return { name: p.name, balance: num(p.balance), ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
-const ACTIONS = ["add_workout", "add_account", "add_book", "add_content", "add_project", "set_school_progress", "add_missed_day", "remove_missed_day", "add_accounts_bulk"];
-const isAccountAction = (a: unknown) => {
-  const name = a && typeof a === "object" ? String((a as { action?: unknown }).action ?? "") : "";
-  return name === "add_account" || name === "add_accounts_bulk";
+// Each action and the fields its details may have, exactly as the prompt describes them.
+const ACCOUNT_KEYS = ["name", "type", "balance", "investmentType"];
+const PAYLOAD_KEYS: Record<string, string[]> = {
+  add_workout: ["exerciseType", "duration", "notes", "date"],
+  add_account: ACCOUNT_KEYS,
+  add_book: ["title", "author", "status", "notes"],
+  add_content: ["title", "platform", "type", "status"],
+  add_project: ["name", "description", "status", "revenue", "notes"],
+  set_school_progress: ["totalCU", "earnedCU", "activeCount", "termsCompleted", "termsTotal"],
+  add_missed_day: ["date"],
+  remove_missed_day: ["date"],
+  add_accounts_bulk: ["accounts"],
 };
+const actionName = (a: unknown) => {
+  const name = a && typeof a === "object" ? (a as { action?: unknown }).action : undefined;
+  return typeof name === "string" ? name : "";
+};
+const isAccountAction = (a: unknown) => actionName(a) === "add_account" || actionName(a) === "add_accounts_bulk";
 const only = (value: unknown, keys: string[]) => !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((k) => keys.includes(k));
 
 /**
@@ -154,13 +167,15 @@ const only = (value: unknown, keys: string[]) => !!value && typeof value === "ob
  */
 function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
   const list: unknown[] = parsed && typeof parsed === "object" && Array.isArray((parsed as { actions?: unknown }).actions) ? (parsed as { actions: unknown[] }).actions : [];
+  // An account written somewhere odd is still an account, so any mention of one counts.
   const wanted = list.filter(isAccountAction) as ActionItem[];
-  if (!wanted.length) return { accounts: [], notes: [] };
+  if (!wanted.length && !JSON.stringify(list).match(/"(accounts?|balance|add_accounts?\w*)"/)) return { accounts: [], notes: [] };
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them on their own, in groups of up to ${MAX_ACCOUNTS}.`] });
   const tidy =
     only(parsed, ["actions"]) &&
-    list.every((a) => a === null || (only(a, ["action", "payload"]) && ACTIONS.includes(String((a as ActionItem).action))));
+    list.every((a) => a === null || (only(a, ["action", "payload"]) && actionName(a) in PAYLOAD_KEYS && only((a as ActionItem).payload, PAYLOAD_KEYS[actionName(a)])));
   if (!tidy) return none("I couldn't read all of that,");
+  if (!wanted.length) return { accounts: [], notes: [] };
   if (list.length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];
   for (const a of wanted) {
@@ -170,7 +185,7 @@ function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>
   }
   if (raw.length > MAX_ACCOUNTS) return none(`That's more than ${MAX_ACCOUNTS} accounts at once,`);
   // Only a real empty entry is about no account. Text or a number in a list could be about any.
-  if (raw.some((r) => r !== null && (typeof r !== "object" || Array.isArray(r)))) return none("I couldn't read that list of accounts,");
+  if (raw.some((r) => r !== null && !only(r, ACCOUNT_KEYS))) return none("I couldn't read that list of accounts,");
   const nameOf = (r: unknown) => {
     const name = r && typeof r === "object" ? (r as { name?: unknown }).name : undefined;
     return typeof name === "string" ? name.trim() : null;
@@ -305,7 +320,7 @@ export const chat = ownerAction({
             throw new Error("not something the assistant can do");
         }
       } catch {
-        results.push(`I couldn't save "${String(act ?? "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
+        results.push(`I couldn't save "${(typeof act === "string" ? act : "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
     results.push(...notes);
@@ -316,7 +331,8 @@ export const chat = ownerAction({
         results.push("I couldn't save your accounts. Try again.");
       }
     }
-    if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again${accounts.length || notes.length ? ", with the accounts on their own" : ""}.`);
+    const anyAccounts = asked.some(isAccountAction);
+    if (skipped > 0) results.push(anyAccounts ? `I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again, and all the accounts again on their own.` : `I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);
     if (results.length === 0 && actions.length === 0) {
       return { success: true, text: "I didn't catch that. Try: 'Log a 30 min run', 'Add Chase checking $500', 'Add book Clean Code by Robert Martin', 'I finished reading X'." };
     }
