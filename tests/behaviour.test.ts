@@ -441,6 +441,11 @@ describe("the assistant", () => {
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200 }, { name: "Bank", type: "debt", balance: "$1200" }] } }] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200 }, { name: "Bank", type: "credit card", balance: 1200 }] } }] },
       { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 100 }, { name: { toString: null }, balance: 1 }, { name: "Bank", type: "checking", balance: 200 }] } }] },
+      { type: "debt", actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }], accounts: [{ name: "Bank", type: "checking", balance: 880 }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }, "Bank checking $880"] },
+      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, "Bank checking $880"] } }] },
+      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_accounts", payload: { accounts: [{ name: "Bank", type: "debt", balance: 1200 }] } }] },
       { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 100 } }, ...Array(10).fill({ action: "add_book", payload: { title: "B", author: "A", status: "reading" } })] },
     ];
     for (const reply of replies) {
@@ -503,9 +508,16 @@ describe("the assistant", () => {
       { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
     ] }));
     const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "details for Odd", "one empty entry", "Added Good (debt): $5"]) {
+    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "I couldn't read all of that, so I saved none of the accounts"]) {
       expect(text).toContain(line);
     }
+    expect(await owner.query(api.dashboard.getAccounts, {})).toEqual([]);
+    // Without the unknown action, the accounts that can be read are saved.
+    modelSays(JSON.stringify({ actions: [
+      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
+    ] }));
+    const second = (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
+    for (const line of ["details for Odd", "one empty entry", "Added Good (debt): $5"]) expect(second).toContain(line);
   });
 
   test("asks for providers that do not keep the text, and refuses a huge message", async () => {

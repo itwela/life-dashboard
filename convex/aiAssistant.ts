@@ -139,27 +139,38 @@ function toAccount(raw: unknown) {
   return { name: p.name, balance: num(p.balance), ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
-const isAccountAction = (a: ActionItem) => a.action === "add_account" || a.action === "add_accounts_bulk";
-const only = (value: unknown, keys: string[]) => !!value && typeof value === "object" && Object.keys(value).every((k) => keys.includes(k));
+const ACTIONS = ["add_workout", "add_account", "add_book", "add_content", "add_project", "set_school_progress", "add_missed_day", "remove_missed_day", "add_accounts_bulk"];
+const isAccountAction = (a: unknown) => {
+  const name = a && typeof a === "object" ? String((a as { action?: unknown }).action ?? "") : "";
+  return name === "add_account" || name === "add_accounts_bulk";
+};
+const only = (value: unknown, keys: string[]) => !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((k) => keys.includes(k));
 
 /**
  * Every account in the whole reply, read before any is saved: accounts are only safe to
- * match with all of them in view. Anything odd about a name keeps every entry for that name;
- * anything odd about the reply as a whole keeps all of them.
+ * match with all of them in view. A reply shaped in any way the prompt did not ask for saves
+ * no accounts, because what was dropped could be about one of them. Anything odd about one
+ * account keeps every entry with its name.
  */
-function readAccounts(asked: ActionItem[]): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
-  const wanted = asked.filter(isAccountAction);
+function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
+  const list: unknown[] = parsed && typeof parsed === "object" && Array.isArray((parsed as { actions?: unknown }).actions) ? (parsed as { actions: unknown[] }).actions : [];
+  const wanted = list.filter(isAccountAction) as ActionItem[];
   if (!wanted.length) return { accounts: [], notes: [] };
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them on their own, in groups of up to ${MAX_ACCOUNTS}.`] });
-  if (asked.length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
+  const tidy =
+    only(parsed, ["actions"]) &&
+    list.every((a) => a === null || (only(a, ["action", "payload"]) && ACTIONS.includes(String((a as ActionItem).action))));
+  if (!tidy) return none("I couldn't read all of that,");
+  if (list.length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];
   for (const a of wanted) {
-    if (!only(a, ["action", "payload"])) return none("I couldn't read that list of accounts,");
     if (a.action === "add_account") raw.push(a.payload);
     else if (only(a.payload, ["accounts"]) && Array.isArray((a.payload as { accounts?: unknown }).accounts)) raw.push(...(a.payload as { accounts: unknown[] }).accounts);
     else return none("I couldn't read that list of accounts,");
   }
   if (raw.length > MAX_ACCOUNTS) return none(`That's more than ${MAX_ACCOUNTS} accounts at once,`);
+  // Only a real empty entry is about no account. Text or a number in a list could be about any.
+  if (raw.some((r) => r !== null && (typeof r !== "object" || Array.isArray(r)))) return none("I couldn't read that list of accounts,");
   const nameOf = (r: unknown) => {
     const name = r && typeof r === "object" ? (r as { name?: unknown }).name : undefined;
     return typeof name === "string" ? name.trim() : null;
@@ -171,9 +182,8 @@ function readAccounts(asked: ActionItem[]): { accounts: ReturnType<typeof toAcco
       return null;
     }
   });
-  // An empty entry is about no account. One with a name that is not plain text could be about any.
-  const empty = raw.filter((r) => !r || typeof r !== "object").length;
-  if (read.some((a, i) => !a && raw[i] && typeof raw[i] === "object" && nameOf(raw[i]) == null)) return none("One of those accounts had no name I could read,");
+  const empty = raw.filter((r) => r === null).length;
+  if (read.some((a, i) => !a && raw[i] !== null && nameOf(raw[i]) == null)) return none("One of those accounts had no name I could read,");
   const spoiled = new Set(raw.filter((r, i) => !read[i] && nameOf(r) != null).map((r) => nameOf(r)!.toLowerCase()));
   const notes = [
     ...(empty ? [`I skipped ${empty === 1 ? "one empty entry" : `${empty} empty entries`}.`] : []),
@@ -198,8 +208,9 @@ export const chat = ownerAction({
     let actions: ActionItem[];
     let skipped = 0;
     let asked: ActionItem[];
+    let parsed: { actions?: unknown } | null;
     try {
-      const parsed = parseJson(reply.text) as { actions?: unknown } | null;
+      parsed = parseJson(reply.text) as { actions?: unknown } | null;
       asked = (Array.isArray(parsed?.actions) ? parsed.actions : [])
         .filter((a): a is ActionItem => !!a && typeof a === "object");
       actions = asked.slice(0, MAX_ACTIONS);
@@ -208,7 +219,7 @@ export const chat = ownerAction({
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
     const results: string[] = [];
-    const { accounts, notes } = readAccounts(asked);
+    const { accounts, notes } = readAccounts(parsed);
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");
@@ -305,7 +316,7 @@ export const chat = ownerAction({
         results.push("I couldn't save your accounts. Try again.");
       }
     }
-    if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again.`);
+    if (skipped > 0) results.push(`I stopped after ${MAX_ACTIONS}. Send the last ${skipped} again${accounts.length || notes.length ? ", with the accounts on their own" : ""}.`);
     if (results.length === 0 && actions.length === 0) {
       return { success: true, text: "I didn't catch that. Try: 'Log a 30 min run', 'Add Chase checking $500', 'Add book Clean Code by Robert Martin', 'I finished reading X'." };
     }

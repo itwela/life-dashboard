@@ -79,10 +79,10 @@ export default function CheckInView() {
   const formSession = useRef(0);
   // The form as it is now. The form is shared by every empty day, so a save that finishes
   // after another day was scrolled to clears it only if nothing was typed since.
-  const form = useRef({ timeOfDay, selectedEmotions, journal, tags });
+  const form = useRef({ timeOfDay, selectedEmotions, journal, tags, selectedDate });
   useEffect(() => {
-    form.current = { timeOfDay, selectedEmotions, journal, tags };
-  }, [timeOfDay, selectedEmotions, journal, tags]);
+    form.current = { timeOfDay, selectedEmotions, journal, tags, selectedDate };
+  }, [timeOfDay, selectedEmotions, journal, tags, selectedDate]);
 
   const checkInByDate = useMemo(() => {
     const m: Record<string, typeof allCheckIns[0]> = {};
@@ -222,7 +222,9 @@ export default function CheckInView() {
       const untouched = now.journal === sent.journal && now.tags === sent.tags && now.selectedEmotions === sent.selectedEmotions && now.timeOfDay === sent.timeOfDay;
       if (session === formSession.current && untouched) { setSavedDate(ds); setEditingDate(null); resetForm(); }
       // Typed into while saving: what was sent is saved, the rest stays open to save.
-      else if (session === formSession.current) { setEditingDate(ds); setPolishError("Saved what you had. Your newer changes aren't saved yet."); }
+      // Typed into while saving. Kept open on its own day; if another day is open now, what is
+      // typed belongs to that day, so nothing moves.
+      else if (session === formSession.current && now.selectedDate === sent.selectedDate) { setEditingDate(ds); setPolishError("Saved what you had. Your newer changes aren't saved yet."); }
     } catch {
       setPolishError(session === formSession.current
         ? "That didn't save. Your entry is still here. A journal can be 50,000 characters and a tag 100."

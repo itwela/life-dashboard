@@ -78,6 +78,8 @@ export default function CalendarView({
   const [noteText, setNoteText] = useState("");
   // Which editor is open now, for a save that fails later: it must not take over another one.
   const openEditor = useRef<string | null>(null);
+  // Titles and notes that did not save while another editor was open, by event.
+  const failedEdits = useRef(new Map<string, string>());
   useEffect(() => {
     openEditor.current = editingId ?? editingNoteId;
   }, [editingId, editingNoteId]);
@@ -233,6 +235,12 @@ export default function CalendarView({
     setSelected(date);
   };
 
+  const takeFailed = (id: string, field: "title" | "note") => {
+    const text = failedEdits.current.get(`${id} ${field}`);
+    failedEdits.current.delete(`${id} ${field}`);
+    return text;
+  };
+
   const saveEdit = async (id: Id<"calendarEvents">) => {
     const title = editText.trim();
     setEditingId(null);
@@ -241,7 +249,10 @@ export default function CalendarView({
     try {
       await updateEvent({ id, title });
     } catch {
-      if (openEditor.current) return setEditError(`"${title.slice(0, 60)}" didn't save. Click it to try again.`);
+      if (openEditor.current) {
+        failedEdits.current.set(`${id} title`, title);
+        return setEditError(`"${title.slice(0, 60)}" didn't save. Click it to get your text back.`);
+      }
       setEditingId(id);
       setEditText(title);
       setEditError("That didn't save. Your text is still here.");
@@ -255,7 +266,10 @@ export default function CalendarView({
     try {
       await updateEvent({ id, note });
     } catch {
-      if (openEditor.current) return setEditError("A note didn't save. Open it to try again; it may be too long.");
+      if (openEditor.current) {
+        failedEdits.current.set(`${id} note`, note);
+        return setEditError("A note didn't save. Open it to get your text back; it may be too long.");
+      }
       setEditingNoteId(id);
       setNoteText(note);
       setEditError("That note didn't save. It is still here; shorten it and try again.");
@@ -496,7 +510,7 @@ export default function CalendarView({
                       ) : (
                         <p
                           className={`text-[15px] font-medium leading-snug cursor-text [overflow-wrap:anywhere] ${textMain}`}
-                          onClick={() => { setEditingId(e._id); setEditText(e.title); }}
+                          onClick={() => { setEditingId(e._id); setEditText(takeFailed(e._id, "title") ?? e.title); }}
                           title="Click to edit"
                           style={{ textDecoration: e.done ? "line-through" : undefined }}
                         >
@@ -521,7 +535,7 @@ export default function CalendarView({
                       ) : e.note && e.note !== e.title ? (
                         <p
                           className={`text-sm mt-1 leading-snug cursor-text [overflow-wrap:anywhere] ${text60}`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(e.note || ""); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(takeFailed(e._id, "note") ?? (e.note || "")); }}
                           title="Click to edit note"
                         >
                           {e.note}
@@ -529,7 +543,7 @@ export default function CalendarView({
                       ) : (
                         <button
                           className={`text-xs mt-1 ${text40} hover:underline`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(""); }}
+                          onClick={() => { setEditingNoteId(e._id); setNoteText(takeFailed(e._id, "note") ?? ""); }}
                         >
                           + add note
                         </button>
