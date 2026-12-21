@@ -140,6 +140,49 @@ function toAccount(raw: unknown) {
   return { name: p.name, balance, ...(known && { type: known }), ...(kind && { investmentType: kind }) };
 }
 
+const isAccountAction = (a: ActionItem) => a.action === "add_account" || a.action === "add_accounts_bulk";
+const only = (value: unknown, keys: string[]) => !!value && typeof value === "object" && Object.keys(value).every((k) => keys.includes(k));
+
+/**
+ * Every account in the whole reply, read before any is saved: accounts are only safe to
+ * match with all of them in view. Anything odd about a name keeps every entry for that name;
+ * anything odd about the reply as a whole keeps all of them.
+ */
+function readAccounts(asked: ActionItem[]): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
+  const wanted = asked.filter(isAccountAction);
+  if (!wanted.length) return { accounts: [], notes: [] };
+  const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them on their own, in groups of up to ${MAX_ACCOUNTS}.`] });
+  if (asked.length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
+  const raw: unknown[] = [];
+  for (const a of wanted) {
+    if (!only(a, ["action", "payload"])) return none("I couldn't read that list of accounts,");
+    if (a.action === "add_account") raw.push(a.payload);
+    else if (only(a.payload, ["accounts"]) && Array.isArray((a.payload as { accounts?: unknown }).accounts)) raw.push(...(a.payload as { accounts: unknown[] }).accounts);
+    else return none("I couldn't read that list of accounts,");
+  }
+  if (raw.length > MAX_ACCOUNTS) return none(`That's more than ${MAX_ACCOUNTS} accounts at once,`);
+  const nameOf = (r: unknown) => {
+    const name = r && typeof r === "object" ? (r as { name?: unknown }).name : undefined;
+    return typeof name === "string" ? name.trim() : null;
+  };
+  const read = raw.map((r) => {
+    try {
+      return toAccount(r);
+    } catch {
+      return null;
+    }
+  });
+  // An empty entry is about no account. One with a name that is not plain text could be about any.
+  const empty = raw.filter((r) => !r || typeof r !== "object").length;
+  if (read.some((a, i) => !a && raw[i] && typeof raw[i] === "object" && nameOf(raw[i]) == null)) return none("One of those accounts had no name I could read,");
+  const spoiled = new Set(raw.filter((r, i) => !read[i] && nameOf(r) != null).map((r) => nameOf(r)!.toLowerCase()));
+  const notes = [
+    ...(empty ? [`I skipped ${empty === 1 ? "one empty entry" : `${empty} empty entries`}.`] : []),
+    ...[...spoiled].map((n) => `I couldn't read the details for ${raw.map(nameOf).find((x) => x?.toLowerCase() === n)!.slice(0, 80)}, so I saved nothing for it. Try it like "Chase savings $500".`),
+  ];
+  return { accounts: read.filter((a): a is ReturnType<typeof toAccount> => !!a && !spoiled.has(a.name.trim().toLowerCase())), notes };
+}
+
 export const chat = ownerAction({
   args: { message: v.string() },
   handler: async (ctx, { message }): Promise<{ success: boolean; text: string }> => {
@@ -155,30 +198,18 @@ export const chat = ownerAction({
     if (!reply.ok) return { success: false, text: reply.error };
     let actions: ActionItem[];
     let skipped = 0;
-    let droppedAccounts = false;
+    let asked: ActionItem[];
     try {
       const parsed = parseJson(reply.text) as { actions?: unknown } | null;
-      const asked = (Array.isArray(parsed?.actions) ? parsed.actions : [])
+      asked = (Array.isArray(parsed?.actions) ? parsed.actions : [])
         .filter((a): a is ActionItem => !!a && typeof a === "object");
       actions = asked.slice(0, MAX_ACTIONS);
       skipped = asked.length - actions.length;
-      droppedAccounts = asked.slice(MAX_ACTIONS).some((a) => String(a.action).startsWith("add_account"));
     } catch {
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
     const results: string[] = [];
-    // Every account in the reply is saved together at the end, so a repeat is always noticed.
-    const accounts: ReturnType<typeof toAccount>[] = [];
-    let accountsAsked = 0;
-    const addAccount = (raw: unknown) => {
-      if (++accountsAsked > MAX_ACCOUNTS) return;
-      // One account the model got wrong does not stop the others.
-      try {
-        accounts.push(toAccount(raw));
-      } catch {
-        results.push(`I couldn't read the details for ${String((raw as { name?: unknown } | null)?.name ?? "one account").slice(0, 80)}. Try it like "Chase savings $500".`);
-      }
-    };
+    const { accounts, notes } = readAccounts(asked);
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");
@@ -195,7 +226,8 @@ export const chat = ownerAction({
             break;
           }
           case "add_account":
-            addAccount(payload);
+          case "add_accounts_bulk":
+            // Read for the whole reply before anything else, below.
             break;
           case "add_book": {
             const p = payload as { title?: string; author?: string; status?: string; notes?: string };
@@ -259,12 +291,6 @@ export const chat = ownerAction({
             results.push("Unmarked missed day.");
             break;
           }
-          case "add_accounts_bulk": {
-            const p = payload as { accounts?: unknown };
-            if (!Array.isArray(p.accounts) || !p.accounts.length) throw new Error("no accounts");
-            p.accounts.forEach(addAccount);
-            break;
-          }
           default:
             throw new Error("not something the assistant can do");
         }
@@ -272,13 +298,8 @@ export const chat = ownerAction({
         results.push(`I couldn't save "${String(act ?? "that").slice(0, 40).replaceAll("_", " ")}". Check the details and try again.`);
       }
     }
-    // Accounts are only safe to match with all of them in view. Part of a list could be the
-    // wrong part, so a list that was cut short saves no accounts at all.
-    if (accountsAsked > MAX_ACCOUNTS) {
-      results.push(`That's more than ${MAX_ACCOUNTS} accounts at once, so I saved none of them. Send them in smaller groups.`);
-    } else if (droppedAccounts && accounts.length > 0) {
-      results.push(`That was more than ${MAX_ACTIONS} things at once, so I saved none of the accounts. Send them on their own.`);
-    } else if (accounts.length > 0) {
+    results.push(...notes);
+    if (accounts.length > 0) {
       try {
         results.push(...(await ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts })));
       } catch {

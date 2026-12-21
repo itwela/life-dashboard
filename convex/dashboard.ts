@@ -139,12 +139,16 @@ export const upsertAccountsFromDump = internalMutation({
     const changes: string[] = [];
     const rows = await ctx.db.query("accounts").collect();
     const key = (name: string) => name.trim().toLowerCase();
-    const kindOf = (a: Account) => (a.type === "investment" ? a.investmentType?.trim().toLowerCase() || undefined : undefined);
+    // One spelling for a kind, however it was saved: "401(k)", "401K" and "401k" are one.
+    const kindOf = (a: Account) => {
+      const kind = a.type === "investment" ? a.investmentType?.trim().toLowerCase().replace("401(k)", "401k") : undefined;
+      return kind || undefined;
+    };
     const label = (a: Account) => kindOf(a) ?? a.type ?? "no type";
     const same = (a: Account, b: Account) => a.type === b.type && kindOf(a) === kindOf(b);
     // How much is known: nothing, "other", an investment, an investment of "other" kind, all of it.
     const detail = (a: Account) =>
-      !a.type ? 0 : a.type === "other" ? 1 : a.type !== "investment" ? 4 : !a.investmentType ? 2 : a.investmentType === "other" ? 3 : 4;
+      !a.type ? 0 : a.type === "other" ? 1 : a.type !== "investment" ? 4 : !kindOf(a) ? 2 : kindOf(a) === "other" ? 3 : 4;
     const couldBeSame = (a: Account, b: Account) =>
       !same(a, b) && (Math.min(detail(a), detail(b)) < 2 || (a.type === b.type && Math.min(detail(a), detail(b)) < 4));
 
@@ -177,6 +181,10 @@ export const upsertAccountsFromDump = internalMutation({
         continue;
       }
       const [existing] = matches;
+      if ((existing ?? said).type === "debt" && balance < 0) {
+        skip("A debt is what you owe, so it can't be below zero.");
+        continue;
+      }
       if (existing) {
         await ctx.db.patch(existing._id, { balance, updatedAt: now });
         changes.push(`Updated ${existing.name} (${label(existing)}): $${existing.balance} to $${balance}`);

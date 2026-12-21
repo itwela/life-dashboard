@@ -1,7 +1,7 @@
 // components/CalendarView.tsx
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -76,6 +76,11 @@ export default function CalendarView({
   const [editError, setEditError] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
+  // Which editor is open now, for a save that fails later: it must not take over another one.
+  const openEditor = useRef<string | null>(null);
+  useEffect(() => {
+    openEditor.current = editingId ?? editingNoteId;
+  }, [editingId, editingNoteId]);
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
 
   const textMain = "text-[var(--os-ink)]";
@@ -236,6 +241,7 @@ export default function CalendarView({
     try {
       await updateEvent({ id, title });
     } catch {
+      if (openEditor.current) return setEditError(`"${title.slice(0, 60)}" didn't save. Click it to try again.`);
       setEditingId(id);
       setEditText(title);
       setEditError("That didn't save. Your text is still here.");
@@ -249,6 +255,7 @@ export default function CalendarView({
     try {
       await updateEvent({ id, note });
     } catch {
+      if (openEditor.current) return setEditError("A note didn't save. Open it to try again; it may be too long.");
       setEditingNoteId(id);
       setNoteText(note);
       setEditError("That note didn't save. It is still here; shorten it and try again.");

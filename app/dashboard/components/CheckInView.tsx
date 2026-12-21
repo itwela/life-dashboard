@@ -221,7 +221,8 @@ export default function CheckInView() {
       const now = form.current;
       const untouched = now.journal === sent.journal && now.tags === sent.tags && now.selectedEmotions === sent.selectedEmotions && now.timeOfDay === sent.timeOfDay;
       if (session === formSession.current && untouched) { setSavedDate(ds); setEditingDate(null); resetForm(); }
-      else if (session === formSession.current) setSavedDate(ds);
+      // Typed into while saving: what was sent is saved, the rest stays open to save.
+      else if (session === formSession.current) { setEditingDate(ds); setPolishError("Saved what you had. Your newer changes aren't saved yet."); }
     } catch {
       setPolishError(session === formSession.current
         ? "That didn't save. Your entry is still here. A journal can be 50,000 characters and a tag 100."

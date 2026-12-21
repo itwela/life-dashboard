@@ -59,6 +59,7 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   const addForm = useRef({ title: "", platform: "", type: "video", status: "idea" });
   // Which save of each post is the latest. Only that one's failure may bring text back.
   const editRevision = useRef(new Map<string, number>());
+  const editForm = useRef({ title: "", notes: "", status: "idea" });
   // About a save that failed after its dialog was gone.
   const [notice, setNotice] = useState("");
   // Edits that did not save, by post, so opening the post again brings them back.
@@ -92,6 +93,9 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
   useEffect(() => {
     addForm.current = { title, platform, type, status };
   }, [title, platform, type, status]);
+  useEffect(() => {
+    editForm.current = { title: editTitle, notes: editNotes, status: editStatus };
+  }, [editTitle, editNotes, editStatus]);
 
   function openAdd() {
     addSession.current++;
@@ -155,8 +159,11 @@ export default function ContentSection({ posts, addContentPost, updateContentPos
         title: editTitle.trim() || editingPost.title,
         notes: editNotes,
       });
-      // Another post may be open by now. Saving this one must not close that one.
-      if (session === editSession.current) setEditOpen(false);
+      // Another post may be open by now, or this one typed into: neither gets closed.
+      const now = editForm.current;
+      if (session !== editSession.current) return;
+      if (now.title === editTitle && now.notes === editNotes && now.status === editStatus) setEditOpen(false);
+      else setGenError("Saved what you had. Your newer changes aren't saved yet.");
     } catch {
       if (editRevision.current.get(editingPost._id) !== revision) return;
       if (session !== editSession.current) {
