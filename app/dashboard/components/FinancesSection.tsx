@@ -109,11 +109,15 @@ export default function FinancesSection({
 
   async function handleAccountSubmit() {
     if (!accName.trim()) return;
+    // A balance left as it was opened keeps whatever is saved now: the assistant may have
+    // changed it while this was open, and saving a new name shouldn't undo that.
+    const live = editingAccount && accounts.find((a) => a._id === editingAccount._id);
+    const untouched = live && accBalance === String(editingAccount.balance);
     await upsertAccount({
       id: editingAccount?._id,
       name: accName.trim(),
       type: accType,
-      balance: Number(accBalance) || 0,
+      balance: untouched ? live.balance : Number(accBalance) || 0,
       investmentType: accType === "investment" ? accInvestmentType : undefined,
     });
     setAccountModal(false);

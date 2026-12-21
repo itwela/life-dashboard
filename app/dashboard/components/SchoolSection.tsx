@@ -202,9 +202,9 @@ export default function SchoolSection({ courses, upsertCourse, schoolProgress, s
 
       <AddModal title="WGU progress" open={progressOpen} onClose={() => setProgressOpen(false)} onSubmit={handleProgressSubmit} accentColor={ACCENT} submitLabel="Save" isDark={isDark}>
         <FormField label="Total CU (degree)" isDark={isDark}><FormInput value={totalCUInput} onChange={setTotalCUInput} type="number" placeholder="119" isDark={isDark} /></FormField>
-        <FormField label="Earned CU (done)" isDark={isDark}><FormInput value={earnedCUInput} onChange={setEarnedCUInput} type="number" placeholder="43" isDark={isDark} /></FormField>
-        <FormField label="Active (in progress now)" isDark={isDark}><FormInput value={activeCountInput} onChange={setActiveCountInput} type="number" placeholder="13" isDark={isDark} /></FormField>
-        <FormField label="Terms completed" isDark={isDark}><FormInput value={termsDoneInput} onChange={setTermsDoneInput} type="number" placeholder="5" isDark={isDark} /></FormField>
+        <FormField label="Earned CU (done)" isDark={isDark}><FormInput value={earnedCUInput} onChange={setEarnedCUInput} type="number" placeholder="0" isDark={isDark} /></FormField>
+        <FormField label="Active (in progress now)" isDark={isDark}><FormInput value={activeCountInput} onChange={setActiveCountInput} type="number" placeholder="0" isDark={isDark} /></FormField>
+        <FormField label="Terms completed" isDark={isDark}><FormInput value={termsDoneInput} onChange={setTermsDoneInput} type="number" placeholder="0" isDark={isDark} /></FormField>
         <FormField label="Terms total" isDark={isDark}><FormInput value={termsTotalInput} onChange={setTermsTotalInput} type="number" placeholder="11" isDark={isDark} /></FormField>
       </AddModal>
     </AppPanel>
