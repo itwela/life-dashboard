@@ -371,7 +371,7 @@ export default function CheckInView() {
                         }}>Edit</button>
                       )}
                       {isFormOpen && (
-                        <button onClick={e => { e.stopPropagation(); setEditingDate(null); resetForm(); }} style={{
+                        <button onClick={e => { e.stopPropagation(); formSession.current++; setEditingDate(null); resetForm(); }} style={{
                           width: 28, height: 28, borderRadius: "50%", border: "1px solid var(--os-line)",
                           background: "var(--os-card-2)", cursor: "pointer",
                           display: "flex", alignItems: "center", justifyContent: "center",
