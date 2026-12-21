@@ -69,7 +69,7 @@ Supported actions and payloads (use exact keys, numbers for numeric fields):
 - remove_missed_day: { "date": number }
 - add_accounts_bulk: { "accounts": [ { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" (when type is investment) } ] } — for two or more accounts in one message, up to 25
 
-If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use one action for each. For two or more accounts, put all of them in one add_accounts_bulk. Use at most 10 actions.
+If the user says multiple things (e.g. "add chase 500 and amex debt 1200"), use one action for each. For two or more accounts, put all of them in one add_accounts_bulk. Use at most 10 actions. Write every number plainly, rounded to at most 2 decimal places.
 "investmentType" goes only with "type": "investment".
 For accounts, include "type" only when the user says or clearly implies it (a credit card or loan is "debt"). Never guess it.
 For a debt, "balance" is the amount owed, as a positive number.
@@ -232,7 +232,9 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
     const { actions, ...rest } = isObject ? (parsed as { actions?: unknown }) : { actions: undefined, whole: parsed };
     const listOk = actions === undefined || (Array.isArray(actions) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem))));
     const moneyWords = [...ACCOUNT_TYPES, ...INVESTMENT_TYPES].filter((w) => w !== "other").concat(["name", "balance", "account", "dollar", "bank", "owe", "loan", "card", "saving", "invest", "\\$", "\\d"]);
-    const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || new RegExp(moneyWords.join("|"), "i").test(JSON.stringify(rest));
+    // Actions taken beside text that was left out: that text could have been an account in any words.
+    const actedBeside = list.some((a) => a !== null) && Object.keys(rest).length > 0;
+    const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || actedBeside || new RegExp(moneyWords.join("|"), "i").test(JSON.stringify(rest));
     return couldHoldOne ? none("Part of that reply wasn't in a shape I know,") : { accounts: [], notes: [] };
   }
   if (!wanted.length) return { accounts: [], notes: [] };

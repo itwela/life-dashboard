@@ -526,6 +526,8 @@ describe("the assistant", () => {
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toMatch(/couldn't read the details for Fidelity/);
     modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}}],"reply":"Set Chase checking to eight hundred dollars"}');
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
+    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}}],"reply":"Set Chase to eight hundred USD"}');
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
     modelSays('{"actions":{"action":"add_account","payload":{"name":"Chase","balance":880}}}');
     expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([50000, 900, 5000]);
