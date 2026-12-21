@@ -176,15 +176,14 @@ const only = (value: unknown, keys: string[]) => !!value && typeof value === "ob
  * no accounts, because what was dropped could be about one of them. Anything odd about one
  * account keeps every entry with its name.
  */
-function readAccounts(parsed: unknown): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
+function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnType<typeof toAccount>[]; notes: string[] } {
   const list: unknown[] = parsed && typeof parsed === "object" && Array.isArray((parsed as { actions?: unknown }).actions) ? (parsed as { actions: unknown[] }).actions : [];
   const wanted = list.filter(isAccountAction) as ActionItem[];
   const none = (why: string) => ({ accounts: [], notes: [`${why} so I saved none of the accounts. Send them again on their own.`] });
   const tidy = only(parsed, ["actions"]) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem)));
-  // An account written anywhere odd in the reply is still an account, so any mention counts.
-  const mentioned = wanted.length > 0 || /"(accounts?|balance)":|"add_accounts?\w*"/.test(JSON.stringify(parsed ?? null));
-  if (!mentioned) return { accounts: [], notes: [] };
-  if (!tidy) return none("I couldn't read all of that,");
+  // Whatever could not be read could have been an account, so a reply that is not tidy saves none.
+  if ((!tidy || oddNumbers) && parsed != null) return none("Part of that reply wasn't in a shape I know,");
+  if (!wanted.length) return { accounts: [], notes: [] };
   if (list.filter((a) => a !== null).length > MAX_ACTIONS) return none(`That was more than ${MAX_ACTIONS} things at once,`);
   const raw: unknown[] = [];
   for (const a of wanted) {
@@ -242,7 +241,8 @@ export const chat = ownerAction({
       return { success: false, text: "I couldn't work that one out. Try: 'Log a 30 min run', 'Add Chase checking $500', 'I finished reading Clean Code'." };
     }
     const results: string[] = [];
-    const { accounts, notes } = readAccounts(parsed);
+    // Money is never written as 1e-999: a number like that reads as 0 and would wipe a balance.
+    const { accounts, notes } = readAccounts(parsed, /\d[eE][+-]?\d/.test(reply.text));
     for (const { action: act, payload } of actions) {
       try {
         if (!payload || typeof payload !== "object") throw new Error("no details");
