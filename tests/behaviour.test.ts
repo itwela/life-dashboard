@@ -599,6 +599,16 @@ describe("the assistant", () => {
     await owner.mutation(api.dashboard.upsertAccount, { id: row._id, name: "Chase Main", type: "checking" });
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.balance])).toEqual([["Chase Main", 800]]);
     await expect(owner.mutation(api.dashboard.upsertAccount, { name: "New", type: "savings" })).rejects.toThrow(/needs a balance/);
+    // A typed balance that started from an older one is refused with the new one, then saved on purpose.
+    const [main] = await owner.query(api.dashboard.getAccounts, {});
+    await expect(owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking", balance: 600, expectedBalance: 500 })).rejects.toThrow();
+    expect((await owner.query(api.dashboard.getAccounts, {}))[0].balance).toBe(800);
+    await owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking", balance: 600, expectedBalance: 800 });
+    expect((await owner.query(api.dashboard.getAccounts, {}))[0].balance).toBe(600);
+    await owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "investment", investmentType: "401k" });
+    await owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking" });
+    const [after] = await owner.query(api.dashboard.getAccounts, {});
+    expect([after.type, after.balance, "investmentType" in after]).toEqual(["checking", 600, false]);
   });
 
   test("401(k) however it was saved is one kind", async () => {

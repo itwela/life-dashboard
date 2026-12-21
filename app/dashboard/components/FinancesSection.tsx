@@ -2,6 +2,7 @@
 
 import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useRef } from "react";
+import { ConvexError } from "convex/values";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { SaveResult } from "@/convex/lib/files";
 import { uploadFile } from "@/app/dashboard/uploadFile";
@@ -65,8 +66,13 @@ export default function FinancesSection({
   // Whether the balance was typed in since the form opened: an untouched one isn't sent.
   const [balanceTouched, setBalanceTouched] = useState(false);
   const [accError, setAccError] = useState("");
-  const [savingAcc, setSavingAcc] = useState(false);
-  const savingAccNow = useRef(false);
+  // Each opening of the form is its own session: a save only closes or changes the form it came from.
+  const accSession = useRef(0);
+  const accRevision = useRef(0);
+  const savingFor = useRef<number | null>(null);
+  const [savingSession, setSavingSession] = useState<number | null>(null);
+  const [accNotice, setAccNotice] = useState("");
+  const changed = () => accRevision.current++;
   const [accInvestmentType, setAccInvestmentType] = useState<string>("brokerage");
   const [fileUploading, setFileUploading] = useState(false);
   const [fileError, setFileError] = useState("");
@@ -96,6 +102,8 @@ export default function FinancesSection({
   const netWorth = cash + investments + other - debt;
 
   function openAddAccount() {
+    accSession.current++;
+    setAccNotice("");
     setEditingAccount(null);
     setAccName("");
     setAccType("checking");
@@ -106,6 +114,8 @@ export default function FinancesSection({
     setAccountModal(true);
   }
   function openEditAccount(a: Doc<"accounts">) {
+    accSession.current++;
+    setAccNotice("");
     setEditingAccount(a);
     setAccName(a.name);
     setAccType(a.type);
@@ -117,34 +127,54 @@ export default function FinancesSection({
   }
 
   async function handleAccountSubmit() {
-    if (!accName.trim() || savingAccNow.current) return;
+    const session = accSession.current;
+    if (!accName.trim() || savingFor.current === session) return;
     // A balance left as it was opened isn't sent: the assistant may have changed it while this
     // was open, and saving a new name shouldn't undo that, even if this tab was offline.
     const send = !editingAccount || balanceTouched;
-    // A new account with no balance starts at 0; an edited one cleared or unreadable is asked again.
-    const blank = accBalance.trim() === "";
-    const balance = blank ? 0 : Number(accBalance);
-    if (send && ((blank && editingAccount) || !Number.isFinite(balance))) {
+    // A blank or unreadable balance ("1e" reads as blank) is asked again, never saved as 0.
+    const balance = Number(accBalance);
+    if (send && (accBalance.trim() === "" || !Number.isFinite(balance))) {
       setAccError("Enter the balance as a number, like 1500.25.");
       return;
     }
-    savingAccNow.current = true;
-    setSavingAcc(true);
+    const revision = accRevision.current;
+    const editing = editingAccount;
+    savingFor.current = session;
+    setSavingSession(session);
     setAccError("");
+    const here = () => accSession.current === session;
     try {
       await upsertAccount({
-        id: editingAccount?._id,
+        id: editing?._id,
         name: accName.trim(),
         type: accType,
-        ...(send && { balance }),
+        ...(send && { balance, ...(editing && { expectedBalance: editing.balance }) }),
         investmentType: accType === "investment" ? accInvestmentType : undefined,
       });
-      setAccountModal(false);
-    } catch {
-      setAccError("That didn't save. Check the name and the balance (up to a trillion), then try again.");
+      // Only the form this save came from is closed, and only if nothing was changed meanwhile.
+      if (!here()) return;
+      if (accRevision.current === revision) setAccountModal(false);
+      else {
+        if (editing && send) setEditingAccount({ ...editing, balance });
+        setAccError("Saved what you had. Your newer changes are still here: press Save again to keep them.");
+      }
+    } catch (e) {
+      const changed = e instanceof ConvexError && (e.data as { changed?: boolean }).changed;
+      const now = changed ? (e.data as { balance: number }).balance : undefined;
+      if (!here()) {
+        setAccNotice(changed ? `${accName.trim()} wasn't saved: its balance changed to $${now} first.` : `${accName.trim()} didn't save.`);
+        return;
+      }
+      if (changed && editing) {
+        // The next Save means "yes, use mine".
+        setEditingAccount({ ...editing, balance: now as number });
+        setAccError(`This balance changed to $${now} since you opened it. Press Save again to use yours instead.`);
+      } else if (e instanceof ConvexError && (e.data as { gone?: boolean }).gone) setAccError("That account is gone, so there's nothing to save it to.");
+      else setAccError("That didn't save. Check the name and the balance (up to a trillion), then try again.");
     } finally {
-      savingAccNow.current = false;
-      setSavingAcc(false);
+      if (savingFor.current === session) savingFor.current = null;
+      setSavingSession((s) => (s === session ? null : s));
     }
   }
 
@@ -175,6 +205,7 @@ export default function FinancesSection({
       note={"Net worth, accounts and files"}
       actions={<button type="button" onClick={openAddAccount} className="os-btn">Add account</button>}
     >
+      {accNotice && <p role="alert" className="text-sm mb-3" style={{ color: "var(--os-bad)" }}>{accNotice}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-3 min-h-0">
           <div
@@ -347,17 +378,17 @@ export default function FinancesSection({
         open={accountModal}
         onClose={() => setAccountModal(false)}
         onSubmit={handleAccountSubmit}
-        submitLabel={savingAcc ? "Saving…" : "Save"}
+        submitLabel={savingSession === accSession.current ? "Saving…" : "Save"}
         accentColor={ACCENT}
         isDark={isDark}
       >
         <FormField label="Account Name" isDark={isDark}>
-          <FormInput value={accName} onChange={setAccName} placeholder="e.g. Chase Checking" isDark={isDark} />
+          <FormInput value={accName} onChange={(v) => { setAccName(v); changed(); }} placeholder="e.g. Chase Checking" isDark={isDark} />
         </FormField>
         <FormField label="Type" isDark={isDark}>
           <FormSelect
             value={accType}
-            onChange={(v) => setAccType(v as typeof accType)}
+            onChange={(v) => { setAccType(v as typeof accType); changed(); }}
             options={[
               { value: "checking", label: "Checking" },
               { value: "savings", label: "Savings" },
@@ -372,14 +403,14 @@ export default function FinancesSection({
           <FormField label="Investment type" isDark={isDark}>
             <FormSelect
               value={accInvestmentType}
-              onChange={setAccInvestmentType}
+              onChange={(v) => { setAccInvestmentType(v); changed(); }}
               options={INVESTMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))}
               isDark={isDark}
             />
           </FormField>
         )}
         <FormField label="Balance ($)" isDark={isDark}>
-          <FormInput value={accBalance} onChange={(v) => { setAccBalance(v); setBalanceTouched(true); }} type="number" placeholder="0.00" isDark={isDark} />
+          <FormInput value={accBalance} onChange={(v) => { setAccBalance(v); setBalanceTouched(true); changed(); }} type="number" placeholder="0.00" isDark={isDark} />
         </FormField>
         {accError && <p role="alert" className="text-sm" style={{ color: "var(--os-bad)" }}>{accError}</p>}
       </AddModal>

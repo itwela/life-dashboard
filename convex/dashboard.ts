@@ -1,5 +1,5 @@
 import { internalMutation, internalQuery } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
 import { ownerMutation, ownerQuery } from "./lib/owner";
 import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
@@ -381,16 +381,26 @@ export const upsertAccount = ownerMutation({
     // Left out on an edit that didn't touch it, so a rename sent late (say, from a tab that was
     // offline) can't put back a balance the assistant has changed since.
     balance: v.optional(v.number()),
+    // The balance the edit started from. If it has changed since (the assistant, another
+    // device), the edit is refused with the new balance instead of quietly replacing it.
+    expectedBalance: v.optional(v.number()),
     investmentType: v.optional(v.string()),
   },
-  handler: async (ctx, { id, name, type, balance, investmentType }) => {
+  handler: async (ctx, { id, name, type, balance, expectedBalance, investmentType }) => {
     checkText(name, "Account name");
     checkText(investmentType, "Investment type");
     if (balance !== undefined) checkNumber(balance, "Balance");
     const now = Date.now();
     const kind = investmentType != null ? { investmentType } : {};
     if (id) {
-      await ctx.db.patch(id, { name, type, updatedAt: now, ...(balance !== undefined && { balance }), ...kind });
+      const row = await ctx.db.get(id);
+      if (!row) throw new ConvexError({ gone: true });
+      if (balance !== undefined && expectedBalance !== undefined && row.balance !== expectedBalance) {
+        throw new ConvexError({ changed: true, balance: row.balance });
+      }
+      // An account that is no longer an investment keeps no investment kind.
+      const kindNow = type === "investment" ? kind : { investmentType: undefined };
+      await ctx.db.patch(id, { name, type, updatedAt: now, ...(balance !== undefined && { balance }), ...kindNow });
     } else {
       if (balance === undefined) throw new Error("A new account needs a balance.");
       await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...kind });
