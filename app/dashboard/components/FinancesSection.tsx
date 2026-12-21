@@ -104,7 +104,6 @@ export default function FinancesSection({
 
   function openAddAccount() {
     accSession.current++;
-    setAccNotice("");
     setEditingAccount(null);
     setAccName("");
     setAccType("checking");
@@ -116,7 +115,6 @@ export default function FinancesSection({
   }
   function openEditAccount(a: Doc<"accounts">) {
     accSession.current++;
-    setAccNotice("");
     setEditingAccount(a);
     setAccName(a.name);
     setAccType(a.type);
@@ -169,7 +167,8 @@ export default function FinancesSection({
       const changed = e instanceof ConvexError && (e.data as { changed?: boolean }).changed;
       const now = changed ? (e.data as { balance: number }).balance : undefined;
       if (!here()) {
-        setAccNotice(changed ? `${accName.trim()} wasn't saved: its balance changed to $${now} first.` : `${accName.trim()} didn't save.`);
+        const who = accName.trim().length > 60 ? `${accName.trim().slice(0, 60)}…` : accName.trim();
+        setAccNotice(changed ? `${who} wasn't saved: its balance changed to $${now} first.` : `${who} didn't save.`);
         return;
       }
       if (changed && editing) {
@@ -177,7 +176,7 @@ export default function FinancesSection({
         setEditingAccount({ ...editing, balance: now as number });
         setAccError(`This balance changed to $${now} since you opened it. Press Save again to use yours instead.`);
       } else if (e instanceof ConvexError && (e.data as { gone?: boolean }).gone) setAccError("That account is gone, so there's nothing to save it to.");
-      else setAccError("That didn't save. Check the name and the balance (up to a trillion), then try again.");
+      else setAccError("That didn't save. Check the name and the balance (up to a trillion), then try again. If this page has been open a long time, reload it first.");
     } finally {
       if (savingFor.current === session) savingFor.current = null;
       setSavingSession((s) => (s === session ? null : s));
@@ -211,7 +210,12 @@ export default function FinancesSection({
       note={"Net worth, accounts and files"}
       actions={<button type="button" onClick={openAddAccount} className="os-btn">Add account</button>}
     >
-      {accNotice && <p role="alert" className="text-sm mb-3" style={{ color: "var(--os-bad)" }}>{accNotice}</p>}
+      {accNotice && (
+        <p role="alert" className="text-sm mb-3" style={{ color: "var(--os-bad)" }}>
+          {accNotice}{" "}
+          <button type="button" className="underline" onClick={() => setAccNotice("")}>Dismiss</button>
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-3 min-h-0">
           <div
