@@ -538,6 +538,8 @@ describe("the assistant", () => {
     const { owner } = setup();
     modelSays('{"actions":[],"reply":"Hi there!"}');
     expect((await owner.action(api.aiAssistant.chat, { message: "hello" })).text).not.toContain("accounts");
+    modelSays('"Hello!"');
+    expect((await owner.action(api.aiAssistant.chat, { message: "hello" })).text).not.toContain("accounts");
     await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "Other", balance: 1 });
     await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "IRA", balance: 2 });
     modelSays('{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"investment","investmentType":"other","balance":9}}]}');

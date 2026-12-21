@@ -213,7 +213,8 @@ function readAccounts(parsed: unknown, oddNumbers = false): { accounts: ReturnTy
   if ((!tidy || oddNumbers) && parsed != null) {
     // Everything in the reply except a well-formed list of actions: any digit, $ or account word
     // there could be an account written loosely ("Bank checking $880"), so it gets the note.
-    const { actions, ...rest } = parsed as { actions?: unknown };
+    const isObject = typeof parsed === "object" && !Array.isArray(parsed);
+    const { actions, ...rest } = isObject ? (parsed as { actions?: unknown }) : { actions: undefined, whole: parsed };
     const listOk = actions === undefined || (Array.isArray(actions) && list.every((a) => a === null || (only(a, ["action", "payload"]) && payloadFits(a as ActionItem))));
     const couldHoldOne = wanted.length > 0 || oddNumbers || !listOk || /name|balance|account|\$|\d/i.test(JSON.stringify(rest));
     return couldHoldOne ? none("Part of that reply wasn't in a shape I know,") : { accounts: [], notes: [] };
