@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Delete } from "lucide-react";
-import { PIN_LENGTH, pinTrouble } from "@/convex/lockLogic";
+import { PIN_LENGTH } from "@/convex/lockLogic";
 import { clockText } from "./hooks";
 import { Avatar } from "./ui";
 import type { Person } from "./types";
@@ -74,9 +74,9 @@ function Pin({ state, lock, done }: { state: "locked" | "choose" | "change" } & 
 
   async function enter(given: string) {
     if (step === "new") {
-      const trouble = pinTrouble(given);
-      setSaid(trouble ?? "");
-      if (!trouble) { chosen.current = given; setStep("again"); }
+      chosen.current = given;
+      setSaid("");
+      setStep("again");
       return type("");
     }
     if (step === "again" && given !== chosen.current) {
@@ -138,7 +138,7 @@ function Pin({ state, lock, done }: { state: "locked" | "choose" | "change" } & 
       <div className="os-lock-who">
         <Field typed={typed} />
         <p role="status">{waiting ? `Too many wrong tries. Try again ${back.getDate() === new Date(now).getDate() ? "" : "tomorrow "}at ${clockText(back)}.` : said || ask}</p>
-        {state === "choose" && step === "new" && !said && <small>{PIN_LENGTH} numbers. You&apos;ll need it on every device, and after 15 minutes away.</small>}
+        {state === "choose" && step === "new" && !said && <small>{PIN_LENGTH} numbers. You&apos;ll need it on every device, and after an hour away.</small>}
         {(missed || waiting) && <small>Forgot it? Ask Claude on your computer to reset it.</small>}
       </div>
       <div className="os-keys">

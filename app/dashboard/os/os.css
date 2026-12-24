@@ -33,6 +33,9 @@
   --os-phone-wall: url("/os/phone-day.avif");
   --os-phone-soft: url("/os/phone-day-soft.webp");
   --os-tablet-wall: url("/os/tablet-day.avif");
+  /* What the phone's one averages at its top and bottom. */
+  --os-wall-top: #6c678f;
+  --os-wall-end: #537e89;
 
   /* Shared by both themes: these surfaces never change colour on the phone. */
   --os-dark: rgba(26, 27, 40, 0.95);
@@ -79,6 +82,8 @@
   --os-phone-wall: url("/os/phone-night.avif");
   --os-phone-soft: url("/os/phone-night-soft.webp");
   --os-tablet-wall: url("/os/tablet-night.avif");
+  --os-wall-top: #54506b;
+  --os-wall-end: #2f4d54;
 }
 
 /* In the base layer, so utility classes on a button still win. */
@@ -407,7 +412,10 @@
 .os-lock[data-state="open"] { opacity: 0; visibility: hidden; }
 .os-lock:not([data-state="open"]) { transition: none; }
 .os-lock-blur { position: absolute; inset: -80px; background: #22203a var(--os-wall-soft) var(--os-wall-at) / cover no-repeat; filter: blur(38px) brightness(0.74); }
-@media (max-width: 1023px) { .os-lock-blur { background: #22203a var(--os-phone-soft) center / cover no-repeat; } }
+@media (max-width: 1023px) {
+  .os-lock-blur { background: #22203a var(--os-phone-soft) center / cover no-repeat; }
+  .os-lock-body { background: linear-gradient(var(--os-edge-top), transparent 110px), linear-gradient(transparent calc(100% - 130px), var(--os-edge-end)); }
+}
 .os-inside { display: contents; }
 .os-lock-body { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 20px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); text-align: center; }
 .os-lock-who { display: grid; justify-items: center; gap: 20px; }
@@ -438,9 +446,25 @@
 }
 
 /* ── Phone ─────────────────────────────────────────────────────────────────── */
+/* An iPhone's Safari draws no page behind its own bars. It fills them with the colour of whatever is
+   fixed at the edge of the page, so there is a line of the right one there, whatever is on the screen. */
+.os-edge { display: none; }
+@media (max-width: 1023px) {
+  .os { --os-edge-top: var(--os-card); --os-edge-end: var(--os-card); }
+  .os[data-at="home"] { --os-edge-top: var(--os-wall-top); --os-edge-end: var(--os-wall-end); }
+  .os[data-at="lock"] { --os-edge-top: color-mix(in srgb, var(--os-wall-top) 74%, #000); --os-edge-end: color-mix(in srgb, var(--os-wall-end) 74%, #000); }
+  .os[data-at="finances"] { --os-edge-top: var(--bk-head); --os-edge-end: var(--bk-card); }
+  .os[data-at="fitness"] { --os-edge-top: #131a21; --os-edge-end: #131a21; }
+  .os-edge { display: block; position: fixed; inset: 0 0 auto; z-index: 11; height: 6px; background: var(--os-edge-top); pointer-events: none; }
+  .os-edge + .os-edge { inset: auto 0 0; background: var(--os-edge-end); }
+}
 .os-phone { position: absolute; inset: 0; font-size: 15.5px; }
 .os-phone .os-wall { background-image: var(--os-phone-wall), var(--os-phone-soft); background-position: top; }
-.os-ph-scroll { position: absolute; inset: 0; overflow-y: auto; padding: max(10px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom)); }
+.os-phone .os-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--os-wall-top), transparent 110px), linear-gradient(transparent calc(100% - 130px), var(--os-wall-end)); }
+.os-ph-scroll {
+  position: absolute; inset: 0; overflow-y: auto; padding: max(10px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 26px), transparent);
+}
 .os-ph-status { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 4px 14px; color: #fff; font-size: 17px; font-weight: 300; text-shadow: 0 1px 5px rgba(20, 20, 50, 0.55); }
 .os-ph-status time { font-size: 20px; }
 .os-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 24px 0 30px; }

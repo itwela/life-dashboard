@@ -29,7 +29,11 @@
   -webkit-mask: url("/os/palms.svg") right bottom / auto 53% no-repeat; mask: url("/os/palms.svg") right bottom / auto 53% no-repeat;
 }
 .os-win:is([data-app="projects"], [data-app="reading"]) .os-win-head { background: none; border-bottom-color: transparent; }
-.os-phone .os-win:is([data-app="projects"], [data-app="reading"]) .os-homebar { background: none; border-top-color: transparent; }
+.os-phone .os-win:is([data-app="projects"], [data-app="reading"]) .os-win-head { background: linear-gradient(var(--os-edge-top), transparent); }
+.os-phone .os-win:is([data-app="projects"], [data-app="reading"]) .os-homebar { background: linear-gradient(transparent, var(--os-edge-end)); border-top-color: transparent; }
+/* The middle of the sky's top and bottom, for behind an iPhone's own bars (.os-edge). */
+.os:is([data-at="projects"], [data-at="reading"]) { --os-edge-top: #d3c6ef; --os-edge-end: #e9bee1; }
+.os[data-theme="night"]:is([data-at="projects"], [data-at="reading"]) { --os-edge-top: #563262; --os-edge-end: #804482; }
 
 /* All one screen: only the list scrolls. */
 .prg { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 14px; font-size: 16px; }

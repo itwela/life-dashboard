@@ -63,7 +63,7 @@ const LOCK_SCREEN = ["dashboard:getFile", "dashboard:getProfile", "lock:choose",
 describe("every function a browser can call, while it is locked", () => {
   const t = convexTest(schema, import.meta.glob("../convex/**/*.ts"));
   const as = (sid: string) => t.withIdentity({ subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER, sid });
-  const ready = as("sess_mac").mutation(api.lock.choose, { pin: "482913" });
+  const ready = as("sess_mac").mutation(api.lock.choose, { pin: "4829" });
 
   test("the list of what the lock screen needs is right", () => {
     const names: string[] = publicFunctions.map(([name]) => name);

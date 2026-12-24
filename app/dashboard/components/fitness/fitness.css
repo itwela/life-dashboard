@@ -6,6 +6,8 @@
   background: var(--os-win); color: var(--os-ink); color-scheme: dark;
 }
 .os-win[data-app="fitness"] .os-win-head { background: #0a0f14; }
+/* On a phone their colour carries on behind Safari's bars, so they take the page's slate, not black. */
+.os-phone .os-win[data-app="fitness"] :is(.os-win-head, .os-homebar) { background: var(--os-win); }
 
 .fit { container-type: inline-size; flex: 1 0 auto; padding: 20px 22px 28px; font-size: 16px; }
 .fit-grid, .fit-gauges, .fit-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8em; align-items: start; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { SIGN_OUT_FAILED, useSignOut } from "../useSignOut";
@@ -68,15 +68,29 @@ export default function DashboardPage() {
     return !dark;
   });
 
+  const isLaptop = useIsLaptop();
   const screen = !inside ? lock.state : changing ? "change" : ready && !lock.hidden ? "open" : "loading";
+  const at = screen !== "open" ? "lock" : app ?? "home";
+  // iPhones older than iOS 26 take the colours behind Safari's bars from here instead of from .os-edge.
+  useEffect(() => {
+    if (isLaptop) return;
+    const [top, end] = Array.from(document.querySelectorAll(".os-edge"), (edge) => getComputedStyle(edge).backgroundColor);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", top);
+    document.body.style.backgroundColor = end;
+  }, [at, isDark, isLaptop]);
   return (
-    <div className="os" data-theme={isDark ? "night" : "day"} aria-label={inside && app ? APP[app].name : "Life dashboard"}>
+    <div className="os" data-theme={isDark ? "night" : "day"} data-at={at} aria-label={inside && app ? APP[app].name : "Life dashboard"}>
       {inside && (
         <div className="os-inside" inert={screen !== "open"}>
           <Dashboard profile={profile} app={app} setApp={setApp} isDark={isDark} toggleTheme={toggleTheme} up={screen === "open"} setReady={setReady} lock={() => lock.shut()} changePin={() => setChanging(true)} />
         </div>
       )}
       <LockScreen person={{ url: profile?.avatarUrl, scale: profile?.scale, tx: profile?.tx, ty: profile?.ty }} state={screen} lock={lock} done={() => setChanging(false)} />
+      {/* Safari looks at these when they appear and not again, so each screen gets its own. */}
+      <Fragment key={`${at} ${isDark}`}>
+        <i className="os-edge" />
+        <i className="os-edge" />
+      </Fragment>
     </div>
   );
 }

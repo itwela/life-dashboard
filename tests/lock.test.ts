@@ -7,9 +7,9 @@ import { IDLE_MS, OPEN_MS, STAY_EVERY_MS, idleWatch, pinTrouble } from "../conve
 import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.ts");
-const PIN = "482913";
-const NEW_PIN = "730164";
-const WRONG = "918273";
+const PIN = "4829";
+const NEW_PIN = "7301";
+const WRONG = "9182";
 const MIN = 60_000;
 
 const owner = { subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER };
@@ -36,14 +36,14 @@ describe("before he has chosen a PIN", () => {
     expect(await read(browser("mac"))).toEqual([]);
   });
 
-  test.each(["", "12345", "1234567", "12345a", "١٢٣٤٥٦", "111111", "123456", "654321", "890123", "121212", "123123", "112233"])("%j is refused", async (pin) => {
+  test.each(["", "482", "48291", "482a", "١٢٣٤"])("%j is refused", async (pin) => {
     const { t, browser } = setup();
     expect(pinTrouble(pin)).toBeTruthy();
     await expect(browser("mac").mutation(api.lock.choose, { pin })).rejects.toThrow();
     expect(await t.run((ctx) => ctx.db.query("lock").collect())).toEqual([]);
   });
 
-  test.each([PIN, "102938", "004821"])("%s is fine", (pin) => {
+  test.each([PIN, "0048", "1234", "0000"])("any four numbers will do, like %s", (pin) => {
     expect(pinTrouble(pin)).toBeNull();
   });
 
@@ -329,14 +329,14 @@ describe("the page keeping time", () => {
     expect(did).toEqual(["stay 0", "stay 4", "stay 8.1"]);
   });
 
-  test("locks after fifteen minutes without use, and not a moment sooner", () => {
+  test("locks after an hour without use, and not a moment sooner", () => {
     const { did, at } = page();
     at(0).use();
     at(3).use();
-    at(17.9).look();
+    at(62.9).look();
     expect(did).toEqual(["stay 0"]);
-    at(18).look();
-    expect(did).toEqual(["stay 0", "lock 18"]);
+    at(63).look();
+    expect(did).toEqual(["stay 0", "lock 63"]);
   });
 
   test("the touch that wakes it after a long time locks it. It doesn't count as use", () => {
@@ -346,10 +346,10 @@ describe("the page keeping time", () => {
     expect(did).toEqual(["stay 0", "lock 600"]);
   });
 
-  test("when another tab keeps it open, it asks again fifteen minutes later", () => {
+  test("when another tab keeps it open, it asks again an hour later", () => {
     const { did, at } = page();
     at(0).use();
-    for (const m of [15, 16, 29, 30]) at(m).look();
-    expect(did).toEqual(["stay 0", "lock 15", "lock 30"]);
+    for (const m of [60, 61, 119, 120]) at(m).look();
+    expect(did).toEqual(["stay 0", "lock 60", "lock 120"]);
   });
 });
