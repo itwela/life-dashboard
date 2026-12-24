@@ -456,7 +456,7 @@ export default function CheckInView() {
                         {(["morning","afternoon","night"] as const).map(t => (
                           <button key={t} onClick={() => setTimeOfDay(t)} style={{
                             flex: 1, padding: "8px 4px", borderRadius: 12, border: "none",
-                            background: timeOfDay===t ? "#3b82f6" : "var(--os-card-2)",
+                            background: timeOfDay===t ? "#2a6de2" : "var(--os-card-2)",
                             color: timeOfDay===t ? "#fff" : "var(--os-ink-2)",
                             fontSize: "0.75rem", fontWeight: 500, cursor: "pointer", textTransform: "capitalize",
                             transition: "background-color 0.25s ease", fontFamily: "var(--font-ui)",
@@ -512,7 +512,7 @@ export default function CheckInView() {
                           display: "flex", alignItems: "center", gap: 4,
                           padding: "4px 10px", borderRadius: 100,
                           background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)",
-                          color: isPolishing ? "rgba(59,130,246,0.4)" : "#3b82f6",
+                          color: isPolishing ? "rgba(59,130,246,0.4)" : "var(--os-info)",
                           fontSize: "0.7rem", fontWeight: 500, cursor: !journal.trim()||isPolishing ? "not-allowed" : "pointer",
                           fontFamily: "var(--font-ui)",
                         }}>
@@ -552,7 +552,7 @@ export default function CheckInView() {
                       {/* Save */}
                       <button onClick={() => handleSave(ds)} disabled={!selectedEmotions.length || savingNow} style={{
                         width: "100%", padding: "12px", borderRadius: 16, border: "none",
-                        background: selectedEmotions.length ? "#3b82f6" : "var(--os-card-2)",
+                        background: selectedEmotions.length ? "#2a6de2" : "var(--os-card-2)",
                         color: selectedEmotions.length ? "#fff" : "var(--os-ink-2)",
                         fontSize: "0.9rem", fontWeight: 600, cursor: selectedEmotions.length ? "pointer" : "not-allowed",
                         transition: "background-color 0.3s ease", fontFamily: "var(--font-ui)",

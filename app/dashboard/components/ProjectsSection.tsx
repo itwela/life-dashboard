@@ -1,228 +1,169 @@
 "use client";
 
-import { AppPanel } from "@/app/dashboard/os/ui";
-import { useState } from "react";
-import { Doc, Id } from "../../../convex/_generated/dataModel";
-import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
-
-const ACCENT = "#c7851a";
+import { useMemo, useState } from "react";
+import { Eye, EyeOff, Pause, Pencil, Plus } from "lucide-react";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Cash, MoneyHud } from "@/components/money/Money";
+import AddModal, { FormField, FormInput, FormSelect, FormTextarea } from "./AddModal";
+import Progress, { Choice, DoneMark, Prompt } from "./progress/Progress";
+import { ago, moved, ordered, type Project, type Status } from "./projects/logic";
+import { photo, picturesFor, type Picture } from "./projects/pictures";
 
 interface Props {
-  projects: Doc<"projects">[];
-  upsertProject: (args: { id?: Id<"projects">; name: string; description?: string; status: "active" | "paused" | "shipped"; revenue?: number; notes?: string }) => Promise<unknown>;
+  projects: Project[];
+  upsertProject: (args: { id?: Id<"projects">; name: string; description?: string; status: Status; revenue?: number; notes?: string }) => Promise<unknown>;
   deleteProject: (args: { id: Id<"projects"> }) => Promise<unknown>;
-  isDark?: boolean;
+  now: number;
 }
 
-const statusMeta = {
-  active: { label: "Active",  color: "var(--os-good)", bg: "rgba(74,222,128,0.15)" },
-  paused: { label: "Paused",  color: "var(--os-warn)", bg: "rgba(251,191,36,0.15)" },
-  shipped:{ label: "Shipped", color: "var(--os-info)", bg: "rgba(96,165,250,0.15)" },
-};
+const STATUS = [{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "shipped", label: "Shipped" }] as const;
+const EMPTY = { name: "", description: "", status: "active" as Status, revenue: "0", notes: "" };
+const FAILED = "That didn't save. Try again.";
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+const dollars = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
 
-export default function ProjectsSection({ projects, upsertProject, deleteProject, isDark = true }: Props) {
-  const [open, setOpen]           = useState(false);
-  const [editing, setEditing]     = useState<Doc<"projects"> | null>(null);
-  const [pendingDeleteId, setPendingDeleteId] = useState<Id<"projects"> | null>(null);
-  const [confirmModalDelete, setConfirmModalDelete] = useState(false);
-  const [name, setName]           = useState("");
-  const [description, setDescription] = useState("");
-  const [status, setStatus]       = useState<"active" | "paused" | "shipped">("active");
-  const [revenue, setRevenue]     = useState("0");
-  const [notes, setNotes]         = useState("");
-  // Hidden by default on every load — safe for streaming/screen-share. Never persisted.
-  const [showRevenue, setShowRevenue] = useState(false);
+/** Wide, but upright on a phone held upright, where the tiles are tall cards. */
+function Shot({ picture, wide }: { picture: Picture; wide?: boolean }) {
+  return (
+    <picture>
+      {!wide && <source media="(max-width: 1023px) and (orientation: portrait)" srcSet={photo(picture, 260, 340)} />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={photo(picture, 480, 270)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+    </picture>
+  );
+}
 
-  const textMain  = "text-[var(--os-ink)]";
-  const text40    = "text-[var(--os-ink-2)]";
-  const text35    = "text-[var(--os-ink-2)]";
-  const text30    = "text-[var(--os-ink-2)]";
-  const text25    = "text-[var(--os-ink-2)]";
-  const softFill  = "var(--os-card)";
-  const softBorder = "1px solid var(--os-line)";
-  const cardFill  = "var(--os-card)";
-  const cardBorder = "1px solid var(--os-line)";
+const Credit = ({ picture }: { picture: Picture }) => (
+  <p className="prg-credit">Photo by <a href={`https://unsplash.com/photos/${picture.page}`} target="_blank" rel="noopener noreferrer">{picture.by}</a></p>
+);
 
-  const rel = (ts: number) => {
-    const d = Math.floor((Date.now() - ts) / 86400000);
-    if (d <= 0) return "today";
-    if (d === 1) return "yesterday";
-    if (d < 7) return `${d}d ago`;
-    if (d < 30) return `${Math.floor(d / 7)}w ago`;
-    if (d < 365) return `${Math.floor(d / 30)}mo ago`;
-    return `${Math.floor(d / 365)}y ago`;
-  };
+export default function ProjectsSection({ projects, upsertProject, deleteProject, now }: Props) {
+  const [tab, setTab] = useState<Status | "all">("all");
+  const [at, setAt] = useState<string | null>(null);
+  /** The project being changed, or "new". null: closed. */
+  const [editing, setEditing] = useState<Project | "new" | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Hidden every time the page loads, so it is safe to share the screen. Never remembered.
+  const [showMoney, setShowMoney] = useState(false);
 
-  const totalRevenue = projects.reduce((s, p) => s + p.revenue, 0);
-  const active       = projects.filter((p) => p.status === "active");
-  const paused       = projects.filter((p) => p.status === "paused");
-  const shipped      = projects.filter((p) => p.status === "shipped");
+  const all = useMemo(() => ordered(projects), [projects]);
+  // In the order they were added, so a new project never changes the picture of an old one.
+  const pictures = useMemo(() => picturesFor(projects), [projects]);
+  const of = (status: Status) => all.filter((p) => p.status === status);
+  const items = tab === "all" ? all : of(tab);
+  const picked = items.find((p) => p._id === at) ?? items[0];
 
-  function openAdd() { setEditing(null); setConfirmModalDelete(false); setName(""); setDescription(""); setStatus("active"); setRevenue("0"); setNotes(""); setOpen(true); }
-  function openEdit(p: Doc<"projects">) { setEditing(p); setConfirmModalDelete(false); setName(p.name); setDescription(p.description ?? ""); setStatus(p.status); setRevenue(String(p.revenue)); setNotes(p.notes ?? ""); setOpen(true); }
-
-  async function handleDelete(id: Id<"projects">) {
-    await deleteProject({ id });
-    setPendingDeleteId(null);
-    setConfirmModalDelete(false);
-    setOpen(false);
+  function openEdit(p: Project | "new") {
+    setForm(p === "new" ? EMPTY : { name: p.name, description: p.description ?? "", status: p.status, revenue: String(p.revenue), notes: p.notes ?? "" });
+    setSure(false);
+    setError(null);
+    setEditing(p);
+  }
+  async function save() {
+    if (!form.name.trim()) { setError("Give the project a name."); return; }
+    try {
+      await upsertProject({
+        id: editing && editing !== "new" ? editing._id : undefined, name: form.name.trim(), description: form.description.trim() || undefined,
+        status: form.status, revenue: Number(form.revenue) || 0, notes: form.notes.trim() || undefined,
+      });
+      setEditing(null);
+    } catch {
+      setError(FAILED);
+    }
+  }
+  async function remove(id: Id<"projects">) {
+    try {
+      await deleteProject({ id });
+      setEditing(null);
+    } catch {
+      setError("That didn't delete. Try again.");
+    }
+  }
+  async function setStatus(p: Project, status: Status) {
+    setError(null);
+    // Stay on this project, wherever its new status puts it.
+    setAt(p._id);
+    try {
+      await upsertProject(moved(p, status));
+      if (tab !== "all") setTab(status);
+    } catch {
+      setError(FAILED);
+    }
   }
 
-  async function handleSubmit() {
-    if (!name.trim()) return;
-    await upsertProject({ id: editing?._id, name: name.trim(), description: description || undefined, status, revenue: Number(revenue) || 0, notes: notes || undefined });
-    setOpen(false);
-  }
+  const edit = () => { if (picked) openEdit(picked); };
+  const total = projects.reduce((sum, p) => sum + p.revenue, 0);
 
   return (
-    <AppPanel
-      note={`${active.length} active, ${paused.length} paused, ${shipped.length} shipped`}
-      actions={<button type="button" onClick={openAdd} className="os-btn">New project</button>}
-    >
-      {/* 2-col layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
-
-        {/* Left: revenue stats + status breakdown */}
-        <div className="flex flex-col gap-4">
-          {/* Revenue */}
-          <div className="rounded-xl p-5 shrink-0" style={{ background: "rgba(251,191,36,0.1)", border: "1px solid rgba(251,191,36,0.2)" }}>
-            <div className="flex items-center justify-between mb-1">
-              <p className={`text-xs ${text40} uppercase tracking-widest`}>Total Revenue</p>
-              <button
-                onClick={() => setShowRevenue((v) => !v)}
-                className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${text40} hover:text-[var(--os-warn)] transition-colors`}
-                style={{ background: softFill, border: softBorder }}
-              >
-                {showRevenue ? "Hide" : "Show"}
-              </button>
-            </div>
-            <p className="text-4xl font-semibold" style={{ color: ACCENT }}>
-              {showRevenue ? fmt(totalRevenue) : "••••••"}
-            </p>
-          </div>
-
-          {/* Status counts */}
-          <div className="grid grid-cols-3 gap-2 shrink-0">
-            {[
-              { label: "Active",  value: active.length,  color: "var(--os-good)" },
-              { label: "Paused",  value: paused.length,  color: ACCENT },
-              { label: "Shipped", value: shipped.length, color: "var(--os-info)" },
-            ].map((s) => (
-              <div key={s.label} className="rounded-xl p-3 text-center" style={{ background: softFill, border: softBorder }}>
-                <p className="text-xl font-semibold" style={{ color: s.color }}>{s.value}</p>
-                <p className={`text-xs ${text35} mt-0.5`}>{s.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right: project list */}
-        <div className="flex flex-col min-h-0">
-          <p className={`text-xs ${text40} uppercase tracking-wider mb-2 shrink-0`}>All Projects</p>
-          {projects.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center">
-              <p className={`text-sm ${text25} text-center`}>No projects yet. Every empire started as an idea.</p>
-            </div>
-          ) : (
-            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-2 pr-1">
-              {[...active, ...paused, ...shipped].map((p) => {
-                const sm = statusMeta[p.status];
-                return (
-                  <div key={p._id} onClick={() => openEdit(p)}
-                    className="rounded-2xl cursor-pointer transition-colors overflow-hidden flex"
-                    style={{ background: cardFill, border: cardBorder }}>
-                    {/* status accent bar */}
-                    <div style={{ width: 4, background: sm.color, flexShrink: 0 }} />
-                    <div className="flex-1 min-w-0 p-4">
-                      {/* name + status */}
-                      <div className="flex items-start justify-between gap-3 mb-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: sm.color }} />
-                          <p className={`text-[15px] font-bold ${textMain} truncate`}>{p.name}</p>
-                        </div>
-                        <span className="text-[11px] px-2.5 py-1 rounded-full font-semibold shrink-0" style={{ color: sm.color, background: sm.bg }}>{sm.label}</span>
-                      </div>
-                      {/* full description */}
-                      {p.description && <p className={`text-xs ${text40} leading-relaxed mb-2`}>{p.description}</p>}
-                      {/* full notes */}
-                      {p.notes && (
-                        <div className="rounded-lg px-3 py-2 mb-2" style={{ background: softFill, border: softBorder }}>
-                          <p className={`text-xs ${text35} leading-relaxed`}>{p.notes}</p>
-                        </div>
-                      )}
-                      {/* meta footer */}
-                      <div className="flex items-center justify-between gap-2 pt-2 mt-0.5" style={{ borderTop: softBorder }}>
-                        <span className={`text-[11px] ${text30}`}>Added {rel(p._creationTime)}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {pendingDeleteId === p._id ? (
-                            <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                              <span className="text-[11px]" style={{ color: "var(--os-bad)" }}>Delete?</span>
-                              <button
-                                type="button"
-                                className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md text-white"
-                                style={{ background: "#dc2626" }}
-                                onClick={(e) => { e.stopPropagation(); void handleDelete(p._id); }}
-                              >
-                                Yes
-                              </button>
-                              <button
-                                type="button"
-                                className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
-                                style={{ color: "var(--os-ink-2)", border: softBorder }}
-                                onClick={(e) => { e.stopPropagation(); setPendingDeleteId(null); }}
-                              >
-                                No
-                              </button>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`text-[11px] font-semibold ${text30} hover:text-[var(--os-bad)]`}
-                              title="Delete this project"
-                              onClick={(e) => { e.stopPropagation(); setPendingDeleteId(p._id); }}
-                            >
-                              Delete
-                            </button>
-                          )}
-                          {p.revenue > 0
-                            ? <span className="text-sm font-bold text-[var(--os-warn)]">{showRevenue ? fmt(p.revenue) : "••••"}</span>
-                            : <span className={`text-[11px] ${text30}`}>no revenue yet</span>}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <AddModal title={editing ? "Edit Project" : "New Project"} open={open} onClose={() => setOpen(false)} onSubmit={handleSubmit} accentColor={ACCENT} isDark={isDark}>
-        <FormField label="Project Name" isDark={isDark}><FormInput value={name} onChange={setName} placeholder="e.g. Beat Pack Vol. 1" isDark={isDark} /></FormField>
-        <FormField label="Description (optional)" isDark={isDark}><FormInput value={description} onChange={setDescription} placeholder="What is this?" isDark={isDark} /></FormField>
-        <FormField label="Status" isDark={isDark}><FormSelect value={status} onChange={(v) => setStatus(v as typeof status)} options={[{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "shipped", label: "Shipped" }]} isDark={isDark} /></FormField>
-        <FormField label="Revenue ($)" isDark={isDark}><FormInput value={revenue} onChange={setRevenue} type="number" placeholder="0" isDark={isDark} /></FormField>
-        <FormField label="Notes (optional)" isDark={isDark}><FormInput value={notes} onChange={setNotes} placeholder="Next steps, ideas..." isDark={isDark} /></FormField>
-        {editing && (
-          confirmModalDelete ? (
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <p className="text-xs" style={{ color: "var(--os-bad)" }}>Delete &ldquo;{editing.name}&rdquo;?</p>
-              <div className="flex gap-2 shrink-0">
-                <button type="button" className={`text-xs font-semibold px-2 py-1 rounded-lg ${text40}`} onClick={() => setConfirmModalDelete(false)}>Cancel</button>
-                <button type="button" className="text-xs font-semibold px-2 py-1 rounded-lg text-white" style={{ background: "#dc2626" }} onClick={() => void handleDelete(editing._id)}>Delete</button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="text-xs font-semibold text-left" style={{ color: "var(--os-bad)" }} onClick={() => setConfirmModalDelete(true)}>
-              Delete project
-            </button>
-          )
+    <>
+      <Progress
+        shape="photo" name="Projects"
+        tabs={[{ id: "all", label: "All", count: all.length }, ...STATUS.map((s) => ({ id: s.value, label: s.label, count: of(s.value).length }))]}
+        tab={tab} onTab={(id) => setTab(id as Status | "all")}
+        items={items} picked={picked} onPick={(p) => { setAt(p._id); setError(null); }}
+        labelOf={(p) => `${p.name}, ${p.status}`}
+        tile={(p) => (
+          <>
+            <span className="prg-shot" data-off={p.status === "paused" || undefined}><Shot picture={pictures.get(p._id)!} /></span>
+            {p.status === "shipped" && <DoneMark />}
+            {p.status === "paused" && <Pause className="prg-mark prg-paused" aria-hidden />}
+            <span className="prg-name">{p.name}</span>
+          </>
         )}
+        onEnter={edit}
+        keys={{ n: () => openEdit("new"), m: () => setShowMoney((s) => !s) }}
+        tools={
+          <>
+            {showMoney && <MoneyHud rows={[{ of: "cash", amount: dollars(total), says: "Made from every project" }]} />}
+            <Prompt label={showMoney ? "Hide money" : "Show money"} keyText="M" icon={showMoney ? <EyeOff /> : <Eye />} onClick={() => setShowMoney((s) => !s)} />
+            <Prompt label="New project" keyText="N" icon={<Plus />} onClick={() => openEdit("new")} />
+          </>
+        }
+        foot={picked && <Credit picture={pictures.get(picked._id)!} />}
+        empty={projects.length === 0 ? "No projects yet. Every empire started as an idea." : `Nothing ${tab} right now.`}
+      >
+        {picked && (
+          <div className="prg-about" key={picked._id}>
+            <div className="prg-cover"><Shot picture={pictures.get(picked._id)!} wide /><Credit picture={pictures.get(picked._id)!} /></div>
+            <h2>{picked.name}</h2>
+            <hr />
+            <div className="prg-words">
+              {picked.description && <p>{picked.description}</p>}
+              {picked.notes && <p>{picked.notes}</p>}
+              {!picked.description && !picked.notes && <p>Nothing written about it yet.</p>}
+            </div>
+            {error && !editing && <p role="alert" className="prg-error">{error}</p>}
+            <dl className="prg-facts">
+              <div><dt>Status</dt><dd><Choice label="Status" value={picked.status} options={STATUS} onChange={(s) => void setStatus(picked, s)} /></dd></div>
+              <div><dt>Made</dt><dd>{showMoney ? <Cash>{dollars(picked.revenue)}</Cash> : <span aria-label="Hidden">••••</span>}</dd></div>
+              <div><dt>Added</dt><dd>{ago(picked._creationTime, now)}</dd></div>
+            </dl>
+            <div className="prg-prompts"><Prompt label="Edit" keyText="↵" icon={<Pencil />} onClick={edit} /></div>
+          </div>
+        )}
+      </Progress>
+
+      <AddModal title={editing === "new" ? "New project" : "Edit project"} open={editing !== null} onClose={() => setEditing(null)} onSubmit={() => void save()} accentColor="">
+        <FormField label="Name"><FormInput value={form.name} onChange={(name) => setForm({ ...form, name })} placeholder="e.g. Beat Pack Vol. 1" /></FormField>
+        <FormField label="What is it?"><FormTextarea value={form.description} onChange={(description) => setForm({ ...form, description })} placeholder="One or two lines. The words here also choose its picture." rows={3} /></FormField>
+        <FormField label="Status"><FormSelect value={form.status} onChange={(v) => setForm({ ...form, status: v as Status })} options={[...STATUS]} /></FormField>
+        <FormField label="Made so far ($)"><FormInput value={form.revenue} onChange={(revenue) => setForm({ ...form, revenue })} type="number" placeholder="0" /></FormField>
+        <FormField label="Notes (optional)"><FormTextarea value={form.notes} onChange={(notes) => setForm({ ...form, notes })} placeholder="Next steps, ideas" rows={3} /></FormField>
+        {editing && editing !== "new" && (
+          <div className="prg-delete">
+            {sure ? (
+              <>
+                <span>Delete “{editing.name}” for good?</span>
+                <button type="button" className="os-btn" data-quiet onClick={() => setSure(false)}>Keep it</button>
+                <button type="button" className="os-btn" data-danger onClick={() => void remove(editing._id)}>Delete</button>
+              </>
+            ) : <button type="button" onClick={() => setSure(true)}>Delete project</button>}
+          </div>
+        )}
+        {error && <p role="alert" className="prg-error">{error}</p>}
       </AddModal>
-    </AppPanel>
+    </>
   );
 }

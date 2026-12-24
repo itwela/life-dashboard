@@ -98,7 +98,7 @@ export default function RecordsSection({ isDark = true, documents, generateUploa
         <button
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderRadius: 12, border: "none", background: ACCENT, color: "#fff", fontSize: "0.9rem", fontWeight: 600, cursor: uploading ? "wait" : "pointer" }}
+          style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px", borderRadius: 12, border: "none", background: ACCENT, color: "var(--os-on-focus)", fontSize: "0.9rem", fontWeight: 600, cursor: uploading ? "wait" : "pointer" }}
         >
           <Upload size={16} /> {uploading ? "Uploading…" : "Upload record"}
         </button>

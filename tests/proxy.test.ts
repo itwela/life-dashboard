@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readdirSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch as runsOn } from "next/experimental/testing/server";
 import { expect, test, vi } from "vitest";
@@ -32,8 +33,16 @@ test("the sign-in and refusal pages stay reachable", async () => {
   for (const path of ["/sign-in", "/sign-in/factor-one", "/not-you"]) expect(await visit(path, null)).toBeUndefined();
 });
 
+const on = (url: string) => runsOn({ config: proxy.config, nextConfig: {}, url });
+
 test("the gate runs on every page and file address", () => {
-  const on = (url: string) => runsOn({ config: proxy.config, nextConfig: {}, url });
-  for (const url of ["/", "/dashboard", "/not-you", "/api/files/record/1", "/api/files/avatar/1.png", "/dashboard?x=a.css"]) expect([url, on(url)]).toEqual([url, true]);
+  for (const url of ["/", "/dashboard", "/not-you", "/api/files/record/1", "/api/files/avatar/1.png", "/api/files/avatar/1.avif", "/dashboard?x=a.css"]) expect([url, on(url)]).toEqual([url, true]);
   expect(on("/_next/static/app.js")).toBe(false);
+});
+
+// A sign-in goes stale after a minute until the page renews it, and the wallpaper must not vanish with it.
+test("the site's own pictures never wait on a sign-in", () => {
+  const files = readdirSync("public", { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`.slice("public".length));
+  expect(files).toContain("/os/wall-night.avif");
+  expect(files.filter(on)).toEqual([]);
 });

@@ -1,0 +1,92 @@
+/* Fitness: black cards on slate, the same by day and by night. Its colours are the
+   night tokens (set in os.css) with these on top. */
+.os .os-win[data-app="fitness"] .os-win-main {
+  --os-win: #131a21; --os-card: #040608; --os-card-2: #1d262f; --os-line: rgba(255, 255, 255, 0.12);
+  --os-ink: #f2f5f9; --os-ink-2: #a9b4c0; --os-focus: var(--os-pink);
+  background: var(--os-win); color: var(--os-ink); color-scheme: dark;
+}
+.os-win[data-app="fitness"] .os-win-head { background: #0a0f14; }
+
+.fit { container-type: inline-size; flex: 1 0 auto; padding: 20px 22px 28px; font-size: 16px; }
+.fit-grid, .fit-gauges, .fit-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8em; align-items: start; }
+/* On the narrowest phones the words shrink with the card, so a name never runs into its ring. */
+.fit-grid { font-size: clamp(12.8px, 4.35cqi, 16px); }
+.fit-rest { gap: 1.3em; }
+.fit-card { display: block; width: 100%; padding: 1.15em 1.3em; border: 0; border-radius: 0.75em; background: var(--os-card); color: var(--os-ink); text-align: left; }
+.fit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 2.25em; margin: 0 0.15em 0.5em; }
+.fit-head h2 { margin: 0; font-size: 1.15em; font-weight: 400; color: #ccd6e0; }
+.fit-head p { margin: 0; font-size: 0.88em; color: var(--os-ink-2); }
+.fit-none, .fit-error { margin: 0.6em 0 0; color: var(--os-ink-2); }
+.fit-error { color: var(--os-bad); }
+
+/* ── The three skills ──────────────────────────────────────────────────────── */
+.fit-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1em; padding: 1.25em 1.25em 1.25em 1.4em; transition: box-shadow 160ms; }
+.fit-gauge:hover, .fit-gauge:focus-visible { box-shadow: inset 0 0 0 0.14em #dbe5ee; outline: 0; }
+.fit-gauge strong, .fit-window > span { white-space: nowrap; }
+.fit-gauge strong { display: block; font-size: 1.36em; line-height: 1.3; font-weight: 500; color: var(--c); }
+.fit-gauge em { display: block; margin-top: 0.15em; font-size: 1.26em; line-height: 1.35; color: #dde5ed; }
+.fit-gauge .os-ring { width: 6.9em; height: 6.9em; }
+.fit-gauge .os-ring-track, .fit-gauge .os-ring-fill { stroke-width: 5.6; }
+.fit-window { grid-column: 1 / -1; display: block; padding: 0.95em 1.1em 1.15em; border-radius: 0.55em; background: color-mix(in srgb, var(--c) 17%, #050608); color: var(--c); }
+.fit-window > span { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; font-size: 1.14em; }
+.fit-window em { display: flex; align-items: center; gap: 0.45em; margin: 0; font-size: 0.86em; color: inherit; }
+.fit-window svg { width: 1.2em; height: 1.2em; }
+.fit-window i { display: block; height: 0.85em; margin-top: 0.85em; border-radius: 1em; background: color-mix(in srgb, var(--c) 20%, transparent); overflow: hidden; }
+.fit-window u { display: block; height: 100%; border-radius: inherit; background: var(--c); transition: width 900ms var(--os-ease); }
+
+/* ── Body and food ─────────────────────────────────────────────────────────── */
+.fit-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0.8em; }
+.fit-body[aria-busy="true"] { opacity: 0.55; }
+.fit-facts > strong { display: block; font-size: 1.36em; line-height: 1.3; font-weight: 700; }
+.fit-facts > span { display: block; margin-top: 0.25em; font-size: 1.12em; line-height: 1.4; color: #dde5ed; }
+.fit-meter { margin-top: 0.75em; }
+.fit-meter span { display: flex; justify-content: space-between; gap: 1em; }
+.fit-meter em { color: var(--os-ink-2); font-variant-numeric: tabular-nums; }
+.fit-meter i { display: block; height: 0.42em; margin-top: 0.45em; border-radius: 1em; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.fit-meter u { display: block; height: 100%; border-radius: inherit; background: #dbe5ee; }
+
+/* ── Days and sessions ─────────────────────────────────────────────────────── */
+.fit-list { margin: 0; padding: 0; list-style: none; }
+.fit-list li { display: flex; align-items: center; gap: 0.6em; min-height: 3.9em; padding: 0.5em 0; }
+.fit-list li + li { border-top: 1px solid var(--os-line); }
+.fit-list li:first-child { padding-top: 0; min-height: 3.4em; }
+.fit-list li > span { flex: 1; min-width: 0; }
+.fit-list strong, .fit-list em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-list strong { font-weight: 500; font-size: 1.05em; }
+.fit-list em, .fit-list time { font-size: 0.88em; color: var(--os-ink-2); }
+.fit-list li > b { display: flex; align-items: center; gap: 0.4em; font-size: 0.94em; font-weight: 500; color: var(--os-ink-2); }
+.fit-list li > b[data-good] { color: var(--os-mint); }
+.fit-list li > b svg { width: 1.2em; height: 1.2em; }
+.fit-list li > button { min-height: 38px; padding: 0 1em; border: 0; border-radius: 2em; background: #dbe5ee; color: #0a0f14; font-size: 0.9em; font-weight: 500; white-space: nowrap; }
+.fit-list li > button[data-quiet] { background: var(--os-card-2); color: var(--os-ink); }
+.fit-list li > button:hover { filter: brightness(1.12); }
+/* One row: days that do not fit are left out. */
+.fit-next { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em; height: 5em; overflow: hidden; padding-top: 1em; border-top: 1px solid var(--os-line); font-size: 0.88em; color: var(--os-ink-2); }
+.fit-next > span { margin-right: auto; white-space: nowrap; }
+.fit-next i { display: grid; justify-items: center; min-width: 3.1em; padding: 0.35em 0.4em; border-radius: 0.6em; background: var(--os-card-2); font-style: normal; }
+.fit-next b { font-size: 1.2em; font-weight: 500; color: var(--os-ink); }
+.fit .os-window { margin: 0.8em 0 0; padding: 1em 1.3em 1.15em; border-radius: 0.75em; font-size: 1em; }
+.fit .os-window i { gap: 3px; margin-top: 0.8em; }
+.fit .os-window u { height: 1em; border-radius: 2px; }
+.fit-more { width: 100%; min-height: 44px; margin-top: 0.3em; padding: 0; border: 0; border-top: 1px solid var(--os-line); background: none; color: var(--os-pink); font-weight: 500; }
+
+@container (min-width: 620px) {
+  .fit-gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fit-gauges > :first-child { grid-column: 1 / -1; }
+}
+/* Room for more: the three skills keep the left, as they stack on the phone in the game. */
+@container (min-width: 900px) {
+  .fit-grid { grid-template-columns: clamp(330px, 30%, 860px) minmax(0, 1fr); gap: 1.6em; }
+  /* They fill the window from top to bottom and stay put while the rest scrolls. */
+  .fit-gauges { grid-template: 1.55fr 1fr 1fr / minmax(0, 1fr); align-items: stretch; position: sticky; top: 20px; height: calc(100dvh - 154px); min-height: 35em; max-height: 50em; }
+  .fit-gauge .os-ring { width: 7.6em; height: 7.6em; }
+  .fit-rest > :first-child .fit-head { margin-top: -0.4em; }
+}
+@container (min-width: 900px) and (max-width: 1400px) { .fit-grid { font-size: 15px; } }
+@container (min-width: 1150px) {
+  .fit-rest { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3em 1.1em; }
+  .fit-rest > :first-child { grid-column: 1 / -1; }
+}
+@container (min-width: 1500px) { .fit-grid { font-size: clamp(17px, 0.98cqi, 25px); } }
+
+.os-phone .fit { padding: 14px 14px 24px; }

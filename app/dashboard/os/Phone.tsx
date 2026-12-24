@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { APP, APPS, AppIcon, type AppId } from "./apps";
 import { clockText } from "./hooks";
-import { BankWidget, FitnessWidget, RemindersCard, RowsWidget, SavingsWidget, TodayWidget, TodoWidget } from "./widgets";
+import { BankWidget, FitnessWidget, RemindersCard, RowsWidget, GoalWidget, TodayWidget, TodoWidget } from "./widgets";
 import type { HomeData, OpenApp } from "./types";
 
 /** On a phone the browser already is the phone, so this is the screen without a drawn case. */
@@ -31,11 +31,11 @@ export default function Phone({ data, app, open, window: appWindow, overlay }: {
               </div>
             </div>
             <div className="os-ph-widgets">
+              <BankWidget data={data} open={open} />
               <TodayWidget data={data} open={open} limit={4} />
               <TodoWidget data={data} open={open} limit={5} />
-              <BankWidget data={data} open={open} />
               <FitnessWidget data={data} open={open} />
-              <SavingsWidget data={data} open={open} />
+              <GoalWidget data={data} open={open} />
               <RowsWidget data={data} open={open} />
             </div>
           </div>

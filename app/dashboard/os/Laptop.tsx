@@ -5,7 +5,7 @@ import { Lock, Moon, Search, Sun } from "lucide-react";
 import { APP, APPS, AppIcon, PINNED, type AppId } from "./apps";
 import { clockText } from "./hooks";
 import { Avatar } from "./ui";
-import { BankWidget, FitnessWidget, RemindersWidget, RowsWidget, SavingsWidget, TodayWidget, TodoWidget } from "./widgets";
+import { BankWidget, FitnessWidget, RemindersWidget, RowsWidget, GoalWidget, TodayWidget, TodoWidget } from "./widgets";
 import type { HomeData, OpenApp } from "./types";
 
 export interface Prompt { label: string; keyText: string; run: () => void }
@@ -24,48 +24,43 @@ interface Props {
   overlay: ReactNode;
 }
 
+/** The whole window is the screen: wallpaper, widgets, the open app, and the bar along the bottom. */
 export default function Laptop({ data, app, open, goHome, isDark, toggleTheme, lock, searchRef, prompts, window: appWindow, overlay }: Props) {
   return (
-    <div className="os-room">
-      <div className="os-lid">
-        <i className="os-cam" aria-hidden />
-        <div className="os-screen">
-          <div className="os-track" data-open={app !== null}>
-            <div className="os-pane os-home" inert={app !== null}>
-              <div className="os-wall" />
-              <div className="os-desk">
-                <div className="os-col">
-                  <RemindersWidget data={data} open={open} />
-                  <TodoWidget data={data} open={open} />
-                </div>
-                <div className="os-col os-col-mid">
-                  <TodayWidget data={data} open={open} />
-                  <RowsWidget data={data} open={open} />
-                </div>
-                <div className="os-col">
-                  <BankWidget data={data} open={open} />
-                  <FitnessWidget data={data} open={open} />
-                  <SavingsWidget data={data} open={open} />
-                </div>
+    <div className="os-laptop">
+      <div className="os-track" data-open={app !== null}>
+        <div className="os-pane os-home" inert={app !== null}>
+          <div className="os-wall" />
+          <div className="os-desk">
+            <div className="os-col">
+              <RemindersWidget data={data} open={open} />
+              <TodoWidget data={data} open={open} />
+            </div>
+            <div className="os-col os-col-mid">
+              <TodayWidget data={data} open={open} />
+              <RowsWidget data={data} open={open} />
+            </div>
+            {/* One column, or two side by side once the window has room for both. */}
+            <div className="os-side">
+              <div className="os-col">
+                <BankWidget data={data} open={open} />
+                <GoalWidget data={data} open={open} />
+              </div>
+              <div className="os-col">
+                <FitnessWidget data={data} open={open} />
               </div>
             </div>
-            <div className="os-pane os-app" inert={app === null}>{appWindow}</div>
           </div>
-          <Taskbar data={data} app={app} open={open} goHome={goHome} isDark={isDark} toggleTheme={toggleTheme} lock={lock} searchRef={searchRef} />
-          {overlay}
         </div>
+        <div className="os-pane os-app" inert={app === null}>{appWindow}</div>
       </div>
-      <div className="os-hinge" aria-hidden />
-      <div className="os-prompts">
-        {prompts.map((p) => (
-          <button type="button" key={p.label} onClick={p.run} tabIndex={-1}>{p.label}<kbd>{p.keyText}</kbd></button>
-        ))}
-      </div>
+      <Taskbar data={data} app={app} open={open} goHome={goHome} isDark={isDark} toggleTheme={toggleTheme} lock={lock} searchRef={searchRef} prompts={prompts} />
+      {overlay}
     </div>
   );
 }
 
-function Taskbar({ data, app, open, goHome, isDark, toggleTheme, lock, searchRef }: Omit<Props, "prompts" | "window" | "overlay">) {
+function Taskbar({ data, app, open, goHome, isDark, toggleTheme, lock, searchRef, prompts }: Omit<Props, "window" | "overlay">) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -118,6 +113,12 @@ function Taskbar({ data, app, open, goHome, isDark, toggleTheme, lock, searchRef
         ))}
       </div>
       <div className="os-bar-tray">
+        {/* The keys that work right now. The bar's own buttons do the same things. */}
+        <div className="os-prompts" aria-hidden>
+          {prompts.map((p) => (
+            <button type="button" key={p.label} onClick={p.run} tabIndex={-1}>{p.label}<kbd>{p.keyText}</kbd></button>
+          ))}
+        </div>
         <button type="button" onClick={toggleTheme} aria-label={isDark ? "Switch to day" : "Switch to night"} title={isDark ? "Switch to day" : "Switch to night"}>{isDark ? <Moon size={17} /> : <Sun size={17} />}</button>
         <button type="button" onClick={lock} aria-label="Lock screen" title="Lock screen"><Lock size={16} /></button>
         <span><b>{clockText(data.now)}</b>{data.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
@@ -127,11 +128,13 @@ function Taskbar({ data, app, open, goHome, isDark, toggleTheme, lock, searchRef
   );
 }
 
-/** The dashboard's own mark: three rising bars, one for each gauge on the desktop. */
+/** The dashboard's own mark: an L for Life, cut from one block. */
 function Mark() {
   return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-      <rect x="3" y="12" width="5" height="9" rx="1.500" fill="#E07FB0" /><rect x="9.500" y="7.500" width="5" height="13.500" rx="1.500" fill="#2FBFA0" /><rect x="16" y="3" width="5" height="18" rx="1.500" fill="#8A66F0" />
+    <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor" aria-hidden>
+      <path opacity="0.62" d="M3.72 17.2 13.42 22.8 13.42 17.48 8.57 14.68 8.57 6.84 3.72 4.04Z" />
+      <path opacity="0.34" d="M13.42 22.8 18.27 20 18.27 14.68 13.42 17.48ZM8.57 14.68 13.42 11.88 13.42 4.04 8.57 6.84Z" />
+      <path opacity="0.9" d="M3.72 4.04 8.57 6.84 13.42 4.04 8.57 1.24ZM8.57 14.68 13.42 17.48 18.27 14.68 13.42 11.88Z" />
     </svg>
   );
 }

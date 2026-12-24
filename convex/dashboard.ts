@@ -1,6 +1,8 @@
 import { internalMutation, internalQuery } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
+import { standsInFor } from "./bankLogic";
+import { onBreak } from "./calendarLogic";
 import { ownerMutation, ownerQuery } from "./lib/owner";
 import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
 
@@ -12,9 +14,7 @@ import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays,
 
 export const getAccounts = ownerQuery({
   args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("accounts").collect();
-  },
+  handler: async (ctx) => (await ctx.db.query("accounts").collect()).filter((a) => !a.removedAt),
 });
 
 export const getTransactions = internalQuery({
@@ -137,7 +137,8 @@ export const upsertAccountsFromDump = internalMutation({
     const now = Date.now();
     // One line per account, with the old balance, so an overwrite is never silent.
     const changes: string[] = [];
-    const rows = await ctx.db.query("accounts").collect();
+    const rows = (await ctx.db.query("accounts").collect()).filter((a) => !a.removedAt);
+    const connected = (await ctx.db.query("bankLink").first())?.accounts ?? [];
     const key = (name: string) => name.trim().toLowerCase();
     // One spelling for a kind, however it was saved: "401(k)", "401K" and "401k" are one.
     const kindOf = (a: Account) => {
@@ -166,6 +167,10 @@ export const upsertAccountsFromDump = internalMutation({
       const skip = (why: string) => changes.push(`I didn't save ${all.map((n) => `$${n}`).join(" or ")} for ${name.trim()}. ${why}`);
       if (all.length > 1) {
         skip("You gave both. Say which is right.");
+        continue;
+      }
+      if (standsInFor(said, connected)) {
+        skip("That one is connected, so its balance comes straight from the bank.");
         continue;
       }
       // A stated kind, even "other", is clear enough on its own.
@@ -394,7 +399,7 @@ export const upsertAccount = ownerMutation({
     const kind = investmentType != null ? { investmentType } : {};
     if (id) {
       const row = await ctx.db.get(id);
-      if (!row) throw new ConvexError({ gone: true });
+      if (!row || row.removedAt) throw new ConvexError({ gone: true });
       // A balance for an existing account must say what it replaces, so no page (an old one still
       // open, say) can quietly write over a newer balance.
       if (balance !== undefined && expectedBalance === undefined) throw new Error("Say which balance this replaces.");
@@ -408,6 +413,14 @@ export const upsertAccount = ownerMutation({
       if (balance === undefined) throw new Error("A new account needs a balance.");
       return await ctx.db.insert("accounts", { name, type, balance, updatedAt: now, ...kind });
     }
+  },
+});
+
+/** Takes an account off the dashboard, or puts it back. Nothing is deleted. */
+export const setAccountRemoved = ownerMutation({
+  args: { id: v.id("accounts"), removed: v.boolean() },
+  handler: async (ctx, { id, removed }) => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, { removedAt: removed ? Date.now() : undefined });
   },
 });
 
@@ -778,25 +791,36 @@ function normalizeEventEnd(date: string, endDate: string | undefined): string | 
 export const getCalendarEvents = ownerQuery({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db.query("calendarEvents").withIndex("by_date").collect();
+    const [events, series] = await Promise.all([
+      ctx.db.query("calendarEvents").withIndex("by_date").collect(),
+      ctx.db.query("recurringEvents").collect(),
+    ]);
+    return events.filter((e) => !onBreak(e, series));
   },
 });
 
+const moneyArg = v.object({
+  kind: v.union(v.literal("income"), v.literal("charge"), v.literal("none")),
+  amount: v.optional(v.number()),
+});
+
 export const addCalendarEvent = ownerMutation({
-  args: { date: v.string(), endDate: v.optional(v.string()), title: v.string(), note: v.optional(v.string()), link: v.optional(v.string()) },
-  handler: async (ctx, { date, endDate, title, note, link }) => {
+  args: { date: v.string(), endDate: v.optional(v.string()), title: v.string(), note: v.optional(v.string()), link: v.optional(v.string()), money: v.optional(moneyArg) },
+  handler: async (ctx, { date, endDate, title, note, link, money }) => {
     if (!date) throw new Error("An event needs a date");
     checkDay(date, "Date");
     checkDay(endDate, "End date");
     checkText(title, "Title", NOTES);
     checkText(note, "Note", NOTES);
     checkLink(link);
+    checkNumber(money?.amount, "Amount", 0);
     await ctx.db.insert("calendarEvents", {
       date,
       endDate: normalizeEventEnd(date, endDate || undefined),
       title,
       note,
       link,
+      money,
       source: "manual",
     });
   },
@@ -839,18 +863,26 @@ export const deleteCalendarEvent = ownerMutation({
 export const setCalendarEventDone = internalMutation({
   args: { id: v.id("calendarEvents"), done: v.boolean() },
   handler: async (ctx, { id, done }) => {
-    await ctx.db.patch(id, { done });
+    await ctx.db.patch(id, { done, status: done ? "done" : "todo", outcome: undefined });
   },
 });
 
 export const setCalendarEventStatus = ownerMutation({
   args: {
     id: v.id("calendarEvents"),
-    status: v.union(v.literal("todo"), v.literal("in_progress"), v.literal("done")),
+    status: v.union(
+      v.literal("todo"), v.literal("in_progress"), v.literal("done"),
+      v.literal("didnt_hit"), v.literal("skipped"), v.literal("cancelled"),
+    ),
   },
   handler: async (ctx, { id, status }) => {
-    // keep `done` in sync so legacy views (grid dots, strikethrough) still work
-    await ctx.db.patch(id, { status, done: status === "done" });
+    if (status === "didnt_hit" || status === "skipped" || status === "cancelled") {
+      // Kept beside a status every version of the page can read.
+      await ctx.db.patch(id, { outcome: status, status: status === "didnt_hit" ? "in_progress" : "todo", done: false });
+    } else {
+      // keep `done` in sync so legacy views (grid dots, strikethrough) still work
+      await ctx.db.patch(id, { status, done: status === "done", outcome: undefined });
+    }
   },
 });
 
@@ -864,14 +896,17 @@ export const updateCalendarEvent = ownerMutation({
     title: v.optional(v.string()),
     note: v.optional(v.string()),
     link: v.optional(v.string()),
+    // null takes the money off again, back to whatever the jobs and bills say.
+    money: v.optional(v.union(v.null(), moneyArg)),
   },
-  handler: async (ctx, { id, date, endDate, title, note, link }) => {
+  handler: async (ctx, { id, date, endDate, title, note, link, money }) => {
     if (date === "") throw new Error("An event needs a date");
     checkDay(date, "Date");
     checkDay(endDate, "End date");
     checkText(title, "Title", NOTES);
     checkText(note, "Note", NOTES);
     checkLink(link);
+    checkNumber(money?.amount, "Amount", 0);
     const existing = await ctx.db.get(id);
     if (!existing) return;
     const nextDate = date !== undefined ? date : existing.date;
@@ -886,6 +921,7 @@ export const updateCalendarEvent = ownerMutation({
     if (title !== undefined) patch.title = title;
     if (note !== undefined) patch.note = note;
     if (link !== undefined) patch.link = link;
+    if (money !== undefined) patch.money = money ?? undefined;
     await ctx.db.patch(id, patch);
   },
 });

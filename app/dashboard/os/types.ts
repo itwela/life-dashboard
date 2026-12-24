@@ -1,4 +1,5 @@
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { Doc } from "@/convex/_generated/dataModel";
+import type { Money } from "@/convex/calendarLogic";
 import type { AppId } from "./apps";
 
 export interface Reminder {
@@ -11,12 +12,16 @@ export interface Reminder {
 export interface TodayEvent {
   id: string;
   title: string;
+  /** The title without the time it is shown beside. */
+  name: string;
   /** "8:30 am", or "All day" when the event has no start time. */
   time: string;
   /** Minutes since midnight, for timed events only. */
   start?: number;
   end?: number;
   location?: string;
+  /** What it brings in or costs, when it is about money. */
+  money?: Money | null;
 }
 
 export interface GaugeStat {
@@ -44,11 +49,12 @@ export interface HomeData {
   tickingTodoId: string | null;
   completeTodo: (todo: Doc<"todos">) => void;
   events: TodayEvent[];
-  bank: { total: string; cash: string; invested: string; debt: string; accounts: number; hidden: boolean; toggle: () => void };
+  /** Cash is null until he has said how much he carries. */
+  bank: { inBank: string; cash: string | null; owed: string; hidden: boolean; toggle: () => void; editCash: () => void };
   gauges: GaugeStat[];
   /** Last 30 days, oldest first: was there a workout that day. */
   workoutDays: boolean[];
-  goal: { id: Id<"savingsGoals">; name: string; saved: string; left: string | null; pct: number | null; count: number } | null;
+  goal: Doc<"savingsGoals"> | null;
   /** One live line per app, used in the app list and the home rows. */
   previews: Record<AppId, string>;
   dots: Partial<Record<AppId, boolean>>;

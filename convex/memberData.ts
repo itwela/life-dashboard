@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { ownerMutation, ownerQuery } from "./lib/owner";
 import { checkDay, checkLink, checkText, checkWeekdays, NOTES } from "./lib/validate";
+import { isOpen, onBreak } from "./calendarLogic";
 import { computeStreak, occurrencesWithin, todoSummary, toDayKey, type CheckInLike, type TodoLike } from "./memberLogic";
 
 /**
@@ -120,6 +121,32 @@ export const getRecurringEvents = ownerQuery({
   args: {},
   handler: async (ctx) => {
     return await ctx.db.query("recurringEvents").withIndex("by_active", (q) => q.eq("active", true)).collect();
+  },
+});
+
+export const getPausedSeries = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query("recurringEvents").withIndex("by_active", (q) => q.eq("active", false)).collect();
+  },
+});
+
+/**
+ * Give a series a break from `today`, or bring it back. Its episodes are never deleted:
+ * the ones inside a break are left off the calendar until the series is back.
+ */
+export const setRecurringActive = ownerMutation({
+  args: { id: v.id("recurringEvents"), active: v.boolean(), today: v.string() },
+  handler: async (ctx, { id, active, today }) => {
+    if (!today) throw new Error("Pick a day");
+    checkDay(today, "Today");
+    const series = await ctx.db.get(id);
+    if (!series || series.active === active) return;
+    const breaks = series.breaks ?? [];
+    await ctx.db.patch(id, {
+      active,
+      breaks: active ? breaks.map((b) => (b.to ? b : { ...b, to: today })) : [...breaks, { from: today }],
+    });
   },
 });
 
@@ -416,7 +443,8 @@ export const getBriefing = ownerQuery({
       completedAt: t.completedAt,
     }));
 
-    const openEvents = events.filter((e) => !e.done);
+    const series = await ctx.db.query("recurringEvents").collect();
+    const openEvents = events.filter((e) => isOpen(e) && !onBreak(e, series));
     const timed = openEvents
       .filter((e) => e.startTime)
       .sort((a, b) => (a.startTime ?? "").localeCompare(b.startTime ?? ""));

@@ -1,0 +1,190 @@
+/* Projects and Reading: the game's Progress screen. Palms on a dusk sky, slanted tabs, a grid
+   of pictures, and the picked one described beside it. By day the same sky is at sunrise. */
+.os {
+  --prg-sky: linear-gradient(to top right, #f3b9d8, #dfc3ea 50%, #c6c8f3);
+  --prg-palm: #b99bd3;
+  --prg-ink: #2a1539; --prg-ink-2: #4a3159; --prg-rule: rgba(42, 21, 57, 0.2);
+  --prg-tab: rgba(42, 21, 57, 0.11); --prg-on: #2a1539; --prg-on-ink: #ffffff; --prg-pink: #c2257f;
+  --prg-sheet: #e0d5e7; --prg-field: #ebe3f0;
+  /* The prompts: plain dark by day, white with a dark edge at night. */
+  --prg-edge: none; --prg-key: #2a1539; --prg-key-ink: #ffffff; --prg-key-ring: transparent;
+}
+.os[data-theme="night"] {
+  --prg-sky: linear-gradient(to top right, #984d93, #673b71 50%, #462854);
+  --prg-palm: #472956;
+  --prg-ink: #ffffff; --prg-ink-2: #f6ebf5; --prg-rule: rgba(255, 255, 255, 0.26);
+  --prg-tab: rgba(255, 255, 255, 0.13); --prg-on: #ffffff; --prg-on-ink: #17111d; --prg-pink: #e07cc0;
+  --prg-sheet: #35213f; --prg-field: #46304f;
+  --prg-edge: 0 0 2px #17101d, 0 0 2px #17101d, 0 0 3px #17101d, 0 1px 3px #17101d; --prg-key: #ffffff; --prg-key-ink: #110c16; --prg-key-ring: #110c16;
+}
+
+/* The window takes on the screen's colours, so its dialogs and fields do too. */
+.os-win:is([data-app="projects"], [data-app="reading"]) .os-win-main {
+  --os-win: var(--prg-sheet); --os-card: var(--prg-field); --os-line: var(--prg-rule);
+  --os-ink: var(--prg-ink); --os-ink-2: var(--prg-ink-2); --os-focus: var(--prg-on); --os-on-focus: var(--prg-on-ink);
+  position: relative; isolation: isolate; background: var(--prg-sky); color: var(--prg-ink);
+}
+.os-win:is([data-app="projects"], [data-app="reading"]) .os-win-main::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--prg-palm);
+  -webkit-mask: url("/os/palms.svg") right bottom / auto 53% no-repeat; mask: url("/os/palms.svg") right bottom / auto 53% no-repeat;
+}
+.os-win:is([data-app="projects"], [data-app="reading"]) .os-win-head { background: none; border-bottom-color: transparent; }
+.os-phone .os-win:is([data-app="projects"], [data-app="reading"]) .os-homebar { background: none; border-top-color: transparent; }
+
+/* All one screen: only the list scrolls. */
+.prg { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 14px; font-size: 16px; }
+/* Counts for nothing against a class, so a button can still have its own lettering. */
+:where(.prg) button { color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.prg h2, .prg-tabs, .prg-choice, .prg-prompt, .prg-name, .prg-facts, .prg kbd, .prg-back { font-family: var(--font-hud); font-weight: 600; text-transform: uppercase; letter-spacing: 0.015em; }
+
+/* ── Tabs ──────────────────────────────────────────────────────────────────── */
+.prg-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; padding: 4px 0 6px; }
+.prg-tabs { display: flex; align-items: center; min-width: 0; }
+.prg-tabs nav { display: flex; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.prg-tabs button, .prg-choice button { flex: none; padding: 0; border: 0; background: none; white-space: nowrap; }
+.prg-tabs button:not(:first-child), .prg-choice button:not(:first-child) { margin-left: -0.36em; }
+.prg-tabs span, .prg-choice button > span {
+  --cut: 0.36em;
+  display: block; padding: 0.42em 0.95em 0.4em; background: var(--prg-tab); font-size: 1.12em; line-height: 1.25; transition: background-color 140ms, color 140ms;
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+.prg-tabs button:first-child span, .prg-choice button:first-child > span { clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+.prg-tabs button:last-child span, .prg-choice button:last-child > span { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+.prg-tabs button:hover span, .prg-choice button:hover > span { background: color-mix(in srgb, var(--prg-ink) 24%, transparent); }
+.prg-tabs button[aria-pressed="true"] span, .prg-choice button[aria-pressed="true"] > span { background: var(--prg-on); color: var(--prg-on-ink); }
+.prg-tabs em { margin-left: 0.5em; opacity: 0.84; font-weight: 500; }
+
+/* ── What you can do ───────────────────────────────────────────────────────── */
+.prg-tools { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 0 18px; min-width: 0; }
+.prg-prompt { display: inline-flex; align-items: center; gap: 0.45em; min-height: 40px; padding: 0 2px; border: 0; background: none; font-size: 1.2em; white-space: nowrap; text-shadow: var(--prg-edge); }
+.prg kbd { flex: none; display: none; place-items: center; min-width: 1.5em; height: 1.5em; border-radius: 0.36em; background: var(--prg-key); color: var(--prg-key-ink); box-shadow: 0 0 0 0.12em var(--prg-key-ring); font-size: 0.92em; font-weight: 700; line-height: 1; text-shadow: none; }
+.prg-prompt kbd { display: grid; border-radius: 50%; }
+.prg-prompt kbd svg { width: 0.92em; height: 0.92em; stroke-width: 3; }
+.prg-prompt kbd b { display: none; font-weight: 700; }
+.prg-prompt:hover kbd { background: var(--prg-pink); color: #fff; }
+.prg-prompt:active { transform: translateY(1px); }
+
+.prg-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.6em; min-height: 40px; padding: 0 0.8em; background: var(--prg-tab); }
+.prg-find:focus-within { box-shadow: inset 0 0 0 2px var(--prg-on); }
+.prg-find input { flex: 1; width: 100%; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.95em; outline: 0; }
+.prg-find input::placeholder { color: var(--prg-ink-2); opacity: 1; }
+.prg-find button { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; background: none; }
+
+/* ── The grid ──────────────────────────────────────────────────────────────── */
+.prg-list { flex: 1; min-height: 0; margin: 0 -14px; padding: 10px 14px 18px; overflow-y: auto; overscroll-behavior: contain; -webkit-mask: linear-gradient(transparent, #000 9px); mask: linear-gradient(transparent, #000 9px); }
+.prg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 44%), 1fr)); gap: 10px; }
+[data-shape="book"] > .prg-list > .prg-grid { grid-template-columns: repeat(auto-fill, minmax(min(104px, 30%), 1fr)); gap: 12px; }
+.prg-tile { position: relative; display: block; width: 100%; min-width: 0; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #2c2338; }
+[data-shape="book"] .prg-tile { aspect-ratio: 2 / 3; background: none; }
+.prg-shot, .prg-cover picture, .prg-shot picture { display: block; width: 100%; height: 100%; }
+.prg-shot { overflow: hidden; }
+.prg-shot img, .prg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.prg-shot[data-off] img { filter: grayscale(0.9) brightness(0.62); }
+.prg-name { position: absolute; inset: auto 0 0; padding: 0.5em 0.65em 0.42em; background: rgba(33, 29, 45, 0.92); color: #fff; font-size: 1.06em; line-height: 1.14; text-align: left; overflow-wrap: anywhere; }
+.prg-mark { position: absolute; top: 0.5em; right: 0.5em; width: 1.7em; height: 1.7em; }
+.prg-paused { padding: 0.12em; fill: #fff; stroke: #07080d; stroke-width: 1.6; }
+/* On a book they keep clear of its title: the tick sits low, and the bookmark peeks out of the top. */
+[data-shape="book"] .prg-mark { top: auto; bottom: 0.5em; }
+.prg-ribbon { position: absolute; top: -0.42em; right: 0.75em; width: 1.2em; height: 1.4em; background: #e8297f; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%); }
+.prg-empty { display: grid; justify-items: start; gap: 12px; padding: 22px 2px; font-size: 1.05em; }
+.prg-empty button, .prg-credit button { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+
+.prg-count, [data-shape="photo"] > .prg-foot { display: none; }
+.prg-credit { margin: 8px 0 10px; font-size: 0.88em; line-height: 1.5; color: var(--prg-ink-2); }
+.prg-credit a { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* ── The picked one ────────────────────────────────────────────────────────── */
+.prg h2 { margin: 0; font-size: 1.95em; line-height: 1.08; font-weight: 700; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.prg hr { height: 2px; margin: 0.65em 0 1em; border: 0; background: linear-gradient(90deg, var(--prg-pink), transparent 96%); }
+.prg-words p { margin: 0 0 0.7em; max-width: 36em; font-size: 1.08em; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.prg-words strong { font-weight: 500; }
+.prg-error { margin: 0.6em 0 0; font-weight: 500; color: var(--os-bad); }
+.prg-facts { margin: 0; }
+.prg-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 2.6em; border-bottom: 1px solid var(--prg-rule); }
+.prg-facts dt { font-size: 1.14em; }
+.prg-facts dd { display: flex; align-items: center; margin: 0; font-size: 1.14em; white-space: nowrap; }
+.prg-facts dd > span:not([class]) { color: var(--prg-ink-2); white-space: pre; }
+.prg-facts .cash { font-size: 1.3em; }
+.prg-choice { display: flex; gap: 3px; font-size: 0.86em; }
+.prg-prompts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 20px; margin-top: 0.8em; }
+
+.prg-delete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.prg-delete > span { flex: 1; }
+.prg-delete > button:not([class]) { min-height: 36px; margin-right: auto; padding: 0; border: 0; background: none; color: var(--os-bad); font-weight: 500; }
+
+/* On a phone the picked one opens over the grid, as big as the screen. */
+@media (max-width: 1023px) {
+  .prg-side { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow-y: auto; padding: max(6px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); background: var(--prg-sky); visibility: hidden; opacity: 0; transform: translateY(18px); transition: opacity 180ms, transform 260ms var(--os-ease), visibility 0s 260ms; }
+  .prg-side[data-held] { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+  .prg-about { flex: 1 1 0; display: flex; flex-direction: column; }
+  .prg-about > * { flex: none; }
+  .prg-cover { flex: none; margin: 2px -18px 16px; }
+  .prg-cover picture { height: auto; aspect-ratio: 16 / 9; max-height: 46dvh; background: #2c2338; }
+  .prg-cover .prg-credit { margin: 8px 18px 0; }
+  .prg-facts { margin-top: auto; padding-top: 14px; }
+  .prg-prompts { justify-content: space-between; gap: 4px 10px; margin-top: 14px; }
+  .prg-prompts .prg-prompt { font-size: 1.1em; }
+}
+/* Held upright, the photos are tall cards, like the first page of the game's screen. */
+@media (max-width: 1023px) and (orientation: portrait) {
+  [data-shape="photo"] .prg-tile { aspect-ratio: 13 / 17; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  [data-shape="photo"] > .prg-list > .prg-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .prg-side { padding-inline: 5vw; }
+  .prg-cover { margin-inline: -5vw; }
+  .prg-cover .prg-credit { margin-inline: 5vw; }
+}
+/* On its side a phone has no height to spare: the picture goes beside the words. */
+@media (max-width: 1023px) and (orientation: landscape) {
+  .prg-about { display: grid; grid-template: repeat(5, auto) minmax(0, 1fr) / 40% minmax(0, 1fr); column-gap: 4vw; }
+  .prg-about > * { grid-column: 2; }
+  .prg-about > :is(.prg-cover, .hb) { grid-area: 1 / 1 / 7 / 2; margin: 0; }
+  .prg-cover picture { aspect-ratio: 4 / 3; max-height: none; }
+  .prg-cover .prg-credit { margin-inline: 0; }
+  .prg-about > .hb { height: 62dvh; min-height: 200px; }
+  .prg-facts { padding-top: 0; }
+}
+/* Four tabs across the smallest phone. */
+@media (max-width: 699px) {
+  .prg-tabs, .prg-tabs nav { flex: 1 0 100%; }
+  .prg-tabs button { flex: 1 1 auto; }
+  .prg-tabs span { padding-inline: 0.5em; font-size: clamp(14px, 4.2vw, 19px); text-align: center; }
+  .prg-tabs em { margin-left: 0.35em; }
+}
+@media (max-width: 359px) { .prg-choice button > span { padding-inline: 0.55em; } .prg-prompts { gap: 4px 12px; } .prg-prompts .prg-prompt { font-size: 1.05em; } }
+.prg-back { align-self: flex-start; display: flex; align-items: center; gap: 2px; min-height: 46px; margin-left: -8px; padding: 0 10px 0 0; border: 0; background: none; font-size: 1.2em; }
+
+@media (min-width: 1024px) {
+  .prg {
+    display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(330px, 35.5%, 980px); column-gap: 4.4%;
+    padding: 0.35em 1.9em 1.15em 1.6em; font-size: clamp(14px, min(0.88vw, 1.5vh), 23px);
+  }
+  .prg-top { grid-column: 1 / -1; flex-wrap: nowrap; padding: 0 0 1.05em; }
+  .prg-tabs { gap: 0.75em; }
+  .prg-tabs > kbd { display: grid; }
+  .prg-tools { gap: 0 1.7em; }
+  .prg-tools .money-hud { margin-right: 0.4em; }
+  .prg-find { flex: none; width: 17em; }
+  .prg-prompt { min-height: 2.1em; }
+  .prg-prompt kbd[data-key] b { display: block; }
+  .prg-prompt kbd[data-key] svg { display: none; }
+
+  .prg-list { display: flex; flex-direction: column; margin: 0; padding: 0; overflow: visible; -webkit-mask: none; mask: none; }
+  .prg-grid { flex: 0 1 auto; min-height: 0; align-content: start; grid-template-columns: repeat(auto-fill, minmax(max(210px, 30%), 1fr)); gap: 0.62em; margin: 0 -0.4em; padding: 0.4em; scroll-padding: 0.4em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--prg-ink) 60%, transparent) color-mix(in srgb, var(--prg-ink) 14%, transparent); }
+  [data-shape="book"] > .prg-list > .prg-grid { grid-template-columns: repeat(auto-fill, minmax(8.1em, 1fr)); gap: 0.85em; padding-right: 0.9em; }
+  .prg-tile[aria-current], .prg-tile:focus-visible { outline: max(2px, 0.15em) solid var(--prg-on); outline-offset: max(2px, 0.13em); }
+  .prg-name { font-size: 1.12em; }
+
+  [data-shape] > .prg-foot { grid-area: 3 / 1; display: flex; align-items: baseline; gap: 1.6em; padding-top: 0.7em; }
+  .prg-count { display: block; margin: 0; font-size: 1.06em; color: var(--prg-ink-2); }
+  .prg-count b { font-weight: 500; color: var(--prg-ink); }
+  .prg-foot .prg-credit { margin: 0; }
+
+  .prg-side { grid-area: 2 / 2 / 4 / 3; min-height: 0; display: flex; }
+  .prg-back, .prg-cover { display: none; }
+  .prg-about { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; animation: os-in 220ms ease-out; }
+  [data-shape="photo"] .prg-about { padding-top: 1.7em; }
+  .prg-words { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .prg-facts { margin-top: auto; padding-top: 1em; }
+}

@@ -2,13 +2,15 @@
 
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
-import { prettyTime } from "../../../convex/memberLogic";
+import type { TodayEvent } from "../os/types";
 import { CalendarDays, ListChecks, Sparkles, Dumbbell, Flame } from "lucide-react";
 
 type Briefing = FunctionReturnType<typeof api.memberData.getBriefing>;
 
 interface Props {
   briefing: Briefing | undefined;
+  /** The next thing today with a time. */
+  next?: TodayEvent;
   /** "card" is the compact dashboard tile; "full" is the panel-opening view. */
   variant?: "card" | "full";
 }
@@ -20,7 +22,7 @@ interface Props {
  * card and as a standalone section. Reads only from the `getBriefing` query, so
  * there is one source of truth for the numbers.
  */
-export default function DailyBriefingPanel({ briefing, variant = "full" }: Props) {
+export default function DailyBriefingPanel({ briefing, next, variant = "full" }: Props) {
   const textMain = "text-[var(--os-ink)]";
   const textMuted = "text-[var(--os-ink-2)]";
   const card = "var(--os-card)";
@@ -34,7 +36,7 @@ export default function DailyBriefingPanel({ briefing, variant = "full" }: Props
     );
   }
 
-  const { todos, streak, nextEvent, loggedToday, workedOutToday, workoutDaysLast30 } = briefing;
+  const { todos, streak, loggedToday, workedOutToday, workoutDaysLast30 } = briefing;
 
   // The one-line verdict: what deserves attention first.
   const verdict = (() => {
@@ -42,7 +44,7 @@ export default function DailyBriefingPanel({ briefing, variant = "full" }: Props
     if (!loggedToday && streak.status === "streak_at_risk")
       return `${streak.current}-day streak needs today's check-in.`;
     if (todos.dueToday > 0) return `${todos.dueToday} due today.`;
-    if (nextEvent) return `Next up: ${nextEvent.title}.`;
+    if (next) return `Next up: ${next.name}.`;
     return "Nothing overdue. Steady.";
   })();
 
@@ -88,17 +90,10 @@ export default function DailyBriefingPanel({ briefing, variant = "full" }: Props
       {/* Next event */}
       <div className="flex items-center gap-2 text-xs">
         <CalendarDays size={13} className={textMuted} />
-        {nextEvent ? (
+        {next ? (
           <span className={textMain}>
-            <span style={{ fontWeight: 600 }}>{nextEvent.title}</span>
-            {nextEvent.startTime && (
-              <span className={textMuted}>
-                {" · "}
-                {prettyTime(nextEvent.startTime)}
-                {nextEvent.endTime ? `–${prettyTime(nextEvent.endTime)}` : ""}
-              </span>
-            )}
-            {nextEvent.location && <span className={textMuted}> · {nextEvent.location}</span>}
+            <span style={{ fontWeight: 600 }}>{next.name}</span>
+            <span className={textMuted}>, {next.time}{next.location ? `, ${next.location}` : ""}</span>
           </span>
         ) : (
           <span className={textMuted}>No timed events left today</span>
@@ -137,7 +132,6 @@ export default function DailyBriefingPanel({ briefing, variant = "full" }: Props
             value={`${streak.current}d · best ${streak.longest}d`}
            
           />
-          <Row label="Routines today" value={`${briefing.routinesToday}`} />
           <Row
             label="Workout today"
             value={workedOutToday ? "Done" : "Not logged"}

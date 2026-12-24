@@ -1,0 +1,302 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Bank: a purple banking app. Violet to magenta cards, lavender page, one
+   character per goal. Its colours are set here once, for day and night.
+   Cards are sized in em, so the home screen and the app can share them.
+   ───────────────────────────────────────────────────────────────────────────── */
+.os {
+  --bk-page: #cac2e6;
+  --bk-head: #d5cfeb;
+  --bk-card: #e2ddf2;
+  --bk-pic: #aca8bf;
+  --bk-ink: #2a2340;
+  --bk-ink-2: #524d62;
+  --bk-purple: #5a2fc2;
+  --bk-line: rgba(58, 44, 104, 0.34);
+  --bk-hair: rgba(58, 44, 104, 0.18);
+  --bk-track: #cbc4e2;
+  --bk-bad: #9c1d1d;
+}
+.os[data-theme="night"] {
+  --bk-page: #150e26;
+  --bk-head: #1c1433;
+  --bk-card: #241a3f;
+  --bk-pic: #43376a;
+  --bk-ink: #f3effc;
+  --bk-ink-2: #aea4ca;
+  --bk-purple: #bd9fff;
+  --bk-line: rgba(205, 188, 255, 0.4);
+  --bk-hair: rgba(205, 188, 255, 0.14);
+  --bk-track: #3a2f5a;
+  --bk-bad: #f87878;
+}
+
+/* ── The character ─────────────────────────────────────────────────────────── */
+.ga { display: block; width: 100%; height: 100%; }
+.ga-front, .ga-lid { fill: #eceaf3; }
+.ga-side path { fill: #5b3fae; }
+.ga-trim { fill: #cfc5ec; }
+.ga-ring { fill: none; stroke: #cfc5ec; stroke-width: 4; }
+.ga-dark, .ga-ink { fill: #251a4c; }
+.ga-dot { fill: #6f659a; }
+.ga-line { fill: none; stroke: #251a4c; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
+.ga-rim { fill: none; stroke: #251a4c; stroke-width: 2.4; }
+.ga-tear { fill: #7fc8ff; stroke: #fff; stroke-width: 1.4; }
+.ga-spark { fill: #fff; }
+.os[data-theme="night"] .ga-front, .os[data-theme="night"] .ga-lid { fill: #e4dff2; }
+.os[data-theme="night"] .ga-side path { fill: #7d55e6; }
+
+/* ── Account card ──────────────────────────────────────────────────────────── */
+.bk-card {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; width: 100%; min-width: 0; aspect-ratio: var(--bk-shape, 1.74); padding: 1.05em 1.15em 1em; text-align: left; color: #fff;
+  border: 0.16em solid #2a1a62; border-radius: 1.3em;
+  background: linear-gradient(174deg, #4f22b0 0%, #5c2abc 42%, #a243c4 100%);
+  box-shadow: inset 0 0 0 0.1em rgba(255, 255, 255, 0.62);
+}
+/* With many cards side by side, the words shrink with the card. */
+.bk-slot { container-type: inline-size; }
+.bk-slot > .bk-card { font-size: min(1em, calc(10.27cqi / var(--bk-shape, 1.74))); }
+.bk-mark {
+  position: absolute; left: 1%; top: 0; height: 120%; aspect-ratio: 100 / 114; overflow: visible; color: #e27ade; opacity: 0.52; pointer-events: none;
+  mask-image: linear-gradient(118deg, #000 34%, rgba(0, 0, 0, 0.32) 82%);
+}
+.bk-card[data-cash] { border-color: #0b3a1c; background: linear-gradient(174deg, #0e4b23 0%, #135a29 42%, #1b6e31 100%); }
+.bk-card[data-cash] .bk-mark { left: 5%; top: 17%; height: 106%; aspect-ratio: 124 / 92; color: #7fe582; opacity: 0.24; }
+/* The blank card at the end: where a bank gets connected. */
+.bk-blank { color: var(--bk-purple); border-color: var(--bk-line); background: var(--bk-card); box-shadow: none; }
+.bk-blank .bk-mark { color: var(--bk-purple); opacity: 0.15; }
+.bk-blank .bk-pill { border-color: var(--bk-line); }
+.bk-plus { position: relative; display: grid; place-items: center; width: 2.6em; height: 2.6em; margin: auto 0.1em 0.45em auto; border-radius: 50%; background: var(--bk-purple); color: var(--bk-card); }
+.bk-plus svg { width: 1.45em; height: 1.45em; stroke-width: 2.3; }
+.bk-word, .bk-amt, .bk-card .bk-pill { position: relative; }
+.bk-word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3em; line-height: 1.25; font-weight: 300; letter-spacing: 0.01em; }
+.bk-amt { margin: auto 0.12em 0.2em auto; font-size: 2.5em; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; white-space: nowrap; }
+.bk-pill { display: flex; align-items: center; gap: 0.55em; width: 100%; min-width: 0; padding: 0.4em 0.85em; border: 0.1em solid rgba(255, 255, 255, 0.5); border-radius: 2em; }
+.bk-pill svg { width: 1.3em; height: 1.3em; flex: none; stroke-width: 1.7; }
+.bk-pill b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.bk-pill em { margin-left: auto; white-space: nowrap; font-size: 0.86em; }
+@container (max-width: 300px) { .bk-card .bk-pill b > span { display: none; } }
+
+/* ── Goal card ─────────────────────────────────────────────────────────────── */
+.bk-goal {
+  display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; padding: 0.8em; border: 0; border-radius: 1.3em; text-align: center;
+  background: var(--bk-card); color: var(--bk-ink); box-shadow: 0 0.1em 0.5em rgba(46, 28, 100, 0.1);
+}
+.bk-pic { display: block; width: 100%; aspect-ratio: 1.78; overflow: hidden; border-radius: 1em; background: var(--bk-pic); }
+.bk-saved { margin-top: 0.42em; font-size: 1.65em; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; color: var(--bk-purple); }
+.bk-track { position: relative; display: block; width: 74%; height: 0.42em; margin: 0.55em 0 0.15em; border-radius: 1em; background: var(--bk-track); box-shadow: inset 0 0 0 1px var(--bk-hair); }
+.bk-track i { position: absolute; inset: 0; border-radius: inherit; background: var(--bk-purple); transform-origin: left; }
+.bk-track b { position: absolute; top: -0.24em; width: 0.32em; height: 0.9em; margin-left: -0.16em; border-radius: 0.2em; background: var(--bk-ink); box-shadow: 0 0 0 0.14em var(--bk-card); }
+.bk-left { margin: 0.5em 0 0.75em; color: var(--bk-ink-2); }
+.bk-goal .bk-pill { border-color: var(--bk-line); }
+.bk-note { align-self: stretch; margin: 0.75em 0.35em 0.1em; font-size: max(0.82em, 12px); line-height: 1.5; text-align: left; color: var(--bk-ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* In a row of goals the words shrink with the card, so a long name still fits. */
+.bk-slot > .bk-goal { height: 100%; font-size: min(1em, 5.9cqi); }
+/* Four or more, and wide: the picture goes beside the amount instead of on top. */
+@container (min-width: 345px) {
+  .bk-goals:has(> :nth-child(4)) .bk-goal {
+    display: grid; grid-template-columns: minmax(0, 12.5em) minmax(9em, 1fr); column-gap: 1em; align-content: start;
+    .bk-pic { grid-row: 1 / 4; }
+    .bk-saved { align-self: end; }
+    .bk-track { justify-self: center; }
+    .bk-left { align-self: start; }
+    .bk-pill, .bk-note { grid-column: 1 / -1; }
+    .bk-pill { margin-top: 0.8em; }
+  }
+}
+button.bk-card, button.bk-goal { transition: transform 160ms var(--os-ease); }
+button.bk-card:active, button.bk-goal:active { transform: scale(0.985); }
+
+/* ── Inside the app ────────────────────────────────────────────────────────── */
+/* The window takes on the bank's colours, so its buttons, fields and dialogs do too. */
+.os-win[data-app="finances"] .os-win-main, .bk-skin {
+  --os-win: var(--bk-page); --os-card: var(--bk-card); --os-card-2: var(--bk-track); --os-line: var(--bk-hair);
+  --os-ink: var(--bk-ink); --os-ink-2: var(--bk-ink-2); --os-focus: var(--bk-purple); --os-bad: var(--bk-bad);
+  background: var(--bk-page); color: var(--os-ink);
+}
+.bk-skin { display: contents; }
+.os-win[data-app="finances"] .os-win-head { background: var(--bk-head); }
+.os .os-btn[data-danger] { background: #cf2f2f; color: #fff; }
+
+.bk { container-type: inline-size; flex: 1 0 auto; padding: 20px 22px 28px; font-size: 15.5px; }
+.bk h2 { margin: 0; font-size: 17px; font-weight: 500; }
+.bk-top { display: grid; grid-template: "worth hud" auto "facts add" auto / minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
+.bk-top > div:first-child { grid-area: worth; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+.bk-top > div:first-child span { color: var(--os-ink-2); white-space: nowrap; }
+.bk-top > div:first-child strong { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.bk-top dl { grid-area: facts; display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; }
+.bk-top dl div { display: flex; gap: 7px; }
+.bk-top dt { color: var(--os-ink-2); }
+.bk-top dd { margin: 0; font-weight: 500; }
+.bk-acts { grid-area: add; display: flex; gap: 8px; }
+/* The smallest phones: the buttons get a line of their own. */
+@container (max-width: 340px) { .bk-top:has(.bk-acts > :nth-child(2)) { grid-template: "worth hud" auto "facts facts" auto "add add" auto / minmax(0, 1fr) auto; } }
+.bk-top > .money-hud { grid-area: hud; }
+@container (min-width: 640px) { .bk-top { grid-template: "worth facts add hud" auto / auto 1fr auto auto; gap: 10px 28px; } }
+
+.bk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.bk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.bk-goals-area > .bk-head { margin: 0 2px 10px; }
+.bk-none { margin: 0; padding: 14px 0; color: var(--os-ink-2); }
+.bk-box { padding: 16px 18px 18px; border-radius: 20px; background: var(--bk-card); box-shadow: 0 2px 8px rgba(46, 28, 100, 0.1); }
+.bk-rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+
+/* Accounts with nothing in them: one line under the cards. */
+.bk-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 8px 2px -8px; font-size: 14.5px; color: var(--os-ink-2); }
+.bk-empty button { min-height: 38px; padding: 0; border: 0; background: none; font: inherit; font-weight: 300; text-transform: lowercase; color: var(--os-ink); }
+.bk-empty button:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Narrow: accounts and goals are swiped through, with the next one peeking in. */
+.bk-cards, .bk-goals { display: grid; grid-auto-flow: column; grid-auto-columns: min(86%, 340px); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 14px; margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; }
+.bk-cards > *, .bk-goals > * { scroll-snap-align: start; }
+@container (min-width: 640px) {
+  .bk-cards, .bk-goals { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(202px, 1fr)); gap: 16px; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .bk-goals { align-items: stretch; }
+}
+/* Too many for one line are shared out, so no card ends up alone with a gap beside it: 2 + 2, 3 + 2, 3 + 3. */
+@container ((min-width: 640px) and (max-width: 887px)) or ((min-width: 1080px) and (max-width: 1255px)) { .bk-cards:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; } }
+@container (min-width: 640px) and (max-width: 1433px) { .bk-goals:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; } }
+@container (min-width: 640px) { .bk-goals:has(> :nth-child(5)) { display: flex; flex-wrap: wrap; > * { flex: 1 1 max(345px, 33.3% - 11px); } } }
+@container (min-width: 640px) and (max-width: 1551px) {
+  .bk-cards:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bk-cards:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  .bk-cards:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; --bk-shape: 2.66; }
+}
+@container (min-width: 640px) and (max-width: 1860px) { .bk-cards:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 1080px) {
+  .bk-grid { grid-template: auto auto 1fr / minmax(0, 1fr) clamp(350px, 27%, 500px); }
+  .bk-grid > * { grid-column: 1; }
+  .bk-grid > .bk-rail { grid-column: 2; grid-row: 1 / 4; }
+}
+/* A very wide window: up to three accounts stack down the left and goals get the middle. */
+@container (min-width: 2000px) {
+  .bk-grid { font-size: clamp(16px, 0.72cqi, 20px); }
+  .bk-goals { font-size: 1.08em; }
+  .bk-grid:has(> .bk-accounts > .bk-cards > *):not(:has(> .bk-accounts > .bk-cards > :nth-child(4))) {
+    grid-template: auto auto 1fr / clamp(400px, 21%, 560px) minmax(0, 1fr) clamp(430px, 23%, 600px);
+    > .bk-accounts { grid-row: 1 / 4; }
+    .bk-cards { grid-template-columns: minmax(0, 1fr); font-size: 1.12em; }
+    > .bk-goals-area, > .bk-owe { grid-column: 2; }
+    > .bk-rail { display: contents; }
+    .bk-flow { grid-column: 3; grid-row: 1 / 4; }
+    .bk-files { grid-column: 2; grid-row: 3; }
+  }
+}
+
+.bk-owe .bk-head b { font-size: 20px; letter-spacing: -0.02em; }
+.bk-owe ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 6px 22px; margin: 10px 0 0; padding: 0; list-style: none; }
+.bk-owe li button { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; background: none; text-align: left; }
+.bk-owe li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: lowercase; font-weight: 300; }
+.bk-owe li b { font-weight: 500; }
+.bk-owe li i { flex: none; width: 100%; height: 5px; border-radius: 3px; background: var(--bk-purple); transform-origin: left; }
+.bk-owe li button:hover span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── Connected banks ───────────────────────────────────────────────────────── */
+.bk-trouble { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--os-bad); }
+.bk > .bk-trouble { margin: -6px 0 16px; }
+.bk-trouble button { padding: 4px 0; border: 0; background: none; font: inherit; font-weight: 500; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.os-dlg-body > p { margin: 0; line-height: 1.55; }
+.bk-quiet, .bk-get p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--os-ink-2); }
+.bk-go { justify-self: start; }
+.bk-get { display: flex; align-items: center; gap: 14px; }
+.bk-get .os-btn { flex: none; gap: 7px; }
+.bk-get p { min-width: 0; }
+.os-field[data-secret] { -webkit-text-security: disc; }
+.bk-checked { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bk-checked p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--os-ink-2); }
+.bk-checked .os-btn { flex: none; }
+.bk-banks { margin: 0; padding: 0; list-style: none; }
+.bk-banks li { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--bk-hair); }
+.bk-banks li:last-child { border-bottom: 1px solid var(--bk-hair); }
+.bk-banks li > span { flex: 1; min-width: 0; }
+.bk-banks strong, .bk-banks em { display: block; overflow-wrap: anywhere; line-height: 1.35; }
+.bk-banks strong { font-weight: 500; }
+.bk-banks em { font-size: 13px; color: var(--os-ink-2); }
+.bk-banks li > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bk-banks li[data-off] > b, .bk-banks li[data-off] strong { font-weight: 400; color: var(--os-ink-2); }
+.bk-switch { position: relative; flex: none; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--bk-track); box-shadow: inset 0 0 0 1px var(--bk-line); transition: background 160ms; }
+.bk-switch::before { content: ""; position: absolute; inset: -8px; }
+.bk-switch i { position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--bk-ink-2); transition: transform 180ms var(--os-ease), background 160ms; }
+.bk-switch[aria-checked="true"] { background: var(--bk-purple); box-shadow: none; }
+.bk-switch[aria-checked="true"] i { transform: translateX(18px); background: var(--bk-card); }
+.bk-real { color: var(--os-ink-2); }
+.bk-real strong { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: var(--os-ink); margin-right: 4px; }
+.bk-ends { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.bk-ends > * { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 500; color: var(--bk-purple); }
+.bk-ends > :hover { text-decoration: underline; text-underline-offset: 3px; }
+.bk-ends > [data-bad] { color: var(--os-bad); }
+.bk-ask { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; }
+.bk-ask p { flex: 1 1 190px; margin: 0; font-size: 14.5px; line-height: 1.5; }
+.bk-ask > div { display: flex; gap: 8px; }
+
+.bk-files > p { margin: 2px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--os-ink-2); }
+.bk-upload { display: flex; gap: 8px; }
+.bk-upload .os-field { min-width: 0; }
+.bk-files ul { margin: 12px 0 0; padding: 0; list-style: none; }
+.bk-files li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--bk-hair); }
+.bk-files li > span { flex: 1; min-width: 0; }
+.bk-files li strong, .bk-files li em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-files li strong { font-weight: 500; }
+.bk-files li em { font-size: 13px; color: var(--os-ink-2); }
+.bk-files li a, .bk-files li button { display: grid; place-items: center; min-height: 36px; padding: 0 11px; border: 0; border-radius: 18px; background: none; font-size: 13.5px; font-weight: 500; color: var(--bk-purple); }
+.bk-files li button { color: var(--os-ink-2); }
+.bk-files li a:hover, .bk-files li button:hover { background: var(--bk-track); }
+.bk-files li button[data-sure] { background: #cf2f2f; color: #fff; }
+
+/* ── Coming in, going out ──────────────────────────────────────────────────── */
+.bk-flow > header { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin: -4px -8px 8px; text-align: center; }
+.bk-flow > header button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bk-purple); }
+.bk-flow > header button:hover:not(:disabled) { background: var(--bk-track); }
+.bk-flow > header button:disabled { opacity: 0.3; }
+.bk-flow > header button:last-child { justify-self: end; }
+.bk-flow > header h2 { color: var(--bk-purple); font-weight: 600; }
+.bk-sums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px; margin: 0; }
+.bk-sums dt { font-size: 13.5px; color: var(--os-ink-2); white-space: nowrap; }
+.bk-sums dd { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 21px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+.bk-sums small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--os-ink-2); }
+.bk-flow [data-kind="income"] { --c: var(--os-in); }
+.bk-flow [data-kind="charge"] { --c: var(--os-out); }
+.bk-key i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
+
+.bk-chart { position: relative; display: flex; height: 184px; margin: 34px -6px 0; }
+/* The scale: the top line is labelled, the rest are read against it. */
+.bk-chart > span { position: absolute; left: 6px; right: 6px; bottom: calc(24px + (100% - 24px) * var(--at)); height: 1px; background: var(--bk-hair); }
+.bk-chart > span em { position: absolute; left: 0; bottom: 3px; font-size: 11.5px; color: var(--os-ink-2); }
+.bk-chart button { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 10px; background: none; }
+.bk-chart button:hover, .bk-chart button[aria-pressed="true"] { background: color-mix(in srgb, var(--bk-purple) 11%, transparent); }
+.bk-chart button > i { position: relative; flex: 1; display: block; }
+.bk-chart button > em { flex: none; height: 24px; line-height: 24px; font-size: 12px; color: var(--os-ink-2); }
+.bk-chart button[aria-pressed="true"] > em { color: var(--os-ink); font-weight: 600; }
+.bk-chart button > i > span { position: absolute; left: 50%; width: min(20px, 56%); transform: translateX(-50%); display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.bk-chart button > i > span[data-kind="income"] { border-radius: 4px 4px 0 0; margin-bottom: 1px; }
+.bk-chart button > i > span[data-kind="charge"] { border-radius: 0 0 4px 4px; margin-top: 1px; }
+.bk-chart b { flex: 1 1 0; min-height: 1px; background: var(--c); }
+.bk-chart b[data-ahead], .bk-key i[data-ahead] { opacity: 0.42; }
+.bk-chart u { position: absolute; left: 0; right: 0; height: 1px; margin-bottom: -0.5px; background: var(--bk-line); }
+.bk-chart button::after {
+  content: attr(data-tip); position: absolute; z-index: 2; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 10px;
+  background: var(--os-dark); color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms;
+}
+.bk-chart button:hover::after, .bk-chart button:focus-visible::after { opacity: 1; }
+/* The first and last few would run out of the card, so theirs open inwards. */
+.bk-chart button:nth-of-type(-n + 3)::after { left: 0; transform: none; }
+.bk-chart button:nth-last-of-type(-n + 3)::after { left: auto; right: 0; transform: none; }
+.bk-key { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12.5px; color: var(--os-ink-2); }
+.bk-key i:not(:first-child) { margin-left: 10px; }
+.bk-key i[data-ahead] { background: var(--os-in); }
+
+.bk-lines { margin: 14px 0 0; padding: 0; list-style: none; }
+.bk-lines li { border-top: 1px solid var(--bk-hair); }
+.bk-lines li > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 7px 0; border: 0; background: none; text-align: left; }
+.bk-lines li > button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.bk-sums .money-disc { width: 27px; height: 27px; }
+.bk-lines .money-disc { width: 34px; height: 34px; }
+.bk-lines li > * > span { flex: 1; min-width: 0; }
+.bk-lines strong, .bk-lines em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-lines strong { font-weight: 500; }
+.bk-lines em { font-size: 13px; color: var(--os-ink-2); }
+.bk-lines li > * > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bk-lines li > * > b[data-missing] { font-size: 13.5px; font-weight: 500; color: var(--bk-purple); }
+.bk-flow > footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.bk-flow > footer p { margin: 0; font-size: 13px; color: var(--os-ink-2); }
+
+.os-phone .bk { padding: 16px 14px 24px; }

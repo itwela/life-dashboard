@@ -17,7 +17,7 @@ export default clerkMiddleware(async (auth, req) => {
 export const config = {
   matcher: [
     // Run on everything except Next internals and static files
-    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpg|jpeg|gif|png|svg|ico|webp|woff2?|ttf|eot)).*)",
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpg|jpeg|gif|png|svg|ico|webp|avif|woff2?|ttf|eot)).*)",
     "/(api|trpc)(.*)",
   ],
 };

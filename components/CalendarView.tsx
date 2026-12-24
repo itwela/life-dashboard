@@ -1,13 +1,18 @@
 // components/CalendarView.tsx
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import "./calendar/calendar.css";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Plus, Smile, X } from "lucide-react";
+import { formatDollars, share } from "@/app/dashboard/components/bank/logic";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
-import { X, ChevronLeft, ChevronRight, Plus, Trash2, Check, Smile, ExternalLink, Minus } from "lucide-react";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { bareTitle, eventStatus, isOpen, moneyByMonth, moneyOf } from "@/convex/calendarLogic";
+import { byClock, dayTotals, openFirst, linkName, signedAmount, splitPrice, timeBeside } from "./calendar/logic";
+import { ItemDetails, KindPicker, Outcomes, StatusBox, StatusIcon, type Kind } from "./calendar/parts";
+import { Cash, MoneyDisc, MoneyHud } from "./money/Money";
 
-const ACCENT = "#d8323d";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function fmt(y: number, m: number, d: number) {
@@ -35,39 +40,41 @@ function coversDate(e: EvLike, date: string) {
   return e.date === date;
 }
 
-type EvStatus = "todo" | "in_progress" | "done";
-function statusOf(e: { status?: EvStatus | string; done?: boolean }): EvStatus {
-  if (e.status === "todo" || e.status === "in_progress" || e.status === "done") return e.status;
-  return e.done ? "done" : "todo";
-}
-const NEXT_STATUS: Record<EvStatus, EvStatus> = { todo: "in_progress", in_progress: "done", done: "todo" };
-const STATUS_RANK: Record<EvStatus, number> = { todo: 0, in_progress: 1, done: 2 };
+const ADD_HINT: Record<Kind, string> = { event: "Add to this day", income: "Like Logo job $200", charge: "Like Phone bill $45" };
+interface NewItem { date: string; raw: string; kind: Kind }
 
 type DragPayload =
   | { kind: "event"; id: Id<"calendarEvents"> }
   | { kind: "todo"; title: string };
 
-export default function CalendarView({
-  onCheckIn,
-}: {
-  onCheckIn?: (date: string) => void;
-}) {
+interface Props {
+  /** Jobs and bills. */
+  rules: Doc<"moneyRules">[];
+  openBank: () => void;
+  onCheckIn: () => void;
+}
+
+export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
   const events = useQuery(api.dashboard.getCalendarEvents, {}) ?? [];
   const todos = useQuery(api.dashboard.getTodos, {}) ?? [];
   const addEvent = useMutation(api.dashboard.addCalendarEvent);
   const deleteEvent = useMutation(api.dashboard.deleteCalendarEvent);
   const updateEvent = useMutation(api.dashboard.updateCalendarEvent);
   const setStatus = useMutation(api.dashboard.setCalendarEventStatus);
+  const paused = useQuery(api.memberData.getPausedSeries, {}) ?? [];
+  const setSeriesActive = useMutation(api.memberData.setRecurringActive);
+  const fillSeries = useMutation(api.memberData.materializeRecurring);
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [selected, setSelected] = useState<string>(fmt(now.getFullYear(), now.getMonth(), now.getDate()));
   const [newTitle, setNewTitle] = useState("");
+  const [newKind, setNewKind] = useState<Kind>("event");
   // Enter and the button both add; one press at a time, or the event is saved twice.
   const adding = useRef(false);
   // Events that did not save, each with its own day.
-  const [unsaved, setUnsaved] = useState<{ date: string; raw: string }[]>([]);
+  const [unsaved, setUnsaved] = useState<NewItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragPayload | null>(null);
@@ -75,14 +82,11 @@ export default function CalendarView({
   const [editText, setEditText] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
+  /** The item with its details open. */
+  const [opened, setOpened] = useState<Id<"calendarEvents"> | null>(null);
+  /** What a button on an item could not save. */
+  const [failed, setFailed] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: Id<"calendarEvents">; title: string } | null>(null);
-
-  const textMain = "text-[var(--os-ink)]";
-  const text40 = "text-[var(--os-ink-2)]";
-  const text60 = "text-[var(--os-ink-2)]";
-  const rowFill = "var(--os-card)";
-  const rowBorder = "1px solid var(--os-line)";
-  const mutedText = "var(--os-ink-2)";
 
   // Single-day events keyed by their day (desktop in-cell chips). Multi-day events
   // are drawn separately as spanning bars, so they're excluded here to avoid double-render.
@@ -106,11 +110,6 @@ export default function CalendarView({
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
   while (cells.length % 7 !== 0) cells.push(null);
-
-  // Spanning-bar layout constants (px). Bars float in a per-week overlay below the day number.
-  const BAR_H = 18;
-  const BAR_TOP = 22;
-  const DAY_NUM_H = 16;
 
   // Chunk the flat cell list into week rows so bars can be laid out and wrapped per week.
   const weeks: (number | null)[][] = [];
@@ -166,9 +165,15 @@ export default function CalendarView({
 
   const openTodos = [...todos].filter((t) => !t.done).slice(0, 40);
 
-  const selectedEvents = events.filter((e) => coversDate(e, selected)).slice().sort(
-    (a, b) => STATUS_RANK[statusOf(a)] - STATUS_RANK[statusOf(b)] || a.title.localeCompare(b.title)
-  );
+  const selectedEvents = byClock(eventsOn(selected));
+  const worth = (e: Doc<"calendarEvents">) => moneyOf(e, rules);
+  const months = useMemo(() => moneyByMonth(events, rules, todayStr), [events, rules, todayStr]);
+  const thisMonth = months.find((m) => m.month === fmt(year, month, 1).slice(0, 7));
+  const monthTotals = (["income", "charge"] as const).map((kind) => {
+    const { soFar, ahead } = thisMonth?.[kind] ?? { soFar: 0, ahead: 0 };
+    const amount = soFar + ahead;
+    return { of: kind, worth: amount, amount: signedAmount({ kind, amount }, true), full: share(soFar, amount), says: `${kind === "income" ? "In" : "Out"} this month${ahead > 0 ? `, ${formatDollars(Math.round(soFar))} so far` : ""}` };
+  }).filter((t) => t.worth > 0);
   const selectedLabel = new Date(selected + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -180,24 +185,40 @@ export default function CalendarView({
     if (!raw || adding.current) return;
     // Cleared at once, so the next thing typed starts fresh.
     setNewTitle("");
-    return saveNew(selected, raw);
+    setNewKind("event");
+    return saveNew({ date: selected, raw, kind: newKind });
   };
 
-  const saveNew = async (date: string, raw: string) => {
+  const saveNew = async (item: NewItem) => {
     if (adding.current) return;
     adding.current = true;
     setSaving(true);
+    const { date, raw, kind } = item;
     // Pull a pasted URL out of the text so it becomes a clickable link on the event.
-    const urlMatch = raw.match(/https?:\/\/\S+/);
-    const link = urlMatch ? urlMatch[0] : undefined;
-    const title = (link ? raw.replace(link, "").trim() : raw).replace(/\s+/g, " ") || "Link";
+    const link = raw.match(/https?:\/\/\S+/)?.[0];
+    const text = (link ? raw.replace(link, "") : raw).replace(/\s+/g, " ").trim();
     try {
-      await addEvent({ date, title, note: link ? raw : undefined, link });
+      if (kind === "event") {
+        await addEvent({ date, title: text || "Link", link });
+      } else {
+        const { title, amount } = splitPrice(text);
+        await addEvent({ date, title: title || (kind === "income" ? "Income" : "Charge"), link, money: { kind, amount } });
+      }
     } catch {
-      setUnsaved((list) => [...list, { date, raw }]);
+      setUnsaved((list) => [...list, item]);
     } finally {
       adding.current = false;
       setSaving(false);
+    }
+  };
+
+  /** Runs a button's save, and says so when it didn't go through. */
+  const keep = async (work: () => Promise<unknown>) => {
+    setFailed(false);
+    try {
+      await work();
+    } catch {
+      setFailed(true);
     }
   };
 
@@ -298,226 +319,120 @@ export default function CalendarView({
   });
 
   return (
-    <div className="relative flex-1 min-h-0 w-full p-3 sm:p-5 flex flex-col overflow-hidden">
-        {/* Month, and how to move around it */}
-        <div className="shrink-0 flex items-center gap-2 mb-4">
-          <div className="flex-1 min-w-0">
-            <h2 className={`text-xl sm:text-2xl font-semibold truncate ${textMain}`}>{monthName}</h2>
-            <p className={`text-sm hidden lg:block ${text40}`}>Drag a to-do onto a day, drag an event to move it, click an event to edit.</p>
-          </div>
-          {onCheckIn && (
-            <button
-              onClick={() => onCheckIn(selected)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold shrink-0"
-              style={{ border: rowBorder, color: mutedText }}
-              title="Mood check-in for the selected day"
-            >
-              <Smile size={15} /> <span className="hidden sm:inline">Check-in</span>
-            </button>
-          )}
-          <button onClick={() => nav(-1)} className="p-2 sm:p-2.5 rounded-xl shrink-0" style={{ border: rowBorder, color: mutedText }}>
-            <ChevronLeft size={17} />
+    <div className="cal">
+      <header className="cal-head">
+        <h2>{monthName}</h2>
+        <button type="button" className="cal-step" onClick={() => nav(-1)} aria-label="Earlier month"><ChevronLeft size={18} /></button>
+        <button type="button" className="cal-step" onClick={() => nav(1)} aria-label="Later month"><ChevronRight size={18} /></button>
+        {monthTotals.length > 0 && (
+          <button type="button" className="cal-totals" onClick={openBank} title="Money this month. Bank has every month.">
+            <MoneyHud rows={monthTotals} />
           </button>
-          <button onClick={() => nav(1)} className="p-2 sm:p-2.5 rounded-xl shrink-0" style={{ border: rowBorder, color: mutedText }}>
-            <ChevronRight size={17} />
-          </button>
-        </div>
+        )}
+        <button type="button" className="cal-check" onClick={onCheckIn} aria-label="Check in"><Smile size={17} /><span>Check in</span></button>
+      </header>
 
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4 md:gap-5 overflow-x-hidden overflow-y-auto md:overflow-hidden">
-          {/* Todo drag source */}
-          <div className="w-36 xl:w-48 2xl:w-60 shrink-0 hidden md:flex flex-col">
-            <p className={`text-sm font-bold uppercase tracking-wide mb-3 ${text40}`}>To-do</p>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
-              {openTodos.length === 0 ? (
-                <p className={`text-base ${text40}`}>No open todos.</p>
-              ) : (
-                openTodos.map((t) => (
-                  <div
-                    key={t._id}
-                    draggable
-                    onDragStart={() => setDrag({ kind: "todo", title: t.text })}
-                    onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                    className="px-3 py-2.5 rounded-lg text-sm leading-snug cursor-grab active:cursor-grabbing"
-                    style={{ background: rowFill, border: rowBorder, color: "var(--os-ink)" }}
-                    title={t.text}
-                  >
-                    <span className="line-clamp-2">{t.text}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+      <div className="cal-body">
+        <section className="cal-todos">
+          <h3>To-do</h3>
+          <p>{openTodos.length === 0 ? "Nothing open." : "Drag one onto a day."}</p>
+          <ul>
+            {openTodos.map((t) => (
+              <li key={t._id} draggable onDragStart={() => setDrag({ kind: "todo", title: t.text })} onDragEnd={() => { setDrag(null); setDragOver(null); }} title={t.text}><span>{t.text}</span></li>
+            ))}
+          </ul>
+        </section>
 
-          {/* Month grid */}
-          <div className="md:flex-[2] min-w-0 flex flex-col shrink-0 h-[46vh] md:h-auto">
-            <div className="grid grid-cols-7 mb-1.5">
-              {WEEKDAYS.map((w) => (
-                <div key={w} className={`text-center text-[10px] sm:text-[11px] font-semibold py-1 ${text40}`}>{w}</div>
-              ))}
-            </div>
-            <div className="flex flex-col gap-1 sm:gap-1.5 flex-1 min-h-0">
-              {weeks.map((week, wi) => {
-                const segs = weekSegments[wi];
-                const lanes = weekLaneCount[wi];
-                // Reserve vertical room in each cell below the day number so single-day
-                // chips don't sit under the floating bars.
-                const spacerH = lanes > 0 ? BAR_TOP - DAY_NUM_H + lanes * BAR_H : 0;
-                return (
-                  <div key={wi} className="relative grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-h-0">
-                    {week.map((day, di) => {
-                      const i = wi * 7 + di;
-                      if (day === null) return <div key={i} />;
-                      const date = fmt(year, month, day);
-                      const singleEvents = singleByDate.get(date) ?? [];
-                      const mobileEvents = eventsOn(date);
-                      const isToday = date === todayStr;
-                      const isSelected = date === selected;
-                      const isDragTarget = dragOver === date;
-                      return (
-                        <div
-                          key={i}
-                          onClick={() => setSelected(date)}
-                          onDragOver={(e) => { e.preventDefault(); if (dragOver !== date) setDragOver(date); }}
-                          onDragLeave={() => setDragOver((prev) => (prev === date ? null : prev))}
-                          onDrop={() => dropOnDay(date)}
-                          className="rounded-lg sm:rounded-xl p-1 sm:p-1.5 text-left flex flex-col overflow-hidden transition-colors cursor-pointer"
-                          style={{
-                            background: isDragTarget ? `color-mix(in srgb, ${ACCENT} 20%, transparent)` : isSelected ? `color-mix(in srgb, ${ACCENT} 12%, transparent)` : rowFill,
-                            border: isToday
-                              ? `1.5px solid ${ACCENT}`
-                              : isDragTarget
-                                ? `1.5px dashed ${ACCENT}`
-                                : isSelected
-                                  ? `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)`
-                                  : rowBorder,
-                          }}
-                        >
-                          <span
-                            className="shrink-0 flex items-baseline justify-between text-[11px] sm:text-[12px] font-bold mb-0.5"
-                            style={{ color: isToday ? ACCENT : "var(--os-ink)" }}
-                          >
-                            {day}
-                            {/* The whole day's count, so a short cell never hides that there is more. */}
-                            {mobileEvents.length > 2 && <small className={`hidden md:inline text-[10px] font-medium ${text40}`} title={`${mobileEvents.length} events`}>{mobileEvents.length}</small>}
-                          </span>
-                          {/* Reserve space for the spanning bars floating in the week overlay (desktop) */}
-                          {spacerH > 0 && <div className="hidden md:block shrink-0" style={{ height: spacerH }} />}
-                          {/* Mobile: compact dots — includes multi-day events (no overlay on mobile) */}
-                          {mobileEvents.length > 0 && (
-                            <div className="flex md:hidden flex-wrap gap-0.5 mt-auto">
-                              {mobileEvents.slice(0, 4).map((e) => {
-                                const st = statusOf(e);
-                                return (
-                                <span
-                                  key={e._id}
-                                  className="w-1.5 h-1.5 rounded-full"
-                                  style={{ background: st === "in_progress" ? "var(--os-warn)" : st === "done" ? ("var(--os-ink-2)") : e.source === "manual" ? "var(--os-good)" : ACCENT }}
-                                />
-                                );
-                              })}
-                            </div>
-                          )}
-                          {/* Desktop: full text chips for single-day events only */}
-                          <div className="hidden md:flex flex-col gap-0.5 min-h-0 overflow-hidden">
-                            {singleEvents.slice(0, 6).map((e) => {
-                              const st = statusOf(e);
-                              return (
-                              <span
-                                key={e._id}
-                                draggable
-                                onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
-                                onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                                className="shrink-0 text-[10px] leading-tight px-1 py-0.5 rounded truncate cursor-grab active:cursor-grabbing"
-                                style={{
-                                  background: st === "done" ? ("var(--os-card-2)") : st === "in_progress" ? "rgba(234,179,8,0.18)" : e.source === "manual" ? "rgba(52,211,153,0.18)" : "rgba(56,189,248,0.16)",
-                                  color: st === "done" ? ("var(--os-ink-2)") : st === "in_progress" ? "var(--os-warn)" : e.source === "manual" ? "var(--os-good)" : ACCENT,
-                                  textDecoration: st === "done" ? "line-through" : undefined,
-                                }}
-                                title={e.note || e.title}
-                              >
-                                {e.title}
-                              </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {/* Desktop spanning-bar overlay — same 7-col grid geometry so bars align to day columns */}
-                    {segs.length > 0 && (
-                      <div className="hidden md:grid grid-cols-7 gap-1 sm:gap-1.5 absolute inset-0 pointer-events-none">
-                        {segs.map((seg) => {
-                          const e = seg.event;
-                          const st = statusOf(e);
-                          return (
-                            <div
-                              key={seg.key}
-                              className="text-[10px] leading-tight px-1.5 flex items-center overflow-hidden whitespace-nowrap font-medium"
-                              style={{
-                                gridColumn: `${seg.startCol + 1} / span ${seg.span}`,
-                                gridRow: 1,
-                                marginTop: BAR_TOP + seg.lane * BAR_H,
-                                marginLeft: seg.leftRound ? 2 : 0,
-                                marginRight: seg.rightRound ? 2 : 0,
-                                height: BAR_H - 3,
-                                background: st === "done" ? ("var(--os-card-2)") : st === "in_progress" ? "rgba(234,179,8,0.22)" : e.source === "manual" ? "rgba(52,211,153,0.22)" : "rgba(56,189,248,0.20)",
-                                color: st === "done" ? ("var(--os-ink-2)") : st === "in_progress" ? "var(--os-warn)" : e.source === "manual" ? "var(--os-good)" : ACCENT,
-                                borderTopLeftRadius: seg.leftRound ? 5 : 0,
-                                borderBottomLeftRadius: seg.leftRound ? 5 : 0,
-                                borderTopRightRadius: seg.rightRound ? 5 : 0,
-                                borderBottomRightRadius: seg.rightRound ? 5 : 0,
-                                textDecoration: st === "done" ? "line-through" : undefined,
-                              }}
-                              title={e.note || e.title}
-                            >
-                              {seg.leftRound ? `${e.title}` : ""}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Day panel */}
-          <div className="w-full md:w-56 xl:w-64 2xl:w-80 shrink-0 flex flex-col min-h-0 md:min-h-full">
-            <p className={`text-base sm:text-lg font-bold mb-3 ${textMain}`}>{selectedLabel}</p>
-            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-2.5 md:pr-1">
-              {selectedEvents.length === 0 ? (
-                <p className={`text-base ${text40} py-3`}>Nothing scheduled. Drag a todo here or add one below.</p>
-              ) : (
-                selectedEvents.map((e) => {
-                  const draggableCard = editingId !== e._id && editingNoteId !== e._id;
-                  const st = statusOf(e);
+        <section className="cal-month">
+          <div className="cal-names">{WEEKDAYS.map((w) => <span key={w}>{w}</span>)}</div>
+          <div className="cal-weeks">
+            {weeks.map((week, wi) => (
+              // Multi-day bars float over the week, so its days leave them room.
+              <div key={wi} className="cal-week" style={{ ["--lanes" as string]: weekLaneCount[wi] }}>
+                {week.map((day, di) => {
+                  if (day === null) return <span key={di} />;
+                  const date = fmt(year, month, day);
+                  const all = openFirst(eventsOn(date));
+                  const money = dayTotals(all.map(worth));
                   return (
-                  <div
-                    key={e._id}
-                    draggable={draggableCard}
-                    onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
-                    onDragEnd={() => { setDrag(null); setDragOver(null); }}
-                    className={`group flex items-start gap-2.5 px-3 py-3 rounded-lg ${draggableCard ? "cursor-grab active:cursor-grabbing" : ""}`}
-                    style={{ background: rowFill, border: rowBorder, opacity: e.done ? 0.6 : 1 }}
-                    title={draggableCard ? "Drag onto any day to move it there" : undefined}
-                  >
-                    <button
-                      className="mt-0.5 w-5 h-5 rounded-md shrink-0 flex items-center justify-center transition-colors"
-                      title={st === "todo" ? "Mark in progress" : st === "in_progress" ? "Mark done" : "Mark not started"}
-                      onClick={() => setStatus({ id: e._id, status: NEXT_STATUS[st] })}
-                      style={{
-                        background: st === "done" ? "var(--os-good)" : st === "in_progress" ? "var(--os-warn)" : "transparent",
-                        border: `1.5px solid ${st === "done" ? "var(--os-good)" : st === "in_progress" ? "var(--os-warn)" : ("var(--os-ink-2)")}`,
-                        color: "#fff",
-                      }}
+                    <div
+                      key={di}
+                      className="cal-day"
+                      data-today={date === todayStr || undefined}
+                      data-picked={date === selected || undefined}
+                      data-over={dragOver === date || undefined}
+                      onClick={() => setSelected(date)}
+                      onDragOver={(e) => { e.preventDefault(); if (dragOver !== date) setDragOver(date); }}
+                      onDragLeave={() => setDragOver((prev) => (prev === date ? null : prev))}
+                      onDrop={() => dropOnDay(date)}
                     >
-                      {st === "done" ? <Check size={13} /> : st === "in_progress" ? <Minus size={13} /> : null}
-                    </button>
-                    <div className="min-w-0 flex-1">
+                      <button type="button" aria-pressed={date === selected} aria-label={`${new Date(year, month, day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${all.length === 1 ? "1 item" : `${all.length} items`}`}>
+                        <b>{day}</b>
+                        {/* The whole day's count, so a short day never hides that there is more. */}
+                        {all.length > 2 && <small>{all.length}</small>}
+                      </button>
+                      <span className="cal-cash">{money.map((m) => <span key={m.kind} data-kind={m.kind}>{signedAmount(m, true)}</span>)}</span>
+                      <span className="cal-dots">{all.slice(0, 4).map((e) => <i key={e._id} data-kind={worth(e)?.kind} data-settled={!isOpen(e) || undefined} />)}</span>
+                      <div className="cal-chips">
+                        {openFirst(singleByDate.get(date) ?? []).map((e) => (
+                          <Chip key={e._id} event={e} money={worth(e)} onDragStart={() => setDrag({ kind: "event", id: e._id })} onDragEnd={() => { setDrag(null); setDragOver(null); }} />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+                {weekSegments[wi].length > 0 && (
+                  <div className="cal-spans">
+                    {weekSegments[wi].map((seg) => (
+                      <Chip key={seg.key} event={seg.event} money={worth(seg.event)} style={{ gridColumn: `${seg.startCol + 1} / span ${seg.span}`, gridRow: 1, ["--lane" as string]: seg.lane }} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="cal-panel">
+          <header>
+            <h3>{selectedLabel}</h3>
+            {/* With one amount the total would only say it twice. */}
+            {selectedEvents.filter((e) => worth(e)?.counts && worth(e)?.amount).length > 1 && <p>{dayTotals(selectedEvents.map(worth)).map((m) => <Cash key={m.kind}>{signedAmount(m)}</Cash>)}</p>}
+          </header>
+          <div className="cal-list">
+            {selectedEvents.length === 0 && <p className="cal-none">Nothing planned.</p>}
+            {selectedEvents.map((e) => {
+              const status = eventStatus(e);
+              const money = worth(e);
+              const known = moneyOf({ ...e, money: undefined }, rules);
+              const link = linkName(e.link);
+              const isOpened = opened === e._id;
+              const still = editingId !== e._id && editingNoteId !== e._id && !isOpened;
+              const mark = (next: typeof status) => void keep(() => setStatus({ id: e._id, status: next }));
+              const editNote = () => { setEditingNoteId(e._id); setNoteText(openWith(e._id, "note", draftOf(e._id, "note") ?? e.note ?? "")); };
+              const facts = [
+                timeBeside(e),
+                money?.hours !== undefined && money.rate !== undefined && `${money.hours} hour${money.hours === 1 ? "" : "s"} at ${formatDollars(money.rate)}`,
+                isMultiDay(e) && `until ${new Date(`${e.endDate}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+              ].filter(Boolean).join(", ");
+              return (
+                <article
+                  key={e._id}
+                  className="cal-item"
+                  data-status={status}
+                  data-settled={!isOpen(e) || undefined}
+                  draggable={still}
+                  onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
+                  onDragEnd={() => { setDrag(null); setDragOver(null); }}
+                >
+                  <StatusBox status={status} set={mark} />
+                  <div>
+                    <div className="cal-top">
                       {editingId === e._id ? (
                         <input
                           autoFocus
+                          className="cal-edit"
+                          aria-label="Title"
                           value={editText}
                           onChange={(ev) => setEditText(ev.target.value)}
                           onKeyDown={(ev) => {
@@ -525,141 +440,85 @@ export default function CalendarView({
                             if (ev.key === "Escape") setEditingId(null);
                           }}
                           onBlur={() => saveEdit(e._id, openedAs(e._id, "title"))}
-                          className={`w-full px-2 py-1.5 rounded text-sm outline-none ${textMain}`}
-                          style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
                         />
                       ) : (
-                        <p
-                          className={`text-[15px] font-medium leading-snug cursor-text [overflow-wrap:anywhere] ${textMain}`}
-                          onClick={() => { setEditingId(e._id); setEditText(openWith(e._id, "title", draftOf(e._id, "title") ?? e.title)); }}
-                          title="Click to edit"
-                          style={{ textDecoration: e.done ? "line-through" : undefined }}
-                        >
-                          {e.title}
-                        </p>
+                        <p onClick={() => { setEditingId(e._id); setEditText(openWith(e._id, "title", draftOf(e._id, "title") ?? e.title)); }} title="Click to edit">{timeBeside(e) ? bareTitle(e.title) : e.title}</p>
                       )}
-                      {editingNoteId === e._id ? (
-                        <textarea
-                          autoFocus
-                          value={noteText}
-                          onChange={(ev) => setNoteText(ev.target.value)}
-                          onKeyDown={(ev) => {
-                            if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id, openedAs(e._id, "note")); }
-                            if (ev.key === "Escape") setEditingNoteId(null);
-                          }}
-                          onBlur={() => saveNote(e._id, openedAs(e._id, "note"))}
-                          rows={2}
-                          placeholder="Add a note…"
-                          className={`w-full mt-1 px-2 py-1.5 rounded text-sm outline-none resize-none ${textMain}`}
-                          style={{ background: "var(--os-card-2)", border: `1px solid color-mix(in srgb, ${ACCENT} 40%, transparent)` }}
-                        />
-                      ) : e.note && e.note !== e.title ? (
-                        <p
-                          className={`text-sm mt-1 leading-snug cursor-text [overflow-wrap:anywhere] ${text60}`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(e._id, "note", draftOf(e._id, "note") ?? (e.note || ""))); }}
-                          title="Click to edit note"
-                        >
-                          {e.note}
-                        </p>
-                      ) : (
-                        <button
-                          className={`text-xs mt-1 ${text40} hover:underline`}
-                          onClick={() => { setEditingNoteId(e._id); setNoteText(openWith(e._id, "note", draftOf(e._id, "note") ?? "")); }}
-                        >
-                          + add note
+                      {money && (
+                        <button type="button" className="cal-worth" data-kind={money.kind} data-off={!money.counts || undefined} data-ask={money.amount === null || undefined} onClick={() => setOpened(isOpened ? null : e._id)} title={money.kind === "income" ? "Income" : "Charge"}>
+                          {money.amount === null ? <b>Add amount</b> : <Cash>{signedAmount(money)}</Cash>}<MoneyDisc of={money.kind} />
                         </button>
                       )}
-                      {e.link && /^https?:\/\//i.test(e.link) && (
-                        <a
-                          href={e.link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(ev) => ev.stopPropagation()}
-                          className="inline-flex items-center gap-1 text-sm mt-1.5 font-medium hover:underline"
-                          style={{ color: ACCENT }}
-                        >
-                          <ExternalLink size={13} /> Open link
-                        </a>
-                      )}
-                      {/* Multi-day span: set an end date to draw this as a bar across days */}
-                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <span className={`text-[11px] ${text40}`}>{isMultiDay(e) ? "ends" : "spans to"}</span>
-                        <input
-                          type="date"
-                          value={e.endDate ?? ""}
-                          min={e.date}
-                          onClick={(ev) => ev.stopPropagation()}
-                          onChange={(ev) => {
-                            const value = ev.target.value;
-                            // "" clears the span. An end before the start is clamped up to the start.
-                            const endDate = value && value < e.date ? e.date : value;
-                            updateEvent({ id: e._id, endDate });
-                          }}
-                          className="text-[11px] px-1.5 py-0.5 rounded outline-none"
-                          style={{ background: "var(--os-card-2)", border: rowBorder, color: mutedText }}
-                        />
-                        {isMultiDay(e) && (
-                          <button
-                            className={`text-[11px] ${text40} hover:underline`}
-                            onClick={() => updateEvent({ id: e._id, endDate: "" })}
-                            title="Make it a single-day event again"
-                          >
-                            clear
-                          </button>
-                        )}
-                      </div>
-                      <p className={`text-[11px] uppercase tracking-wide mt-1.5 ${text40}`}>
-                        {e.source === "manual" ? "added" : "from vault"}
-                        {st === "in_progress" && <span style={{ color: "var(--os-warn)" }}> · in progress</span>}
-                      </p>
                     </div>
-                    <div className="flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
-                      {editingId === e._id ? (
-                        <button onMouseDown={(ev) => ev.preventDefault()} onClick={() => saveEdit(e._id, openedAs(e._id, "title"))} style={{ color: "var(--os-good)" }} title="Save">
-                          <Check size={15} />
-                        </button>
-                      ) : null}
-                      <button
-                        style={{ color: mutedText }}
-                        title="Delete"
-                        onClick={() => setPendingDelete({ id: e._id, title: e.title })}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                    {facts && <p className="cal-facts">{facts}</p>}
+                    {editingNoteId === e._id ? (
+                      <textarea
+                        autoFocus
+                        className="cal-edit"
+                        aria-label="Note"
+                        rows={3}
+                        placeholder="Add a note"
+                        value={noteText}
+                        onChange={(ev) => setNoteText(ev.target.value)}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); saveNote(e._id, openedAs(e._id, "note")); }
+                          if (ev.key === "Escape") setEditingNoteId(null);
+                        }}
+                        onBlur={() => saveNote(e._id, openedAs(e._id, "note"))}
+                      />
+                    ) : e.note && e.note !== e.title ? (
+                      <p className="cal-note" onClick={editNote} title="Click to edit">{e.note}</p>
+                    ) : null}
+                    {link && <a className="cal-link" href={e.link} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />{link}</a>}
                   </div>
-                  );
-                })
-              )}
+                  <div className="cal-ends">
+                    <Outcomes status={status} set={mark} />
+                    <button type="button" aria-expanded={isOpened} aria-label="More" title="More" onClick={() => setOpened(isOpened ? null : e._id)}><Ellipsis aria-hidden /></button>
+                  </div>
+                  {isOpened && (
+                    <ItemDetails
+                      event={e} money={money} known={known} openBank={openBank}
+                      saveMoney={(value) => updateEvent({ id: e._id, money: value })}
+                      setEnd={(endDate) => void keep(() => updateEvent({ id: e._id, endDate }))}
+                    >
+                      <button type="button" onClick={editNote}>{e.note ? "Edit note" : "Add a note"}</button>
+                      <button type="button" data-danger onClick={() => setPendingDelete({ id: e._id, title: e.title })}>Delete</button>
+                    </ItemDetails>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="cal-add">
+            <KindPicker value={newKind} pick={setNewKind} />
+            <div className="cal-new">
+              <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submitNew(); }} placeholder={ADD_HINT[newKind]} aria-label="Add to this day" />
+              <button type="button" onClick={submitNew} disabled={saving} aria-label={saving ? "Saving" : "Add to this day"}><Plus size={20} /></button>
             </div>
-            <div className="shrink-0 flex gap-2 mt-3">
-              <input
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") submitNew(); }}
-                placeholder="Add to this day…"
-                className={`flex-1 min-w-0 px-4 py-3 rounded-xl text-base outline-none ${textMain}`}
-                style={{ background: rowFill, border: rowBorder }}
-              />
-              <button onClick={submitNew} disabled={saving} aria-label={saving ? "Saving" : "Add to this day"} className="px-4 rounded-xl flex items-center justify-center disabled:opacity-40" style={{ background: ACCENT, color: "#fff" }}>
-                <Plus size={19} />
-              </button>
-            </div>
-            {saving && <p role="status" className={`text-sm mt-2 ${text60}`}>Saving…</p>}
-            {failedNote && <p role="alert" className="text-sm mt-2" style={{ color: "var(--os-bad)" }}>{failedNote}</p>}
+            {saving && <p role="status" className="cal-say">Saving…</p>}
+            {failed && <p role="alert" className="cal-say">That didn&apos;t save. Try again.</p>}
+            {failedNote && <p role="alert" className="cal-say">{failedNote}</p>}
             {unsaved.map((u, i) => (
-              <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="text-sm mt-2 flex flex-wrap items-center gap-2">
-                <span className="basis-full line-clamp-3 break-all" style={{ color: "var(--os-bad)" }}>Not saved for {u.date}: {u.raw}</span>
-                <button type="button" className="os-btn" disabled={saving} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); saveNew(u.date, u.raw); }}>Try again</button>
-                <button type="button" className="os-btn" data-quiet disabled={!!newTitle} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); setSelected(u.date); setNewTitle(u.raw); }}>Edit</button>
-                <button type="button" aria-label="Forget it" onClick={() => setUnsaved((list) => list.filter((x) => x !== u))}><X size={15} /></button>
+              <div key={`${u.date} ${u.raw} ${i}`} role="alert" className="cal-say">
+                <p>Not saved for {u.date}: {u.raw}</p>
+                <button type="button" className="os-btn" disabled={saving} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); saveNew(u); }}>Try again</button>
+                <button type="button" className="os-btn" data-quiet disabled={!!newTitle} onClick={() => { setUnsaved((list) => list.filter((x) => x !== u)); setSelected(u.date); setNewTitle(u.raw); setNewKind(u.kind); }}>Edit</button>
+                <button type="button" aria-label="Forget it" onClick={() => setUnsaved((list) => list.filter((x) => x !== u))}><X size={16} /></button>
               </div>
             ))}
-            <p className={`text-[11px] mt-2 ${text60}`}>
-              Red came from the vault, green was added or moved here. Your edits to a vault event are kept.
-            </p>
+            {paused.map((s) => (
+              <p key={s._id} className="cal-break">
+                <span>{s.title} is on a break.</span>
+                <button type="button" onClick={() => void keep(async () => {
+                  await setSeriesActive({ id: s._id, active: true, today: todayStr });
+                  await fillSeries({ from: todayStr, to: addDaysStr(todayStr, 364) });
+                })}>Bring it back</button>
+              </p>
+            ))}
           </div>
-        </div>
+        </section>
+      </div>
 
         {/* Delete confirmation */}
         {pendingDelete && (
@@ -678,14 +537,14 @@ export default function CalendarView({
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p className={`text-base font-bold mb-1 ${textMain}`}>Delete this event?</p>
-              <p className={`text-sm mb-4 ${text60}`}>
+              <p className="text-base font-bold mb-1">Delete this event?</p>
+              <p className="text-sm mb-4" style={{ color: "var(--os-ink-2)" }}>
                 &ldquo;{pendingDelete.title}&rdquo; will be removed from the calendar. This can&apos;t be undone.
               </p>
               <div className="flex justify-end gap-2">
                 <button
                   className="px-3.5 py-2 rounded-xl text-sm font-medium"
-                  style={{ border: rowBorder, color: mutedText }}
+                  style={{ border: "1px solid var(--os-line)", color: "var(--os-ink-2)" }}
                   onClick={() => setPendingDelete(null)}
                 >
                   Cancel
@@ -702,5 +561,28 @@ export default function CalendarView({
           </div>
         )}
     </div>
+  );
+}
+
+/** One line in a day of the month: how it ended, what it is, and what it is worth. */
+function Chip({ event, money, style, onDragStart, onDragEnd }: { event: Doc<"calendarEvents">; money: ReturnType<typeof moneyOf>; style?: CSSProperties; onDragStart?: () => void; onDragEnd?: () => void }) {
+  const status = eventStatus(event);
+  return (
+    <span
+      className="cal-chip"
+      style={style}
+      data-status={status}
+      data-kind={money?.kind}
+      data-settled={!isOpen(event) || undefined}
+      data-off={(money && !money.counts) || undefined}
+      draggable={!!onDragStart}
+      onDragStart={(e) => { e.stopPropagation(); onDragStart?.(); }}
+      onDragEnd={onDragEnd}
+      title={event.note ? `${event.title}\n${event.note}` : event.title}
+    >
+      <StatusIcon status={status} />
+      <span>{bareTitle(event.title)}</span>
+      {money && (money.amount === null ? <MoneyDisc of={money.kind} /> : <b>{signedAmount(money, true)}</b>)}
+    </span>
   );
 }

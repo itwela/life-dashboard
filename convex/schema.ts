@@ -1,19 +1,48 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+export const accountKind = v.union(
+  v.literal("checking"),
+  v.literal("savings"),
+  v.literal("investment"),
+  v.literal("debt"),
+  v.literal("other")
+);
+
+/** An account a bank told us about. See `LiveAccount` in bankLogic.ts. */
+export const liveAccount = v.object({
+  key: v.string(),
+  bank: v.string(),
+  name: v.string(),
+  balance: v.number(),
+  at: v.number(),
+  type: accountKind,
+  as: v.optional(accountKind),
+  label: v.optional(v.string()),
+  off: v.optional(v.boolean()),
+});
+
 export default defineSchema({
   accounts: defineTable({
     name: v.string(),
-    type: v.union(
-      v.literal("checking"),
-      v.literal("savings"),
-      v.literal("investment"),
-      v.literal("debt"),
-      v.literal("other")
-    ),
+    type: accountKind,
     balance: v.number(),
     updatedAt: v.number(),
     investmentType: v.optional(v.string()), // e.g. brokerage, 401k, ira, crypto, other
+    removedAt: v.optional(v.number()), // taken off the dashboard; the row stays so it can come back
+  }),
+
+  // ── Connected banks ── one row: the link to SimpleFIN and what it last sent. `access` reads
+  // his balances, so nothing a browser can call may return it (convex/banks.ts).
+  bankLink: defineTable({
+    access: v.string(),
+    connectedAt: v.number(),
+    checks: v.array(v.number()), // when it was asked in the last day
+    checkedAt: v.optional(v.number()), // the last time it answered
+    problems: v.array(v.string()), // what to tell him about the last check
+    lost: v.optional(v.boolean()), // SimpleFIN turned the link off, so it needs a new token
+    accounts: v.array(liveAccount),
+    skipped: v.optional(v.array(v.string())), // what it sent without a balance in dollars
   }),
 
   financeFiles: defineTable({
@@ -159,6 +188,13 @@ export default defineSchema({
     link: v.optional(v.string()), // associated URL (Zoom, portal, scholarship page…)
     done: v.optional(v.boolean()), // completed — stays on the calendar, struck through
     status: v.optional(v.union(v.literal("todo"), v.literal("in_progress"), v.literal("done"))), // 3-state; falls back to `done`
+    // Started but not finished, never started, or called off. Read it through `eventStatus`.
+    outcome: v.optional(v.union(v.literal("didnt_hit"), v.literal("skipped"), v.literal("cancelled"))),
+    // Money set on this one item. Most items get theirs from `moneyRules` instead.
+    money: v.optional(v.object({
+      kind: v.union(v.literal("income"), v.literal("charge"), v.literal("none")),
+      amount: v.optional(v.number()), // dollars; absent = not known yet
+    })),
     // ── Schedule member fields ──
     startTime: v.optional(v.string()), // "HH:MM" 24h. Absent = all-day / untimed event.
     endTime: v.optional(v.string()),   // "HH:MM" 24h. Clamped >= startTime by writers.
@@ -191,9 +227,23 @@ export default defineSchema({
     recurDays: v.array(v.number()), // 0=Sun … 6=Sat
     startDate: v.string(), // "YYYY-MM-DD" — series anchor; never generates before this
     active: v.boolean(),
+    // Weeks it is off the air. Its episodes in them stay stored and are left off the calendar.
+    breaks: v.optional(v.array(v.object({ from: v.string(), to: v.optional(v.string()) }))),
     createdAt: v.number(),
   }).index("by_active", ["active"])
     .index("by_title", ["title"]),
+
+  // ── Jobs and bills ── an item with `match` in its title is a shift at that job, or
+  // that bill. Amounts live here and never in the code: the repository is public.
+  moneyRules: defineTable({
+    kind: v.union(v.literal("income"), v.literal("charge")),
+    name: v.string(),
+    match: v.string(),
+    amount: v.optional(v.number()), // dollars per hour or per item; absent = not known yet
+    per: v.union(v.literal("hour"), v.literal("item")),
+    from: v.optional(v.string()), // "YYYY-MM-DD" this amount starts, for a raise or a new price
+    createdAt: v.number(),
+  }),
 
   checkIns: defineTable({
     date: v.string(), // "YYYY-MM-DD"

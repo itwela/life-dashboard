@@ -10,6 +10,8 @@ const headers = [
 ];
 
 const nextConfig: NextConfig = {
+  // The badge sits in the bottom left corner, right on top of the desktop's start button.
+  devIndicators: false,
   poweredByHeader: false,
   // Nothing here uses next/image, so its resizing endpoint stays off.
   images: { unoptimized: true },

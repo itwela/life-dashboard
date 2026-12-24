@@ -1,0 +1,17 @@
+/* Money as the game shows it: chunky numbers beside a dark disc. */
+.cash {
+  font-family: var(--font-num), var(--font-ui), sans-serif; font-weight: 400; letter-spacing: 0; white-space: nowrap;
+  color: #fff; -webkit-text-stroke: 0.115em #07080d; paint-order: stroke fill;
+  filter: drop-shadow(0 0.05em 0.06em rgba(7, 8, 13, 0.32));
+}
+
+.money-disc { display: block; flex: none; width: 1.5em; height: 1.5em; }
+.money-track, .money-arc { fill: none; stroke-width: 2.7; }
+.money-track { stroke: #5a6371; }
+.money-arc { stroke: #a3e8a0; transform: rotate(-90deg); transform-origin: center; transition: stroke-dasharray 500ms var(--os-ease); }
+[data-of="bank"] > .money-arc { stroke: #cb98ff; }
+
+.money-hud { display: grid; justify-items: end; gap: 1px; }
+.money-hud > span { display: flex; align-items: center; gap: 8px; }
+.money-hud .cash { font-size: 25px; line-height: 1.2; }
+.money-hud .money-disc { width: 30px; height: 30px; }

@@ -485,7 +485,6 @@ describe("the assistant", () => {
     modelSays(JSON.stringify({ actions: [
       { action: "add_workout", payload: { exerciseType: "Run", duration: 30, notes: null } },
       { action: "add_book", payload: { title: "C", author: "D", status: "completed" } },
-      { action: "add_content", payload: { title: "E", platform: "YouTube", type: "video", status: "idea" } },
       { action: "add_project", payload: { name: "F", status: "active", revenue: 120, description: null } },
       { action: "set_school_progress", payload: { totalCU: 120, earnedCU: 30, activeCount: 2, termsCompleted: 2, termsTotal: 8 } },
       { action: "add_missed_day", payload: { date: 1_800_000_000_000 } },
@@ -497,6 +496,13 @@ describe("the assistant", () => {
     expect(all).not.toMatch(/couldn't|didn't/);
     expect(all).toContain("Added Ally (savings): $10");
     expect(all).toContain("Added Fidelity (ira): $5");
+  });
+
+  test("content posts are gone from what it can add", async () => {
+    const { owner } = setup();
+    modelSays(JSON.stringify({ actions: [{ action: "add_content", payload: { title: "E", platform: "YouTube", type: "video", status: "idea" } }] }));
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Added content");
+    expect(await owner.query(api.dashboard.getContentPosts, {})).toEqual([]);
   });
 
   test("an investment with no kind asks when another investment could be it", async () => {

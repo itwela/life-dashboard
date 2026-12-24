@@ -1,0 +1,111 @@
+/* School: the degree as the game's map, with the classes listed beside it. */
+.sch {
+  --map-water: #35a3c9; --map-shallow: #6cc4dd; --map-land: #dde1e9; --map-block: #b9c1d2; --map-lot-0: #8e9cc4; --map-lot-1: #9caacd; --map-lot-2: #8291bb; --map-green: #8fb88a;
+  --map-park: #9cc394; --map-sand: #ecdcae; --map-road: #f3e8b2; --map-road-edge: #c9bd86; --map-fog: #141b39; --map-fog-ink: #8b96ba;
+  --sch-pink: #a61c58;
+  container-type: inline-size; flex: 1 0 auto; display: flex; font-size: 16px;
+}
+.os[data-theme="night"] .sch {
+  --map-water: #14506e; --map-shallow: #1f6b8a; --map-land: #59638a; --map-block: #3a4468; --map-lot-0: #262e4d; --map-lot-1: #2e375a; --map-lot-2: #212844; --map-green: #35604f;
+  --map-park: #2f5a4c; --map-sand: #9a8c5e; --map-road: #cdbd74; --map-road-edge: #7f7446; --map-fog: #0a0e1f; --map-fog-ink: #77819f;
+  --sch-pink: #ff83b3;
+}
+.sch { flex-direction: column; }
+.sch-stage { position: relative; flex: none; height: min(84cqi, 62dvh); overflow: hidden; background: var(--map-fog); container-type: size; }
+
+/* All of the city is always in view. What is drawn past its edges fills the rest. */
+.sch-map > div { position: absolute; left: 50%; top: 50%; width: min(100cqw, 130.4cqh); aspect-ratio: 1200 / 920; transform: translate(-50%, -50%); font-size: clamp(9px, min(1.5cqw, 1.95cqh), 24px); }
+.sch-map svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sch-map polygon, .sch-map path, .sch-mark path { stroke-linejoin: round; }
+.sch-shallow path { fill: var(--map-shallow); stroke: var(--map-shallow); stroke-width: 30; opacity: 0.55; }
+.sch-sea { fill: var(--map-water); }
+.sch-land { fill: var(--map-land); }
+.sch-sand { fill: var(--map-sand); }
+.sch-park { fill: var(--map-park); stroke: var(--map-park); stroke-width: 14; }
+.sch-track ellipse { fill: none; stroke: var(--map-land); stroke-width: 9; }
+.sch-canal { fill: none; stroke: var(--map-water); stroke-width: 22; }
+.sch-lake { fill: var(--map-water); }
+.sch-street { fill: none; stroke: var(--map-land); stroke-width: 8; }
+.sch-road-edge path { fill: none; stroke: var(--map-road-edge); stroke-width: 19; }
+.sch-road path { fill: none; stroke: var(--map-road); stroke-width: 14; }
+.sch-block { fill: var(--map-block); stroke: var(--map-block); stroke-width: 5; }
+.sch-lot { fill: var(--map-lot-0); }
+.sch-lot[data-tone="1"] { fill: var(--map-lot-1); }
+.sch-lot[data-tone="2"] { fill: var(--map-lot-2); }
+.sch-lot[data-tone="3"] { fill: var(--map-green); stroke: var(--map-green); stroke-width: 5; }
+.sch-fog { opacity: 0.94; }
+.sch-fog polygon { fill: var(--map-fog); }
+.sch-hit { fill: transparent; cursor: pointer; }
+.sch-at { fill: rgba(255, 255, 255, 0.16); stroke: #fff; stroke-width: 4; }
+
+.sch-map span { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; }
+.sch-place { font-size: 1.25em; font-weight: 500; color: #fff; text-shadow: 0 0 0.14em #1c2440, 0 0 0.14em #1c2440, 0 0 0.3em #1c2440, 0 0.05em 0.1em #1c2440; }
+.sch-place[data-dark] { color: var(--map-fog-ink); }
+.sch-passed .sch-mark { width: 2.7em; height: auto; }
+.sch-pin { padding: 0.12em 0.42em; border: 0.13em solid #0c1a16; border-radius: 0.45em; background: #8fe694; color: #0c1a16; font-family: var(--font-hud); font-size: 1.3em; line-height: 1.25; font-weight: 700; }
+.sch-pin::after { content: ""; position: absolute; left: 50%; bottom: -0.42em; width: 0.5em; height: 0.5em; border: solid #0c1a16; border-width: 0 0.13em 0.13em 0; background: #8fe694; transform: translateX(-50%) rotate(45deg); }
+/* The one to go after next. */
+.sch-pin[data-next] { z-index: 1; border-color: #fff; background: #c9246c; color: #fff; font-size: 1.55em; box-shadow: 0 0.1em 0.5em rgba(10, 14, 32, 0.45); }
+.sch-pin[data-next]::after { border-color: #fff; background: #c9246c; }
+
+.sch-tip, .sch-missions button { font-family: var(--font-hud); font-size: 17px; line-height: 1.3; font-weight: 600; text-align: left; }
+.sch-tip { position: absolute; z-index: 2; width: 17.5em; padding: 0.7em 0.85em 0.6em; border-radius: 3px; background: rgba(16, 20, 38, 0.95); color: #fff; transform: translate(1.7em, 1.2em); pointer-events: none; }
+.sch-tip[data-left] { transform: translate(calc(-100% - 1.7em), 1.2em); }
+.sch-tip[data-up] { transform: translate(1.7em, calc(-100% - 1.2em)); }
+.sch-tip[data-up][data-left] { transform: translate(calc(-100% - 1.7em), calc(-100% - 1.2em)); }
+/* On a phone it sits along the bottom of the map, where there is room for it. */
+@media (max-width: 1023px) { .sch-map .sch-tip { inset: auto 8px 8px !important; width: auto; transform: none; pointer-events: auto; } }
+.sch-map .sch-tip span { position: static; transform: none; white-space: normal; }
+.sch-tip strong, .sch-missions strong { display: block; font-size: 1.24em; line-height: 1.15; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+.sch-note { display: block; margin-top: 0.4em; font-family: var(--font-ui); font-size: 0.84em; font-weight: 400; line-height: 1.45; opacity: 0.86; }
+.sch-facts { display: block; margin-top: 0.55em; }
+.sch-facts > span { display: flex; justify-content: space-between; gap: 1em; padding: 0.24em 0; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); text-transform: uppercase; }
+.sch-facts b { font-weight: 600; text-align: right; }
+.sch-facts b[data-late] { color: var(--os-bad); }
+.sch-tip .sch-facts b[data-late] { color: #ff9b9b; }
+
+/* ── The list ──────────────────────────────────────────────────────────────── */
+.sch-side { flex: 1; min-width: 0; padding: 20px 18px 28px; }
+.sch-side header > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sch-side h2 { margin: 0; font-size: 1.06em; font-weight: 500; }
+.sch-side header button { min-height: 36px; margin: -6px -8px; padding: 0 10px; border: 0; border-radius: 18px; background: none; color: color-mix(in srgb, var(--os-focus) 78%, var(--os-ink)); font-size: 0.92em; font-weight: 500; }
+.sch-side header button:hover { background: var(--os-line); }
+.sch-side header p { display: flex; align-items: center; gap: 0.75em; margin: 0.5em 0 0.7em; }
+.sch-side header p strong { font-family: var(--font-hud); font-size: 3.5em; line-height: 0.9; font-weight: 700; }
+.sch-side header p span { line-height: 1.45; }
+.sch-side header em { display: block; font-size: 0.9em; color: var(--os-ink-2); }
+.sch-side header i { display: block; height: 0.6em; border-radius: 1em; background: var(--os-line); overflow: hidden; }
+.sch-side header u { display: block; height: 100%; border-radius: inherit; background: var(--sch-pink); transition: width 900ms var(--os-ease); }
+
+.sch-tabs { display: flex; align-items: center; gap: 1.5em; margin: 1.4em 0 0.9em; border-bottom: 1px solid var(--os-line); font-size: 1em; }
+.sch-tabs button { position: relative; display: flex; align-items: baseline; gap: 0.35em; min-height: 46px; padding: 0.5em 0; border: 0; background: none; color: var(--os-ink-2); font-family: var(--font-hud); font-size: 1.42em; line-height: 1.2; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+.sch-tabs em { font-size: 0.72em; font-weight: 600; }
+.sch-tabs button:hover { color: var(--os-ink); }
+.sch-tabs button[aria-pressed="true"] { color: var(--sch-pink); }
+.sch-tabs button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--sch-pink); }
+.sch-tabs .sch-add { display: grid; place-items: center; width: 40px; min-height: 40px; margin-left: auto; padding: 0; border-radius: 50%; color: var(--os-ink); }
+.sch-tabs .sch-add:hover { background: var(--os-line); }
+
+.sch-side ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sch-side li button { width: 100%; border: 0; color: var(--os-ink); text-align: left; }
+.sch-missions button { padding: 0.85em 1em 0.65em; border-radius: 4px; border-top: 3px solid var(--sch-pink) !important; background: var(--os-card); box-shadow: 0 1px 3px rgba(20, 26, 45, 0.12); }
+.sch-missions li:not(:first-child) button { border-top-color: #58b45e !important; }
+.sch-missions button:hover, .sch-rows button:hover { background: var(--os-card-2); }
+.sch-side ul.sch-rows { gap: 0; }
+.sch-rows button { display: flex; align-items: center; gap: 0.75em; min-height: 58px; padding: 0.6em 0.5em; border-bottom: 1px solid var(--os-line) !important; background: none; }
+.sch-rows .sch-mark { width: 2.5em; height: auto; flex: none; margin: -4px 0; }
+.sch-rows button > span:first-of-type { flex: 1; min-width: 0; }
+.sch-rows strong { display: block; font-weight: 500; line-height: 1.35; }
+.sch-rows em { display: block; margin-top: 0.15em; font-size: 0.86em; line-height: 1.4; color: var(--os-ink-2); }
+.sch-code { flex: none; text-align: right; font-family: var(--font-hud); font-size: 1.12em; font-weight: 700; }
+.sch-code em { font-family: var(--font-ui); font-size: 0.76em; font-weight: 400; }
+.sch-none { padding: 14px 0; color: var(--os-ink-2); }
+.sch-error { margin: 0; color: var(--os-bad); }
+
+/* Room for both: the map takes the window and the list scrolls beside it. */
+@media (min-width: 1024px) {
+  .sch { flex: 1 1 0; min-height: 0; flex-direction: row; }
+  .sch-stage { flex: 1; height: auto; min-width: 0; }
+  .sch-side { flex: none; width: clamp(350px, 30%, 760px); padding: 22px 24px 28px; overflow-y: auto; background: var(--os-win); }
+}
+@media (min-width: 1700px) { .sch { font-size: clamp(17px, 0.92vw, 22px); } .sch-side .sch-missions button, .sch-tip { font-size: 1.08em; } }

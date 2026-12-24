@@ -1,13 +1,16 @@
 "use client";
 
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef, type KeyboardEvent as KeyPress } from "react";
 import { X } from "lucide-react";
+
+const CONTROLS = "input, select, textarea, button, a[href]";
 
 interface AddModalProps {
   title: string;
   open: boolean;
   onClose: () => void;
-  onSubmit: () => void;
+  /** Left out when there is nothing to save: the dialog then just has Done. */
+  onSubmit?: () => void;
   accentColor: string;
   children: ReactNode;
   submitLabel?: string;
@@ -36,19 +39,40 @@ export default function AddModal({
     return () => window.removeEventListener("keydown", handler);
   }, [open, onClose]);
 
+  const box = useRef<HTMLDivElement>(null);
+  // It takes the keyboard while it is open and gives it back after. On a touch screen the box
+  // itself takes it: a field would bring the on-screen keyboard up over everything else.
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    const field = matchMedia("(pointer: fine)").matches && box.current?.querySelector<HTMLElement>(".os-dlg-body :is(input, select, textarea)");
+    (field || box.current)?.focus({ preventScroll: true });
+    return () => before?.focus({ preventScroll: true });
+  }, [open]);
+
+  /** Tab goes round inside, never to what is behind. */
+  function loop(e: KeyPress<HTMLDivElement>) {
+    if (e.key !== "Tab") return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => el.offsetParent && !el.matches(":disabled"));
+    const [from, to] = e.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
+    if (document.activeElement !== from && !(e.shiftKey && document.activeElement === e.currentTarget)) return;
+    e.preventDefault();
+    to?.focus();
+  }
+
   if (!open) return null;
 
   return (
     <div className="os-dlg" data-os-dialog onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="os-dlg-box" data-size={size} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="os-dlg-box" data-size={size} role="dialog" aria-modal="true" aria-label={title} ref={box} tabIndex={-1} onKeyDown={loop}>
         <header>
           <h2>{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </header>
         <div className="os-dlg-body">{children}</div>
         <footer>
-          <button type="button" className="os-btn" data-quiet onClick={onClose}>Cancel</button>
-          <button type="button" className="os-btn" onClick={onSubmit}>{submitLabel}</button>
+          {onSubmit && <button type="button" className="os-btn" data-quiet onClick={onClose}>Cancel</button>}
+          <button type="button" className="os-btn" onClick={onSubmit ?? onClose}>{onSubmit ? submitLabel : "Done"}</button>
         </footer>
       </div>
     </div>
@@ -68,11 +92,13 @@ export function FormField({ label, children }: { label: string; children: ReactN
 export function FormInput({
   value,
   onChange,
+  onEnter,
   placeholder,
   type = "text",
 }: {
   value: string | number;
   onChange: (v: string) => void;
+  onEnter?: () => void;
   placeholder?: string;
   type?: string;
   isDark?: boolean;
@@ -82,6 +108,7 @@ export function FormInput({
       type={type}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && onEnter?.()}
       placeholder={placeholder}
       className="os-field"
     />

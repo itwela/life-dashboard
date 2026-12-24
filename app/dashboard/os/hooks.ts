@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 /** The laptop takes over once there is room for it; below this the dashboard is the phone. */
 const LAPTOP_QUERY = "(min-width: 1024px)";
@@ -44,15 +44,16 @@ export const dayKeyOf = (d: Date) =>
 /**
  * Window-level shortcuts. Ignored while typing, with a modifier held, or while a
  * dialog is open, so a shortcut can never throw away something half written.
+ * An app passes its own element as `within`: its keys rest while it is slid away or locked.
  */
-export function useShortcuts(map: Record<string, () => void>, enabled: boolean) {
+export function useShortcuts(map: Record<string, () => void>, enabled: boolean, within?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const el = e.target as HTMLElement | null;
       if (el?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (document.querySelector("[data-os-dialog]")) return;
+      if (document.querySelector("[data-os-dialog]") || within?.current?.closest("[inert]")) return;
       const run = map[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (!run) return;
       e.preventDefault();
@@ -60,5 +61,5 @@ export function useShortcuts(map: Record<string, () => void>, enabled: boolean) 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [map, enabled]);
+  }, [map, enabled, within]);
 }

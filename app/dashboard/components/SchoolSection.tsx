@@ -1,212 +1,189 @@
 "use client";
 
-import { AppPanel } from "@/app/dashboard/os/ui";
-import { useState } from "react";
-import { Doc, Id } from "../../../convex/_generated/dataModel";
+import "./school/school.css";
+import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { fromDayKey } from "@/convex/memberLogic";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
+import ClassPin from "./school/ClassPin";
+import DegreeMap from "./school/DegreeMap";
+import { cityOf } from "./school/city";
+import { goalOf, nameOf, type Goal } from "./school/logic";
 
-const ACCENT = "#3b82f0";
-
-type SchoolProgress = {
-  totalCU: number;
-  earnedCU: number;
-  activeCount: number;
-  termsCompleted: number;
-  termsTotal: number;
-};
+type Course = Doc<"courses">;
+type Progress = { totalCU: number; earnedCU: number; activeCount: number; termsCompleted: number; termsTotal: number };
 
 interface Props {
-  courses: Doc<"courses">[];
-  upsertCourse: (args: { id?: Id<"courses">; name: string; creditUnits: number; status: "not_started" | "in_progress" | "completed"; notes?: string }) => Promise<unknown>;
-  schoolProgress: SchoolProgress;
-  setSchoolProgress: (args: { totalCU: number; earnedCU: number; activeCount: number; termsCompleted: number; termsTotal: number }) => Promise<unknown>;
-  isDark?: boolean;
+  courses: Course[];
+  upsertCourse: (args: { id?: Id<"courses">; name: string; creditUnits: number; status: Course["status"]; notes?: string }) => Promise<unknown>;
+  schoolProgress: Progress;
+  setSchoolProgress: (args: Progress) => Promise<unknown>;
+  /** The calendar, for the date each class should be done by. */
+  events: Doc<"calendarEvents">[];
+  today: string;
 }
 
-const statusMeta = {
-  completed:   { label: "Done",        color: "var(--os-good)", bg: "rgba(74,222,128,0.15)" },
-  in_progress: { label: "In Progress", color: "var(--os-info)", bg: "rgba(96,165,250,0.15)" },
-  not_started: { label: "Not Started", color: "var(--os-ink-2)", bg: "rgba(148,163,184,0.12)" },
-};
+const STATUS = [
+  { value: "not_started", label: "Not started" },
+  { value: "in_progress", label: "Taking it now" },
+  { value: "completed", label: "Passed" },
+];
+const TABS = [
+  { id: "in_progress", label: "Now" },
+  { id: "not_started", label: "Next" },
+  { id: "completed", label: "Passed" },
+] as const;
 
-export default function SchoolSection({ courses, upsertCourse, schoolProgress, setSchoolProgress, isDark = true }: Props) {
-  const [open, setOpen] = useState(false);
-  const [progressOpen, setProgressOpen] = useState(false);
-  const [editing, setEditing] = useState<Doc<"courses"> | null>(null);
-  const [name, setName]   = useState("");
-  const [cu, setCu]       = useState("3");
-  const [status, setStatus] = useState<"not_started" | "in_progress" | "completed">("not_started");
-  const [notes, setNotes] = useState("");
+const day = (key: string) => fromDayKey(key).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const howFar = ({ days }: Goal) => (days < 0 ? `${-days} day${days === -1 ? "" : "s"} ago` : days === 0 ? "Today" : days === 1 ? "Tomorrow" : `${days} days left`);
+const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"}`;
 
-  const [totalCUInput, setTotalCUInput] = useState(String(schoolProgress.totalCU));
-  const [earnedCUInput, setEarnedCUInput] = useState(String(schoolProgress.earnedCU));
-  const [activeCountInput, setActiveCountInput] = useState(String(schoolProgress.activeCount));
-  const [termsDoneInput, setTermsDoneInput] = useState(String(schoolProgress.termsCompleted));
-  const [termsTotalInput, setTermsTotalInput] = useState(String(schoolProgress.termsTotal));
+/** A class the way the game describes a place: its name, a line about it, then the facts. */
+function ClassCard({ course, goal }: { course: Course; goal: Goal | null }) {
+  const { code, title } = nameOf(course.name);
+  return (
+    <>
+      <strong>{title}</strong>
+      {course.notes && <span className="sch-note">{course.notes}</span>}
+      <span className="sch-facts">
+        {goal && <><span>Goal<b>{goal.what}</b></span><span>By<b data-late={goal.days < 0 || undefined}>{day(goal.date)}, {howFar(goal)}</b></span></>}
+        {course.status !== "in_progress" && <span>Status<b>{STATUS.find((s) => s.value === course.status)!.label}</b></span>}
+        {code && <span>Class<b>{code}</b></span>}
+        <span>Worth<b>{credits(course.creditUnits)}</b></span>
+      </span>
+    </>
+  );
+}
 
-  const current     = courses.filter((c) => c.status === "in_progress");
-  const completed   = courses.filter((c) => c.status === "completed");
-  const queued      = courses.filter((c) => c.status === "not_started");
-  const earnedCU    = completed.reduce((s, c) => s + c.creditUnits, 0);
-  const pct         = schoolProgress.totalCU > 0 ? Math.round((earnedCU / schoolProgress.totalCU) * 100) : 0;
-  const cuRemaining = Math.max(0, schoolProgress.totalCU - earnedCU);
+const EMPTY = { name: "", cu: "3", status: "not_started" as Course["status"], notes: "" };
 
-  const textMain  = "text-[var(--os-ink)]";
-  const text80    = "text-[var(--os-ink)]";
-  const text60    = "text-[var(--os-ink-2)]";
-  const text40    = "text-[var(--os-ink-2)]";
-  const text35    = "text-[var(--os-ink-2)]";
-  const text30    = "text-[var(--os-ink-2)]";
-  const hoverRow  = "hover:bg-[var(--os-line)]";
-  const softFill  = "var(--os-card)";
-  const softBorder = "1px solid var(--os-line)";
-  const trackFill = "var(--os-card-2)";
+export default function SchoolSection({ courses, upsertCourse, schoolProgress, setSchoolProgress, events, today }: Props) {
+  const [tab, setTab] = useState<Course["status"]>("in_progress");
+  const [at, setAt] = useState<string | null>(null);
+  const [onMap, setOnMap] = useState(false);
+  /** The class being changed, or "new". null: closed. */
+  const [editing, setEditing] = useState<Course | "new" | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [degree, setDegree] = useState<Record<keyof Progress, string> | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  function openAdd() { setEditing(null); setName(""); setCu("3"); setStatus("not_started"); setNotes(""); setOpen(true); }
-  function openEdit(c: Doc<"courses">) { setEditing(c); setName(c.name); setCu(String(c.creditUnits)); setStatus(c.status); setNotes(c.notes ?? ""); setOpen(true); }
-  function openProgress() {
-    setTotalCUInput(String(schoolProgress.totalCU));
-    setEarnedCUInput(String(schoolProgress.earnedCU));
-    setActiveCountInput(String(schoolProgress.activeCount));
-    setTermsDoneInput(String(schoolProgress.termsCompleted));
-    setTermsTotalInput(String(schoolProgress.termsTotal));
-    setProgressOpen(true);
+  const city = useMemo(() => cityOf(courses), [courses]);
+  const goals = useMemo(() => new Map(courses.filter((c) => c.status !== "completed").map((c) => [c._id as string, goalOf(nameOf(c.name).code, events, today)])), [courses, events, today]);
+  const of = (status: Course["status"]) => courses.filter((c) => c.status === status);
+  // The soonest goal is on top; a class with no date on the calendar goes last.
+  const now = of("in_progress").sort((a, b) => (goals.get(a._id)?.date ?? "9").localeCompare(goals.get(b._id)?.date ?? "9"));
+  const lists = { in_progress: now, not_started: of("not_started"), completed: of("completed").reverse() };
+
+  const earned = lists.completed.reduce((sum, c) => sum + c.creditUnits, 0);
+  const total = schoolProgress.totalCU;
+  const pct = total > 0 ? Math.round((earned / total) * 100) : 0;
+  const pointed = courses.find((c) => c._id === at);
+
+  function openClass(course: Course | "new") {
+    setForm(course === "new" ? EMPTY : { name: course.name, cu: String(course.creditUnits), status: course.status, notes: course.notes ?? "" });
+    setError(null);
+    setEditing(course);
+  }
+  function openDegree() {
+    const { totalCU, earnedCU, activeCount, termsCompleted, termsTotal } = schoolProgress;
+    setDegree({ totalCU: String(totalCU), earnedCU: String(earnedCU), activeCount: String(activeCount), termsCompleted: String(termsCompleted), termsTotal: String(termsTotal) });
+    setError(null);
   }
 
-  async function handleSubmit() {
-    if (!name.trim()) return;
-    await upsertCourse({ id: editing?._id, name: name.trim(), creditUnits: Number(cu) || 3, status, notes: notes || undefined });
-    setOpen(false);
+  async function saveClass() {
+    if (!form.name.trim()) { setError("Give the class a name."); return; }
+    try {
+      await upsertCourse({ id: editing && editing !== "new" ? editing._id : undefined, name: form.name.trim(), creditUnits: Number(form.cu) || 3, status: form.status, notes: form.notes || undefined });
+      setEditing(null);
+    } catch {
+      setError("That didn't save. Try again.");
+    }
+  }
+  async function saveDegree() {
+    if (!degree) return;
+    try {
+      await setSchoolProgress({
+        totalCU: Number(degree.totalCU) || 119, earnedCU: Number(degree.earnedCU) || 0, activeCount: Number(degree.activeCount) || 0,
+        termsCompleted: Number(degree.termsCompleted) || 0, termsTotal: Number(degree.termsTotal) || 11,
+      });
+      setDegree(null);
+    } catch {
+      setError("That didn't save. Try again.");
+    }
   }
 
-  async function handleProgressSubmit() {
-    await setSchoolProgress({
-      totalCU: Number(totalCUInput) || 119,
-      earnedCU: Number(earnedCUInput) || 0,
-      activeCount: Number(activeCountInput) || 0,
-      termsCompleted: Number(termsDoneInput) || 0,
-      termsTotal: Number(termsTotalInput) || 11,
-    });
-    setProgressOpen(false);
-  }
+  // Pointing at a class in the list lights up its block.
+  const light = (id: string | null) => { setAt(id); setOnMap(false); };
+  const point = (id: string) => ({ onMouseEnter: () => light(id), onMouseLeave: () => light(null), onFocus: () => light(id), onBlur: () => light(null) });
+  const field = (key: keyof Progress, label: string) => (
+    <FormField label={label}><FormInput value={degree?.[key] ?? ""} onChange={(v) => setDegree((d) => d && { ...d, [key]: v })} type="number" placeholder="0" /></FormField>
+  );
 
   return (
-    <AppPanel
-      note={"WGU, Software Engineering"}
-      actions={
-        <>
-          <button type="button" className="os-btn" onClick={openAdd}>Add course</button>
-        </>
-      }
-    >
-      {/* 2-col layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:flex-1 md:min-h-0">
-
-        {/* Left: progress + active courses */}
-        <div className="flex flex-col gap-4">
-          {/* Progress */}
-          <div className="space-y-2 shrink-0">
-            <div className="flex items-end justify-between">
-              <span className={`text-sm ${text60}`}>Program completed</span>
-              <span className="text-2xl font-bold" style={{ color: ACCENT }}>
-                {pct}%<span className={`text-sm font-normal ${text40}`}> · {cuRemaining} CU left</span>
-              </span>
-            </div>
-            <div className="h-3 rounded-full overflow-hidden" style={{ background: trackFill }}>
-              <div className="h-full rounded-full relative overflow-hidden"
-                style={{ width: "100%", background: ACCENT, transform: `scaleX(${pct / 100})`, transformOrigin: "left center", transition: "transform 300ms ease-out" }} />
-            </div>
-            <p className={`text-xs ${text40}`}>{schoolProgress.termsCompleted} / {schoolProgress.termsTotal} terms completed</p>
-            <button
-              type="button"
-              onClick={openProgress}
-              className={`text-[13px] underline underline-offset-2 ${text35} ${"hover:text-[var(--os-ink)]"} mt-1`}
-            >
-              Edit WGU progress
-            </button>
-          </div>
-
-          {/* Stats pills — derived from live course data */}
-          <div className="grid grid-cols-3 gap-2 shrink-0">
-            {[
-              { label: "Done", value: completed.length, color: "var(--os-good)" },
-              { label: "Active", value: current.length, color: ACCENT },
-              { label: "Queued", value: queued.length, color: "var(--os-ink-2)" },
-            ].map((s) => (
-              <div key={s.label} className="rounded-xl p-3 text-center" style={{ background: softFill, border: softBorder }}>
-                <p className="text-xl font-semibold" style={{ color: s.color }}>{s.value}</p>
-                <p className={`text-xs ${text35} mt-0.5`}>{s.label}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Currently in progress */}
-          {current.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className={`text-xs ${text40} uppercase tracking-wider`}>Currently Enrolled</p>
-              {current.map((c) => (
-                <div key={c._id} className="rounded-xl p-3 flex items-center gap-3 cursor-pointer transition-colors"
-                  style={{ background: "rgba(96,165,250,0.1)", border: "1px solid rgba(96,165,250,0.25)" }}
-                  onClick={() => openEdit(c)}>
-                  <div className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-semibold ${textMain} truncate`}>{c.name}</p>
-                    <p className={`text-xs ${text40}`}>{c.creditUnits} CU</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Right: all other courses */}
-        <div className="flex flex-col min-h-0">
-          <p className={`text-xs ${text40} uppercase tracking-wider mb-2 shrink-0`}>All Courses</p>
-          {courses.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center">
-              <p className={`text-sm ${text30} text-center`}>No courses yet.</p>
-            </div>
-          ) : (
-            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-1.5 pr-1">
-              {[...courses]
-                .sort((a, b) => {
-                  const order = { in_progress: 0, completed: 1, not_started: 2 };
-                  return (order[a.status] ?? 3) - (order[b.status] ?? 3);
-                })
-                .map((course) => {
-                  const meta = statusMeta[course.status];
-                  return (
-                    <div key={course._id}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer ${hoverRow} transition-colors`}
-                      onClick={() => openEdit(course)}>
-                      <span className="text-sm shrink-0" style={{ color: meta.color }}>
-                        {course.status === "completed" ? "✓" : course.status === "in_progress" ? "●" : "○"}
-                      </span>
-                      <span className={`flex-1 text-sm ${text80} truncate`}>{course.name}</span>
-                      <span className={`text-xs ${text30} shrink-0`}>{course.creditUnits} CU</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full shrink-0" style={{ color: meta.color, background: meta.bg }}>{meta.label}</span>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </div>
+    <div className="sch">
+      <div className="sch-stage">
+        <DegreeMap
+          city={city} at={at} next={now[0]?._id ?? null} onPoint={(id) => { setAt(id); setOnMap(true); }}
+          nameOf={(id) => courses.find((c) => c._id === id)!.name}
+          codeOf={(id) => { const { code, title } = nameOf(courses.find((c) => c._id === id)!.name); return code || title.slice(0, 4); }}
+          onPick={(id) => openClass(courses.find((c) => c._id === id)!)}
+          card={onMap && pointed && <ClassCard course={pointed} goal={goals.get(pointed._id) ?? null} />}
+        />
       </div>
 
-      <AddModal title={editing ? "Edit Course" : "Add Course"} open={open} onClose={() => setOpen(false)} onSubmit={handleSubmit} accentColor={ACCENT} isDark={isDark}>
-        <FormField label="Course Name" isDark={isDark}><FormInput value={name} onChange={setName} placeholder="e.g. C955 Applied Probability" isDark={isDark} /></FormField>
-        <FormField label="Credit Units" isDark={isDark}><FormInput value={cu} onChange={setCu} type="number" placeholder="3" isDark={isDark} /></FormField>
-        <FormField label="Status" isDark={isDark}><FormSelect value={status} onChange={(v) => setStatus(v as typeof status)} options={[{ value: "not_started", label: "Not Started" }, { value: "in_progress", label: "In Progress" }, { value: "completed", label: "Completed" }]} isDark={isDark} /></FormField>
-        <FormField label="Notes (optional)" isDark={isDark}><FormInput value={notes} onChange={setNotes} placeholder="Any notes..." isDark={isDark} /></FormField>
+      <div className="sch-side">
+        <header>
+          <div>
+            <h2>Software Engineering, WGU</h2>
+            <button type="button" onClick={openDegree}>Edit</button>
+          </div>
+          <p><strong>{pct}%</strong><span>{earned} of {total} credits, {Math.max(0, total - earned)} to go<em>{schoolProgress.termsCompleted} of {schoolProgress.termsTotal} terms done</em></span></p>
+          <i role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Degree done"><u style={{ width: `${pct}%` }} /></i>
+        </header>
+
+        <nav className="sch-tabs" aria-label="Classes">
+          {TABS.map((t) => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}<em>{lists[t.id].length}</em></button>)}
+          <button type="button" className="sch-add" onClick={() => openClass("new")} aria-label="Add a class" title="Add a class"><Plus size={20} /></button>
+        </nav>
+
+        <ul className={tab === "in_progress" ? "sch-missions" : "sch-rows"}>
+          {lists[tab].map((c) => {
+            const { code, title } = nameOf(c.name);
+            return (
+              <li key={c._id}>
+                <button type="button" onClick={() => openClass(c)} {...point(c._id)}>
+                  {tab === "in_progress" ? <ClassCard course={c} goal={goals.get(c._id) ?? null} /> : (
+                    <>
+                      <ClassPin name={c.name} passed={tab === "completed"} />
+                      <span><strong>{title}</strong>{c.notes && <em>{c.notes}</em>}</span>
+                      <span className="sch-code">{code}<em>{credits(c.creditUnits)}</em></span>
+                    </>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+          {lists[tab].length === 0 && <li className="sch-none">{tab === "in_progress" ? "No class going right now." : tab === "completed" ? "Nothing passed yet." : "Nothing left to start."}</li>}
+        </ul>
+      </div>
+
+      <AddModal title={editing === "new" ? "Add a class" : "Edit class"} open={editing !== null} onClose={() => setEditing(null)} onSubmit={saveClass} accentColor="">
+        <FormField label="Class"><FormInput value={form.name} onChange={(name) => setForm({ ...form, name })} placeholder="C955 Applied Probability" /></FormField>
+        <FormField label="Credits"><FormInput value={form.cu} onChange={(cu) => setForm({ ...form, cu })} type="number" placeholder="3" /></FormField>
+        <FormField label="Status"><FormSelect value={form.status} onChange={(v) => setForm({ ...form, status: v as Course["status"] })} options={STATUS} /></FormField>
+        <FormField label="Notes (optional)"><FormInput value={form.notes} onChange={(notes) => setForm({ ...form, notes })} placeholder="OA, planned for January 2" /></FormField>
+        {error && <p role="alert" className="sch-error">{error}</p>}
       </AddModal>
 
-      <AddModal title="WGU progress" open={progressOpen} onClose={() => setProgressOpen(false)} onSubmit={handleProgressSubmit} accentColor={ACCENT} submitLabel="Save" isDark={isDark}>
-        <FormField label="Total CU (degree)" isDark={isDark}><FormInput value={totalCUInput} onChange={setTotalCUInput} type="number" placeholder="119" isDark={isDark} /></FormField>
-        <FormField label="Earned CU (done)" isDark={isDark}><FormInput value={earnedCUInput} onChange={setEarnedCUInput} type="number" placeholder="0" isDark={isDark} /></FormField>
-        <FormField label="Active (in progress now)" isDark={isDark}><FormInput value={activeCountInput} onChange={setActiveCountInput} type="number" placeholder="0" isDark={isDark} /></FormField>
-        <FormField label="Terms completed" isDark={isDark}><FormInput value={termsDoneInput} onChange={setTermsDoneInput} type="number" placeholder="0" isDark={isDark} /></FormField>
-        <FormField label="Terms total" isDark={isDark}><FormInput value={termsTotalInput} onChange={setTermsTotalInput} type="number" placeholder="11" isDark={isDark} /></FormField>
+      <AddModal title="WGU progress" open={degree !== null} onClose={() => setDegree(null)} onSubmit={saveDegree} accentColor="">
+        {field("totalCU", "Credits in the degree")}
+        {field("earnedCU", "Credits earned")}
+        {field("activeCount", "Classes going now")}
+        {field("termsCompleted", "Terms done")}
+        {field("termsTotal", "Terms in all")}
+        {error && <p role="alert" className="sch-error">{error}</p>}
       </AddModal>
-    </AppPanel>
+    </div>
   );
 }

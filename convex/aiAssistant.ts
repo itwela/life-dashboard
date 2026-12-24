@@ -62,7 +62,6 @@ Supported actions and payloads (use exact keys, numbers for numeric fields):
 - add_workout: { "exerciseType": string, "duration": number, "notes": optional string, "date": optional number (ms, for specific day) }
 - add_account: { "name": string, "type": optional "checking"|"savings"|"investment"|"debt"|"other", "balance": number, "investmentType": optional "brokerage"|"401k"|"ira"|"crypto"|"other" (when type is investment) }
 - add_book: { "title": string, "author": string, "status": "want_to_read"|"reading"|"completed", "notes": optional string }
-- add_content: { "title": string, "platform": string, "type": "beat"|"video"|"article"|"other", "status": "idea"|"in_progress"|"published" }
 - add_project: { "name": string, "description": optional string, "status": "active"|"paused"|"shipped", "revenue": optional number, "notes": optional string }
 - set_school_progress: { "totalCU": number, "earnedCU": number, "activeCount": number, "termsCompleted": number, "termsTotal": number }
 - add_missed_day: { "date": number } — date = start of day in ms (user's timezone)
@@ -188,7 +187,6 @@ const PAYLOAD_KEYS: Record<string, string[]> = {
   add_workout: ["exerciseType", "duration", "notes", "date"],
   add_account: ACCOUNT_KEYS,
   add_book: ["title", "author", "status", "notes"],
-  add_content: ["title", "platform", "type", "status"],
   add_project: ["name", "description", "status", "revenue", "notes"],
   set_school_progress: ["totalCU", "earnedCU", "activeCount", "termsCompleted", "termsTotal"],
   add_missed_day: ["date"],
@@ -329,19 +327,6 @@ export const chat = ownerAction({
               notes: p.notes != null ? String(p.notes) : undefined,
             });
             results.push(`Added book: ${p.title ?? "Untitled"} (${status})`);
-            break;
-          }
-          case "add_content": {
-            const p = payload as { title?: string; platform?: string; type?: string; status?: string };
-            const type = ["beat", "video", "article", "other"].includes(String(p.type)) ? p.type : "other";
-            const status = ["idea", "in_progress", "published"].includes(String(p.status)) ? p.status : "idea";
-            await ctx.runMutation(api.dashboard.addContentPost, {
-              title: String(p.title ?? ""),
-              platform: String(p.platform ?? "Other"),
-              type: type as "beat" | "video" | "article" | "other",
-              status: status as "idea" | "in_progress" | "published",
-            });
-            results.push(`Added content: ${p.title ?? ""} (${status})`);
             break;
           }
           case "add_project": {

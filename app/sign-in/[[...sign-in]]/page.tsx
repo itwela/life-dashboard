@@ -14,8 +14,11 @@ export default function Page() {
         overflow: "hidden",
       }}
     >
-      {/* The same blurred skyline as the dashboard's own loading screen. */}
-      <div aria-hidden style={{ position: "absolute", inset: -60, background: "url(/os/skyline-night.jpg) center / cover", filter: "blur(28px) brightness(0.7)" }} />
+      {/* The same blurred picture as the dashboard's own loading screen: the phone's below 1024px, the city from there up. */}
+      <picture>
+        <source media="(max-width: 1023px)" srcSet="/os/phone-night-soft.webp" />
+        <img src="/os/wall-night-soft.webp" alt="" style={{ position: "absolute", top: -60, left: -60, width: "calc(100% + 120px)", height: "calc(100% + 120px)", maxWidth: "none", objectFit: "cover", filter: "blur(28px) brightness(0.7)" }} />
+      </picture>
       <div style={{ position: "relative" }}>
         <SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" />
       </div>

@@ -5,11 +5,11 @@ import { useAction } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Send } from "lucide-react";
 
-export interface GardenMessage { role: "user" | "assistant"; text: string }
+export interface LogMessage { role: "user" | "assistant"; text: string }
 
 /** Held by the page, so a conversation and a reply on its way both survive switching apps. */
-export function useGardenLog() {
-  const [messages, setMessages] = useState<GardenMessage[]>([]);
+export function useSayLess() {
+  const [messages, setMessages] = useState<LogMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const chat = useAction(api.aiAssistant.chat);
 
@@ -33,7 +33,7 @@ export function useGardenLog() {
 
 const EXAMPLES = ["30 min run", "Add Chase checking $500", "Add book Clean Code"];
 
-export default function AIAssistant({ log }: { log: ReturnType<typeof useGardenLog> }) {
+export default function AIAssistant({ log }: { log: ReturnType<typeof useSayLess> }) {
   const [input, setInput] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);

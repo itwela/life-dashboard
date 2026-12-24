@@ -1,0 +1,30 @@
+/* ── A book's front ────────────────────────────────────────────────────────── */
+.jk { container-type: inline-size; position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 1px 3px 3px 1px; background: var(--base); color: var(--text); text-align: left; box-shadow: 0 1px 3px rgba(12, 6, 20, 0.4), 0 6px 14px rgba(12, 6, 20, 0.22); }
+.jk svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.jk b { position: relative; display: block; padding: 8.5cqi 7cqi 0 9cqi; font-family: var(--font-hud); font-weight: 700; line-height: 0.98; text-transform: uppercase; }
+.jk i { position: relative; display: block; padding: 3.5cqi 7cqi 0 9cqi; font-size: max(8.2cqi, 9px); font-style: normal; font-weight: 500; line-height: 1.2; }
+.jk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 420ms ease-out; }
+.jk img[data-in] { opacity: 1; }
+/* The fold beside the spine, and a little light across the front. */
+.jk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.22) 1.6%, rgba(0, 0, 0, 0.17) 3.6%, transparent 7%), linear-gradient(115deg, rgba(255, 255, 255, 0.13), transparent 42%); }
+
+/* ── Held up ───────────────────────────────────────────────────────────────── */
+.hb { --thick: 13cqmin; container-type: size; flex: 1 1 15em; min-height: 11em; max-height: 34em; display: grid; place-items: center; perspective: 1500px; touch-action: pan-y; cursor: grab; user-select: none; }
+.hb[data-held] { cursor: grabbing; }
+.hb-book { position: relative; height: min(88cqh, 120cqw); aspect-ratio: 2 / 3; transform-style: preserve-3d; transform: rotateX(4deg) rotateY(var(--turn)); transition: transform 760ms var(--os-ease); animation: hb-up 420ms var(--os-ease); }
+.hb[data-held] .hb-book { transition: none; }
+@keyframes hb-up { from { opacity: 0; transform: translateY(5%) rotateX(4deg) rotateY(-14deg); } }
+.hb-book > div { position: absolute; backface-visibility: hidden; }
+.hb-front { inset: 0; transform: translateZ(calc(var(--thick) / 2)); }
+.hb-front .jk { box-shadow: none; }
+.hb-back { inset: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 1em; padding: 9% 9% 7% 11%; background: linear-gradient(270deg, rgba(0, 0, 0, 0.16), transparent 6%), var(--base); color: var(--text); transform: rotateY(180deg) translateZ(calc(var(--thick) / 2)); }
+.hb-back p { flex: 1; min-height: 0; width: 100%; margin: 0; overflow: auto; scrollbar-width: thin; font-size: 1em; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+/* Its barcode. */
+.hb-back span { flex: none; width: 34%; height: 12%; border: solid #fff; border-width: 4px 7px; background: repeating-linear-gradient(90deg, #14101a 0 2px, #fff 2px 3px, #14101a 3px 4px, #fff 4px 6px, #14101a 6px 9px, #fff 9px 11px, #14101a 11px 12px, #fff 12px 13px); }
+.hb-spine { top: 0; bottom: 0; left: calc(var(--thick) / -2); width: var(--thick); display: flex; align-items: center; gap: 1em; padding: 5cqh 0; writing-mode: vertical-rl; background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.1) 55%, rgba(0, 0, 0, 0.12)), var(--base); color: var(--text); transform: rotateY(-90deg); overflow: hidden; white-space: nowrap; }
+.hb-spine b { flex: 1; min-height: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-hud); font-size: 5.8cqmin; line-height: var(--thick); font-weight: 700; text-transform: uppercase; }
+.hb-spine i { flex: none; font-size: 3.4cqmin; line-height: var(--thick); font-style: normal; }
+.hb-pages { top: 1%; bottom: 1%; right: calc(var(--thick) / -2 + 1px); width: var(--thick); background: repeating-linear-gradient(90deg, #f4f2f6 0 2px, #d3cfd9 2px 3px); transform: rotateY(90deg); }
+.hb-top { left: 0; right: 1%; top: calc(var(--thick) / -2 + 1px); height: var(--thick); background: repeating-linear-gradient(0deg, #f4f2f6 0 2px, #d3cfd9 2px 3px); transform: rotateX(90deg); }
+/* As big as the words below leave room for, so the buttons stay on the screen. */
+@media (max-width: 1023px) { .prg-about > .hb { flex: 1 1 0; min-height: 36dvh; max-height: min(54dvh, 118vw); margin-bottom: 14px; } }

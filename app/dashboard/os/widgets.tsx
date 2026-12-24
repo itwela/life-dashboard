@@ -1,9 +1,12 @@
 "use client";
 
-import { ChevronRight, Eye, EyeOff } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, PiggyBank, ReceiptText } from "lucide-react";
+import { BankCardFace, GoalCard } from "../components/bank/cards";
 import { APP, AppIcon, type AppId } from "./apps";
-import { Ring } from "./ui";
-import type { HomeData, OpenApp, Reminder } from "./types";
+import { GLYPH, Ring } from "./ui";
+import { signedAmount } from "@/components/calendar/logic";
+import { Cash, MoneyDisc } from "@/components/money/Money";
+import type { HomeData, OpenApp, Reminder, TodayEvent } from "./types";
 
 interface WidgetProps { data: HomeData; open: OpenApp }
 
@@ -90,8 +93,10 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
   const { events, now } = data;
   const mins = now.getHours() * 60 + now.getMinutes();
   const timed = events.filter((e) => e.start !== undefined);
-  // What is still ahead comes first; once the day is done, show the whole list.
-  const ahead = events.filter((e) => e.start === undefined || (e.end ?? e.start) >= mins);
+  // With no end written down, it is taken to last an hour.
+  const endOf = (e: TodayEvent) => e.end ?? e.start! + 60;
+  // What is on now or still ahead comes first; once the day is done, show the whole list.
+  const ahead = events.filter((e) => e.start === undefined || endOf(e) >= mins);
   const shown = (ahead.length ? ahead : events).slice(0, limit);
   return (
     <section className="os-w os-w-today">
@@ -104,7 +109,7 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
       {timed.length > 0 && (
         <div className="os-day" aria-hidden>
           {timed.map((e) => (
-            <b key={e.id} style={{ left: along(e.start!), width: `max(6px, calc(${along(e.end ?? e.start! + 30)} - ${along(e.start!)}))` }} data-past={(e.end ?? e.start!) < mins || undefined} />
+            <b key={e.id} style={{ left: along(e.start!), width: `max(6px, calc(${along(endOf(e))} - ${along(e.start!)}))` }} data-past={endOf(e) < mins || undefined} />
           ))}
           <i style={{ left: along(mins) }} />
           <span>6 am</span><span>noon</span><span>6 pm</span><span>midnight</span>
@@ -113,7 +118,7 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
       {shown.length > 0 && (
         <ul className="os-events">
           {shown.map((e) => (
-            <li key={e.id}><em>{e.time}</em><span title={e.title}>{e.title}</span></li>
+            <li key={e.id}><em>{e.time}</em><span title={e.title}>{e.name}</span>{e.money && <b data-kind={e.money.kind}>{signedAmount(e.money)}<MoneyDisc of={e.money.kind} /></b>}</li>
           ))}
         </ul>
       )}
@@ -123,21 +128,24 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
 
 export function BankWidget({ data, open }: WidgetProps) {
   const { bank } = data;
+  const dots = bank.hidden && <><span className="sr-only">hidden</span><i aria-hidden>••••</i></>;
+  const money = (amount: string) => dots || <Cash>{amount}</Cash>;
+  const eye = bank.hidden ? "Show your money" : "Hide your money";
   return (
-    <section className="os-w os-w-bank">
-      <svg viewBox="0 0 24 24" className="os-bank-mark" fill="currentColor" aria-hidden>{APP.finances.glyph}</svg>
+    <section className="bk-card os-w-bank">
+      <BankCardFace name="bank">
+        <span className="money-hud">
+          <span title="In the bank"><span className="sr-only">In the bank</span>{money(bank.inBank)}<MoneyDisc of="bank" /></span>
+          <button type="button" onClick={bank.editCash} title={bank.cash === null ? "Say how much cash you have" : "Change your cash"}>
+            <span className="sr-only">Cash</span>{bank.cash === null ? <u>Add your cash</u> : money(bank.cash)}<MoneyDisc of="cash" />
+          </button>
+        </span>
+      </BankCardFace>
+      <span className="bk-pill"><ReceiptText aria-hidden /><b>Debt</b><em>{dots || bank.owed}</em></span>
       <button type="button" className="os-cover" onClick={() => open("finances")} aria-label="Open Bank" />
-      <span className="os-bank-top">
-        <strong>Bank</strong>
-        <button type="button" onClick={bank.toggle} aria-label={bank.hidden ? "Show balance" : "Hide balance"} title={bank.hidden ? "Show balance" : "Hide balance"}>
-          {bank.hidden ? <EyeOff size={17} /> : <Eye size={17} />}
-        </button>
-      </span>
-      <span className="os-money" data-hidden={bank.hidden || undefined}>{bank.hidden ? "••••••" : bank.total}</span>
-      <span className="os-bank-foot">
-        <b>Net worth</b>
-        <em>{bank.hidden ? `${bank.accounts} account${bank.accounts === 1 ? "" : "s"}` : `Cash ${bank.cash} · Invested ${bank.invested} · Debt ${bank.debt}`}</em>
-      </span>
+      <button type="button" className="os-bank-eye" onClick={bank.toggle} aria-label={eye} title={eye}>
+        {bank.hidden ? <EyeOff /> : <Eye />}
+      </button>
     </section>
   );
 }
@@ -150,7 +158,7 @@ export function FitnessWidget({ data, open }: WidgetProps) {
           <button type="button" className="os-gauge" onClick={() => open(g.app)} style={{ ["--c" as string]: g.color }}>
             <span><strong>{g.title}</strong><em>{g.detail}</em></span>
             <Ring value={g.value} color={g.color}>
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><GaugeGlyph index={i} /></svg>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>{GAUGE_GLYPH[i]}</svg>
             </Ring>
           </button>
           {i === 0 && (
@@ -165,26 +173,14 @@ export function FitnessWidget({ data, open }: WidgetProps) {
   );
 }
 
-function GaugeGlyph({ index }: { index: number }) {
-  if (index === 0) return <path d="M12 20.500C5.500 16 3 12.700 3 9.100 3 6.200 5.200 4 7.900 4c1.600 0 3.100.800 4.100 2.100C13 4.800 14.500 4 16.100 4 18.800 4 21 6.200 21 9.100c0 3.600-2.500 6.900-9 11.400Z" />;
-  if (index === 1) return <>{APP.school.glyph}</>;
-  return <path fillRule="evenodd" d="M12 5c5 0 8.700 3.600 10 6.300.200.500.200.900 0 1.400C20.700 15.400 17 19 12 19s-8.700-3.600-10-6.300a1.700 1.700 0 0 1 0-1.400C3.300 8.600 7 5 12 5Zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2.200a1.800 1.800 0 1 1 0 3.600 1.800 1.800 0 0 1 0-3.600Z" />;
-}
+const GAUGE_GLYPH = [GLYPH.heart, APP.school.glyph, GLYPH.eye];
 
-export function SavingsWidget({ data, open }: WidgetProps) {
-  const { goal } = data;
+/** The goal he is closest to working on, exactly as it looks in the bank. */
+export function GoalWidget({ data, open }: WidgetProps) {
+  if (data.goal) return <GoalCard goal={data.goal} onClick={() => open("finances")} />;
   return (
-    <button type="button" className="os-w os-w-save" onClick={() => open("savings")}>
-      <AppIcon id="savings" size={40} />
-      {goal ? (
-        <>
-          <span className="os-save-text"><strong>{goal.name}</strong><em>{goal.left ?? "No target set yet"}</em></span>
-          <span className="os-save-amt">{goal.saved}</span>
-          {goal.pct !== null && <i><b style={{ transform: `scaleX(${goal.pct / 100})` }} /></i>}
-        </>
-      ) : (
-        <span className="os-save-text"><strong>Savings</strong><em>Add your first goal</em></span>
-      )}
+    <button type="button" className="os-w os-w-save" onClick={() => open("finances")}>
+      <PiggyBank aria-hidden /><span><strong>Goals</strong><em>Add something to save for</em></span>
     </button>
   );
 }
@@ -199,7 +195,7 @@ export function AppRow({ id, preview, dot, selected, onClick }: { id: AppId; pre
   );
 }
 
-const HOME_ROWS: AppId[] = ["projects", "leads", "reading", "content", "records", "team"];
+const HOME_ROWS: AppId[] = ["projects", "reading", "records", "sayless"];
 
 export function RowsWidget({ data, open }: WidgetProps) {
   return (

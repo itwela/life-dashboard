@@ -2,10 +2,10 @@
 
 import { AppPanel } from "@/app/dashboard/os/ui";
 import { useState, useEffect, useRef } from "react";
-import { Check, Search, GripVertical, Trash2 } from "lucide-react";
+import { CalendarClock, Check, Search, GripVertical, Trash2 } from "lucide-react";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
 
-const ACCENT = "#1c8fd6";
+const ACCENT = "var(--os-todo)";
 const CAT_ORDER = ["Today", "Morning", "Work", "Creative", "Care", "Mechanics", "Content"];
 const catRank = (c: string) => {
   const i = CAT_ORDER.indexOf(c);
@@ -18,13 +18,45 @@ interface Props {
   updateTodo: (args: { id: Id<"todos">; text?: string; category?: string; done?: boolean }) => Promise<unknown>;
   deleteTodo: (args: { id: Id<"todos"> }) => Promise<unknown>;
   reorderTodos: (args: { ids: Id<"todos">[] }) => Promise<unknown>;
+  addTodo: (args: { text: string; category: string; dueDate?: string }) => Promise<unknown>;
+  setTodoMeta: (args: { id: Id<"todos">; dueDate: string | null }) => Promise<unknown>;
+  /** Today as "YYYY-MM-DD", to tell what is overdue. */
+  dayKey: string;
   isDark?: boolean;
 }
 
-export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo, reorderTodos, isDark = true }: Props) {
+export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo, reorderTodos, addTodo, setTodoMeta, dayKey }: Props) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string | null>(null);
   const [status, setStatus] = useState<"open" | "all" | "done">("open");
+
+  const [newText, setNewText] = useState("");
+  const [newCat, setNewCat] = useState("Today");
+  const [newDue, setNewDue] = useState("");
+  const [addNote, setAddNote] = useState("");
+  // Enter and the button both add; one press at a time, or it is saved twice.
+  const adding = useRef(false);
+  const [dueFor, setDueFor] = useState<Id<"todos"> | null>(null);
+
+  async function submitNew() {
+    const text = newText.trim();
+    if (!text || adding.current) return;
+    adding.current = true;
+    setAddNote("");
+    try {
+      await addTodo({ text, category: newCat, ...(newDue && { dueDate: newDue }) });
+      setNewText("");
+      setNewDue("");
+    } catch {
+      // The words stay in the box, ready to send again.
+      setAddNote("That didn't save. Try again, or make it shorter.");
+    } finally {
+      adding.current = false;
+    }
+  }
+
+  const dueLabel = (due: string) =>
+    due === dayKey ? "Today" : new Date(`${due}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
   // Local optimistic ordering (ids), synced from server order
   const [orderIds, setOrderIds] = useState<Id<"todos">[]>([]);
@@ -135,6 +167,16 @@ export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo
         <div className="h-full rounded-full transition-colors duration-500" style={{ width: `${pct}%`, background: ACCENT }} />
       </div>
 
+      <form className="shrink-0 flex flex-wrap items-center gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
+        <input value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Add a to-do" aria-label="Add a to-do" className="os-field flex-1 basis-56" />
+        <select value={newCat} onChange={(e) => setNewCat(e.target.value)} aria-label="Category" className="os-field" style={{ width: "auto" }}>
+          {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <input type="date" value={newDue} onChange={(e) => setNewDue(e.target.value)} aria-label="Due date, if it has one" title="Due date, if it has one" className="os-field" style={{ width: "auto" }} />
+        <button type="submit" className="os-btn" disabled={!newText.trim()}>Add</button>
+        {addNote && <p role="alert" className="basis-full text-sm" style={{ color: "var(--os-bad)" }}>{addNote}</p>}
+      </form>
+
       {/* Search + status filter */}
       <div className="shrink-0 flex items-center gap-2 mb-3">
         <div className="relative flex-1">
@@ -177,14 +219,14 @@ export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo
                 border: active ? `1px solid color-mix(in srgb, ${ACCENT} 45%, transparent)` : rowBorder,
               }}
             >
-              {c ?? "All"} <span style={{ opacity: 0.6 }}>{count}</span>
+              {c ?? "All"} <span className="font-normal">{count}</span>
             </button>
           );
         })}
       </div>
 
       {/* Grouped, reorderable list */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-6">
         {visible.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <p className={`text-sm ${text30}`}>{total === 0 ? "No todos yet." : "No todos match your filters."}</p>
@@ -199,7 +241,7 @@ export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo
                   <p className={`text-xs ${text40} uppercase tracking-wider`}>{c}</p>
                   <p className={`text-[11px] ${text30}`}>{openCount} open</p>
                 </div>
-                <div className="space-y-1.5">
+                <div className="os-todo-grid">
                   {items.map((t) => {
                     const isDragging = dragId === t._id;
                     const isOver = overId === t._id && dragId !== null && dragId !== t._id && byId.get(dragId)?.category === t.category;
@@ -265,6 +307,37 @@ export default function TodosSection({ todos, toggleTodo, updateTodo, deleteTodo
                           >
                             {t.text}
                           </span>
+                        )}
+                        {pendingDeleteId !== t._id && !t.done && (
+                          t.dueDate || dueFor === t._id ? (
+                            <label
+                              className="os-due"
+                              data-late={(!!t.dueDate && t.dueDate < dayKey) || undefined}
+                              onClick={(e) => e.stopPropagation()}
+                              title={t.dueDate ? "Change the due date" : "Pick a due date"}
+                            >
+                              {t.dueDate && <span>{dueLabel(t.dueDate)}</span>}
+                              <input
+                                type="date"
+                                autoFocus={dueFor === t._id}
+                                value={t.dueDate ?? ""}
+                                aria-label={`Due date for ${t.text}`}
+                                onChange={(e) => { void setTodoMeta({ id: t._id, dueDate: e.target.value || null }); }}
+                                onBlur={() => setDueFor(null)}
+                              />
+                            </label>
+                          ) : (
+                            <button
+                              type="button"
+                              className="shrink-0 p-1 rounded-md"
+                              style={{ color: mutedText }}
+                              title="Add a due date"
+                              aria-label={`Add a due date to ${t.text}`}
+                              onClick={(e) => { e.stopPropagation(); setDueFor(t._id); }}
+                            >
+                              <CalendarClock size={14} />
+                            </button>
+                          )
                         )}
                         {pendingDeleteId !== t._id && (
                         <select
