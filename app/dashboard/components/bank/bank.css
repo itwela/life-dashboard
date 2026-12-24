@@ -120,8 +120,9 @@ button.bk-card:active, button.bk-goal:active { transform: scale(0.985); }
 .bk { container-type: inline-size; flex: 1 0 auto; padding: 20px 22px 28px; font-size: 15.5px; }
 .bk h2 { margin: 0; font-size: 17px; font-weight: 500; }
 .bk-top { display: grid; grid-template: "worth hud" auto "facts add" auto / minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
-.bk-top > div:first-child { grid-area: worth; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
-.bk-top > div:first-child span { color: var(--os-ink-2); white-space: nowrap; }
+.bk-top > div:first-child { grid-area: worth; display: flex; flex-direction: column; gap: 0 10px; }
+.bk-top > div:first-child > span { display: flex; align-items: center; gap: 4px; color: var(--os-ink-2); white-space: nowrap; }
+.bk-top .money-eye { margin: -6px 0; }
 .bk-top > div:first-child strong { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
 .bk-top dl { grid-area: facts; display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; }
 .bk-top dl div { display: flex; gap: 7px; }
@@ -131,7 +132,7 @@ button.bk-card:active, button.bk-goal:active { transform: scale(0.985); }
 /* The smallest phones: the buttons get a line of their own. */
 @container (max-width: 340px) { .bk-top:has(.bk-acts > :nth-child(2)) { grid-template: "worth hud" auto "facts facts" auto "add add" auto / minmax(0, 1fr) auto; } }
 .bk-top > .money-hud { grid-area: hud; }
-@container (min-width: 640px) { .bk-top { grid-template: "worth facts add hud" auto / auto 1fr auto auto; gap: 10px 28px; } }
+@container (min-width: 800px) { .bk-top { grid-template: "worth facts add hud" auto / auto 1fr auto auto; gap: 10px 28px; } .bk-top > div:first-child { flex-direction: row; align-items: center; } }
 
 .bk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
 .bk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }

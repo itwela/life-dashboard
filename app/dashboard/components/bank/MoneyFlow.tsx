@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { moneyByMonth, type MoneyKind, type MoneyLine, type MoneyMonth } from "@/convex/calendarLogic";
 import AddModal, { FormField, FormInput, FormSelect } from "../AddModal";
-import { MoneyDisc } from "@/components/money/Money";
+import { Amount, MoneyDisc, MoneyShown } from "@/components/money/Money";
 import { formatDollars, monthsShown, parseAmount, roundUp, share } from "./logic";
 
 type Rule = Doc<"moneyRules">;
@@ -31,6 +31,7 @@ function lineDetail(l: MoneyLine): string {
 
 /** What the calendar says is coming in and going out, one month at a time. */
 export default function MoneyFlow({ events, rules, today, saveRule, deleteRule }: Props) {
+  const { shown } = useContext(MoneyShown);
   const now = today.slice(0, 7);
   const [month, setMonth] = useState(now);
   const [form, setForm] = useState<{ rule?: Rule; key: number } | null>(null);
@@ -62,22 +63,22 @@ export default function MoneyFlow({ events, rules, today, saveRule, deleteRule }
         {([["income", month > now ? "Planned in" : "Coming in", income], ["charge", month > now ? "Planned out" : "Going out", charge]] as const).map(([kind, label, sum]) => (
           <div key={kind}>
             <dt>{label}</dt>
-            <dd>{formatDollars(total(sum))}<MoneyDisc of={kind} full={share(sum.soFar, total(sum))} /></dd>
-            {month === now && sum.ahead > 0 && <small>{formatDollars(sum.soFar)} so far</small>}
+            <dd><Amount>{formatDollars(total(sum))}</Amount><MoneyDisc of={kind} full={share(sum.soFar, total(sum))} /></dd>
+            {month === now && sum.ahead > 0 && <small><Amount>{formatDollars(sum.soFar)}</Amount> so far</small>}
           </div>
         ))}
         <div>
           <dt>Left over</dt>
-          <dd>{formatDollars(total(income) - total(charge))}</dd>
+          <dd><Amount>{formatDollars(total(income) - total(charge))}</Amount></dd>
         </div>
       </dl>
 
       <div className="bk-chart" role="group" aria-label="Money in and out by month">
-        <span style={{ ["--at" as string]: 1 }}><em>{formatDollars(inTop)}</em></span>
+        <span style={{ ["--at" as string]: 1 }}><em><Amount>{formatDollars(inTop)}</Amount></em></span>
         <span style={{ ["--at" as string]: (outTop + inTop / 2) / (outTop + inTop) }} />
         {months.map((key) => {
           const m = at(key);
-          const says = `${monthName(key, "long")}: ${formatDollars(total(m.income))} in, ${formatDollars(total(m.charge))} out`;
+          const says = monthName(key, "long") + (shown ? `: ${formatDollars(total(m.income))} in, ${formatDollars(total(m.charge))} out` : "");
           return (
             <button type="button" key={key} aria-pressed={key === month} aria-label={says} data-tip={says} onClick={() => setMonth(key)}>
               <i>
@@ -108,7 +109,7 @@ export default function MoneyFlow({ events, rules, today, saveRule, deleteRule }
               <>
                 <MoneyDisc of={l.kind} />
                 <span><strong>{l.name}</strong><em>{lineDetail(l)}{l.missing > 0 && l.missing < l.count ? `, ${l.missing} with no amount` : ""}</em></span>
-                {l.missing === l.count ? <b data-missing>{rule ? "Add amount" : "No amount"}</b> : <b>{formatDollars(l.total)}</b>}
+                {l.missing === l.count ? <b data-missing>{rule ? "Add amount" : "No amount"}</b> : <b><Amount>{formatDollars(l.total)}</Amount></b>}
               </>
             );
             return <li key={l.kind + l.name}>{rule ? <button type="button" onClick={() => openForm(rule)} title={`Edit ${l.name}`}>{body}</button> : <div>{body}</div>}</li>;

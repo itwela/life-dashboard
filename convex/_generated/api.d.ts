@@ -25,6 +25,8 @@ import type * as lib_openrouter from "../lib/openrouter.js";
 import type * as lib_owner from "../lib/owner.js";
 import type * as lib_ownerId from "../lib/ownerId.js";
 import type * as lib_validate from "../lib/validate.js";
+import type * as lock from "../lock.js";
+import type * as lockLogic from "../lockLogic.js";
 import type * as memberData from "../memberData.js";
 import type * as memberLogic from "../memberLogic.js";
 import type * as money from "../money.js";
@@ -54,6 +56,8 @@ declare const fullApi: ApiFromModules<{
   "lib/owner": typeof lib_owner;
   "lib/ownerId": typeof lib_ownerId;
   "lib/validate": typeof lib_validate;
+  lock: typeof lock;
+  lockLogic: typeof lockLogic;
   memberData: typeof memberData;
   memberLogic: typeof memberLogic;
   money: typeof money;

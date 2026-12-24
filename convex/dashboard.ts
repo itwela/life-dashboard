@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
 import { standsInFor } from "./bankLogic";
 import { onBreak } from "./calendarLogic";
-import { ownerMutation, ownerQuery } from "./lib/owner";
+import { lockScreenQuery, ownerMutation, ownerQuery, requireOpen } from "./lib/owner";
 import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
 
 // A storage link works for anyone, until the file is deleted. So lists return an
@@ -216,7 +216,7 @@ export const generateUploadUrl = ownerMutation({
 });
 
 // ── Profile avatar (uploadable, circular crop transform) ──
-export const getProfile = ownerQuery({
+export const getProfile = lockScreenQuery({
   args: {},
   handler: async (ctx) => {
     const p = await ctx.db.query("profile").first();
@@ -227,10 +227,11 @@ export const getProfile = ownerQuery({
   },
 });
 
-/** For the file route only: where a file lives and what it really is. */
-export const getFile = ownerQuery({
+/** For the file route only: where a file lives and what it really is. The lock screen shows his photo, and nothing else. */
+export const getFile = lockScreenQuery({
   args: { kind: v.string(), id: v.string() },
   handler: async (ctx, { kind, id }) => {
+    if (kind !== "avatar") await requireOpen(ctx);
     let storageId = null;
     let name = "file";
     if (kind === "record") {

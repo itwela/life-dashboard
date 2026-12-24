@@ -6,7 +6,7 @@ import { Doc, Id } from "../../../convex/_generated/dataModel";
 import type { SaveResult } from "@/convex/lib/files";
 import { uploadFile } from "@/app/dashboard/uploadFile";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
-import { MoneyHud } from "@/components/money/Money";
+import { Amount, MoneyEye, MoneyHud } from "@/components/money/Money";
 import { AskFirst, BanksDialog, BlankCard, KIND_OPTIONS, LiveForm, type Banks, type TakenOff } from "./bank/Banks";
 import { AccountCard } from "./bank/cards";
 import { addUp, asOf, bankTrouble, isInHand, splitEmpty, waitingText, type Shown } from "./bank/logic";
@@ -50,7 +50,7 @@ interface Props {
 }
 
 const fmt = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  <Amount>{new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n)}</Amount>;
 
 export default function FinancesSection({
   accounts,
@@ -218,7 +218,7 @@ export default function FinancesSection({
     <div className="bk">
       <header className="bk-top">
         <div>
-          <span>Net worth</span>
+          <span>Net worth <MoneyEye /></span>
           <strong>{fmt(sums.worth)}</strong>
         </div>
         <dl>

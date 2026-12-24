@@ -50,7 +50,7 @@ export interface HomeData {
   completeTodo: (todo: Doc<"todos">) => void;
   events: TodayEvent[];
   /** Cash is null until he has said how much he carries. */
-  bank: { inBank: string; cash: string | null; owed: string; hidden: boolean; toggle: () => void; editCash: () => void };
+  bank: { inBank: string; cash: string | null; owed: string; editCash: () => void };
   gauges: GaugeStat[];
   /** Last 30 days, oldest first: was there a workout that day. */
   workoutDays: boolean[];

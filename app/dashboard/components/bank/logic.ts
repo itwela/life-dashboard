@@ -117,6 +117,9 @@ export function formatDollars(amount: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", trailingZeroDisplay: "stripIfInteger" }).format(amount);
 }
 
+/** Something he wrote, with any dollar amounts in it covered. */
+export const coverAmounts = (text: string) => text.replace(/\$\s?\d[\d,]*(\.\d+)?k?/gi, "••••");
+
 /** "$1,500.25" typed by hand. Null when it was left blank. */
 export function parseAmount(raw: string): number | null | "invalid" {
   const trimmed = raw.trim().replace(/[$,]/g, "");

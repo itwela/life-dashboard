@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { SIGN_OUT_FAILED, useSignOut } from "../useSignOut";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
@@ -28,9 +29,11 @@ import { APP, APPS, AppIcon, type AppId } from "./os/apps";
 import { clockText, dayKeyOf, useClock, useIsLaptop, useShortcuts } from "./os/hooks";
 import Laptop, { type Prompt } from "./os/Laptop";
 import LockScreen from "./os/LockScreen";
+import { useLock } from "./os/useLock";
 import Phone from "./os/Phone";
 import { ReminderRow } from "./os/widgets";
 import AppWindow from "./os/Window";
+import { MoneyShown } from "@/components/money/Money";
 import { Avatar } from "./os/ui";
 import type { GaugeStat, HomeData, Reminder, TodayEvent } from "./os/types";
 import "./os/os.css";
@@ -38,28 +41,75 @@ import "./os/os.css";
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const WGU_DEFAULTS = { totalCU: 0, earnedCU: 0, activeCount: 0, termsCompleted: 0, termsTotal: 0 };
-/** How long the sign-in screen stays up at most if a query is slow to answer. */
+/** How long the lock screen stays up at most if a query is slow to answer. */
 const MAX_LOADING_MS = 6000;
 const MIN_LOADING_MS = 1100;
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// ── The lock screen, and what is behind it ────────────────────────────────────
 
+/** While it is locked the dashboard isn't on the page at all, so nothing he had open is left in it. */
 export default function DashboardPage() {
+  const lock = useLock();
+  const profile = useQuery(api.dashboard.getProfile);
   const [isDark, setIsDark] = useState(true);
+  // Kept out here, so after the PIN he is back in the app he had open.
   const [app, setApp] = useState<AppId | null>(null);
+  const [ready, setReady] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const inside = lock.state === "open";
+  if (!inside && (ready || changing)) { setReady(false); setChanging(false); }
+
+  // ── Theme ── remembered on this device
+  useEffect(() => {
+    if (localStorage.getItem("dashboard-theme") === "day") setIsDark(false);
+  }, []);
+  const toggleTheme = () => setIsDark((dark) => {
+    localStorage.setItem("dashboard-theme", dark ? "day" : "night");
+    return !dark;
+  });
+
+  const screen = !inside ? lock.state : changing ? "change" : ready && !lock.hidden ? "open" : "loading";
+  return (
+    <div className="os" data-theme={isDark ? "night" : "day"} aria-label={inside && app ? APP[app].name : "Life dashboard"}>
+      {inside && (
+        <div className="os-inside" inert={screen !== "open"}>
+          <Dashboard profile={profile} app={app} setApp={setApp} isDark={isDark} toggleTheme={toggleTheme} up={screen === "open"} setReady={setReady} lock={() => lock.shut()} changePin={() => setChanging(true)} />
+        </div>
+      )}
+      <LockScreen person={{ url: profile?.avatarUrl, scale: profile?.scale, tx: profile?.tx, ty: profile?.ty }} state={screen} lock={lock} done={() => setChanging(false)} />
+    </div>
+  );
+}
+
+// ── The dashboard ─────────────────────────────────────────────────────────────
+
+interface DashboardProps {
+  profile: FunctionReturnType<typeof api.dashboard.getProfile> | undefined;
+  app: AppId | null;
+  setApp: (app: AppId | null) => void;
+  isDark: boolean;
+  toggleTheme: () => void;
+  /** Nothing is over it. */
+  up: boolean;
+  setReady: (ready: boolean) => void;
+  lock: () => void;
+  changePin: () => void;
+}
+
+function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lock, changePin }: DashboardProps) {
   // The window slides away with its contents, so it keeps the last app it showed.
   const [lastApp, setLastApp] = useState<AppId>("reminders");
   if (app !== null && app !== lastApp) setLastApp(app);
   const shownApp = app ?? lastApp;
   const [showAvatarEditor, setShowAvatarEditor] = useState(false);
-  const [screen, setScreen] = useState<"loading" | "locked" | "open">("loading");
   const [toast, setToast] = useState<{ key: number; app: AppId; name: string; text: string; undo?: () => void } | null>(null);
   const isLaptop = useIsLaptop();
   const now = useClock();
   const searchRef = useRef<HTMLInputElement>(null);
   const sayLess = useSayLess();
   const { leave, failed: signOutFailed } = useSignOut();
-  const [moneyHidden, setMoneyHidden] = useState(false);
+  const [moneyShown, setMoneyShown] = useState(false);
+  const money = useMemo(() => ({ shown: moneyShown, toggle: () => setMoneyShown((shown) => !shown) }), [moneyShown]);
   const [cashOpen, setCashOpen] = useState(false);
   /**
    * Id of the to-do currently showing its completion tick. The row leaves the
@@ -88,7 +138,6 @@ export default function DashboardPage() {
   const projects          = useQuery(api.dashboard.getProjects)           ?? [];
   const todos             = todosQuery ?? [];
   const documents         = useQuery(api.dashboard.getDocuments)          ?? [];
-  const profile           = useQuery(api.dashboard.getProfile);
   const savingsGoals      = goalsInOrder(useQuery(api.savingsGoals.getSavingsGoals) ?? []);
 
   const allCalendarEvents = useQuery(api.dashboard.getCalendarEvents)     ?? [];
@@ -224,11 +273,6 @@ export default function DashboardPage() {
     }, 160);
   };
 
-  const toggleMoney = () => setMoneyHidden((hidden) => {
-    localStorage.setItem("dashboard-money", hidden ? "shown" : "hidden");
-    return !hidden;
-  });
-
   const data: HomeData = {
     now,
     person: { url: profile?.avatarUrl, scale: profile?.scale, tx: profile?.tx, ty: profile?.ty },
@@ -238,7 +282,7 @@ export default function DashboardPage() {
     tickingTodoId,
     completeTodo,
     events,
-    bank: { inBank: cardAmount(sums.bank), cash: cashAccount ? cardAmount(sums.inHand) : null, owed: cardAmount(sums.owed), hidden: moneyHidden, toggle: toggleMoney, editCash: () => setCashOpen(true) },
+    bank: { inBank: cardAmount(sums.bank), cash: cashAccount ? cardAmount(sums.inHand) : null, owed: cardAmount(sums.owed), editCash: () => setCashOpen(true) },
     gauges,
     workoutDays,
     goal: nextGoal ?? null,
@@ -274,26 +318,15 @@ export default function DashboardPage() {
   const prompts: Prompt[] = app === null
     ? [{ label: "Check in", keyText: "C", run: () => open("checkin") }, { label: "Search", keyText: "/", run: search }]
     : [{ label: "Prev", keyText: "[", run: () => step(-1) }, { label: "Next", keyText: "]", run: () => step(1) }, { label: "Home", keyText: "esc", run: goHome }];
-  useShortcuts({ "[": () => step(-1), "]": () => step(1), "/": search, c: () => open("checkin"), Escape: goHome }, screen === "open" && isLaptop === true && !showAvatarEditor);
+  useShortcuts({ "[": () => step(-1), "]": () => step(1), "/": search, c: () => open("checkin"), Escape: goHome }, up && isLaptop === true && !showAvatarEditor);
 
-  // ── Theme, and whether money shows at home ── both are remembered on this device
-  useEffect(() => {
-    if (localStorage.getItem("dashboard-theme") === "day") setIsDark(false);
-    if (localStorage.getItem("dashboard-money") === "hidden") setMoneyHidden(true);
-  }, []);
-  const toggleTheme = () => setIsDark((dark) => {
-    localStorage.setItem("dashboard-theme", dark ? "day" : "night");
-    return !dark;
-  });
-
-  // ── Sign-in screen ── covers the first load, so nothing pops in half filled
+  // The lock screen stays up through the first load, so nothing pops in half filled.
   const loaded = accountsQuery !== undefined && banks !== undefined && todosQuery !== undefined && checkInBoard !== undefined && profile !== undefined && isLaptop !== null;
   useEffect(() => {
-    if (screen !== "loading") return;
     const wait = loaded ? Math.max(0, MIN_LOADING_MS - performance.now()) : MAX_LOADING_MS;
-    const t = window.setTimeout(() => setScreen("open"), wait);
+    const t = window.setTimeout(() => setReady(true), wait);
     return () => window.clearTimeout(t);
-  }, [loaded, screen]);
+  }, [loaded, setReady]);
 
   useEffect(() => {
     if (!toast) return;
@@ -345,8 +378,8 @@ export default function DashboardPage() {
           </div>
           <button type="button" onClick={() => setShowAvatarEditor(true)}>Profile photo <em>Change <ChevronRight size={17} /></em></button>
           <button type="button" onClick={toggleTheme}>Theme <em>{isDark ? <><Moon size={16} /> Night</> : <><Sun size={16} /> Day</>}</em></button>
-          <button type="button" onClick={toggleMoney}>Money on the home screen <em>{moneyHidden ? "Hidden" : "Shown"}</em></button>
-          <button type="button" onClick={() => setScreen("locked")}>Lock screen <em><ChevronRight size={17} /></em></button>
+          <button type="button" onClick={changePin}>PIN <em>Change <ChevronRight size={17} /></em></button>
+          <button type="button" onClick={lock}>Lock now <em><ChevronRight size={17} /></em></button>
           <button type="button" onClick={() => void leave()}>Sign out <em><ChevronRight size={17} /></em></button>
           {signOutFailed && <p role="alert" style={{ color: "var(--os-bad)" }}>{SIGN_OUT_FAILED}</p>}
           <p>
@@ -383,17 +416,13 @@ export default function DashboardPage() {
           {toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>Undo</button>}
         </div>
       )}
-      <LockScreen person={data.person} state={screen} onUnlock={() => setScreen("open")} />
     </>
   );
 
   return (
-    <div className="os" data-theme={isDark ? "night" : "day"} aria-label={app ? APP[app].name : "Life dashboard"}>
-      {isLaptop === null && overlay}
-      {isLaptop === true && (
-        <Laptop data={data} app={app} open={open} goHome={goHome} isDark={isDark} toggleTheme={toggleTheme} lock={() => setScreen("locked")} searchRef={searchRef} prompts={screen === "open" ? prompts : []} window={appWindow} overlay={overlay} />
-      )}
+    <MoneyShown.Provider value={money}>
+      {isLaptop === true && <Laptop data={data} app={app} open={open} goHome={goHome} isDark={isDark} toggleTheme={toggleTheme} lock={lock} searchRef={searchRef} prompts={up ? prompts : []} window={appWindow} overlay={overlay} />}
       {isLaptop === false && <Phone data={data} app={app} open={open} window={appWindow} overlay={overlay} />}
-    </div>
+    </MoneyShown.Provider>
   );
 }

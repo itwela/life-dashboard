@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import type { MoneyKind } from "@/convex/calendarLogic";
 import "./money.css";
 
@@ -54,12 +55,28 @@ export function MoneyDisc({ of, full }: { of: Purse | MoneyKind; full?: number }
   );
 }
 
+/** Whether the bank's amounts show. They never do until he asks, and nothing remembers that he did. */
+export const MoneyShown = createContext({ shown: false, toggle: () => {} });
+
+/** One of the bank's amounts: dots until he asks to see them. */
+export function Amount({ children }: { children: ReactNode }) {
+  if (useContext(MoneyShown).shown) return children;
+  return <span className="money-dots"><span className="sr-only">hidden</span><i aria-hidden>••••</i></span>;
+}
+
+/** The eye that shows every amount, or hides them all again. */
+export function MoneyEye() {
+  const { shown, toggle } = useContext(MoneyShown);
+  const does = shown ? "Hide your money" : "Show your money";
+  return <button type="button" className="money-eye" onClick={toggle} aria-label={does} title={does}>{shown ? <Eye /> : <EyeOff />}</button>;
+}
+
 /** An amount in the money lettering: white with a black edge. For 18px and up, where its thin cuts can be read. */
 export function Cash({ children }: { children: ReactNode }) {
   return <b className="cash">{children}</b>;
 }
 
-export interface MoneyRow { of: Purse | MoneyKind; amount: string; full?: number; says: string }
+export interface MoneyRow { of: Purse | MoneyKind; amount: ReactNode; full?: number; says: string }
 
 /** Amounts stacked in the corner, each beside its symbol, the way the game keeps them on screen. */
 export function MoneyHud({ rows }: { rows: MoneyRow[] }) {

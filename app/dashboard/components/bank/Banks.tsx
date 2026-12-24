@@ -7,7 +7,7 @@ import { ExternalLink, Landmark, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { kindOf, lastDigits, liveName, standsInFor, type Kind, type LiveAccount } from "@/convex/bankLogic";
-import { BankMark } from "@/components/money/Money";
+import { Amount, BankMark } from "@/components/money/Money";
 import AddModal, { FormField, FormInput, FormSelect } from "../AddModal";
 import { asOf, formatDollars, waitingText } from "./logic";
 
@@ -131,7 +131,7 @@ export function BanksDialog({ banks, typed, now, close }: DialogProps) {
           {banks.accounts.map((a) => (
             <li key={a.key} data-off={a.off || undefined}>
               <span><strong>{liveName(a)}</strong><em>{KINDS[kindOf(a)]}{lastDigits(a) && ` ending in ${lastDigits(a)}`}, {a.off ? "hidden" : asOf(a.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}</em></span>
-              <b>{formatDollars(kindOf(a) === "debt" ? Math.abs(a.balance) : a.balance)}</b>
+              <b><Amount>{formatDollars(kindOf(a) === "debt" ? Math.abs(a.balance) : a.balance)}</Amount></b>
               <button type="button" role="switch" className="bk-switch" aria-checked={!a.off} aria-label={`Show ${liveName(a)}`} onClick={() => void changeAccount({ key: a.key, off: !a.off })}><i /></button>
             </li>
           ))}
@@ -205,7 +205,7 @@ export function LiveForm({ account, now, close, takenOff }: { account: LiveAccou
   return (
     <AddModal title={liveName(account)} open onClose={close} accentColor=""
       onSubmit={() => void save({ label: name.trim() === own ? "" : name.trim(), ...(kind !== kindOf(account) && { as: kind }) })}>
-      <p className="bk-real"><strong>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</strong> straight from {account.bank}, {day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`}</p>
+      <p className="bk-real"><strong><Amount>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</Amount></strong> straight from {account.bank}, {day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`}</p>
       <FormField label="Name"><FormInput value={name} onChange={setName} placeholder={own} /></FormField>
       <FormField label="Type"><FormSelect value={kind} onChange={(v) => setKind(v as Kind)} options={KIND_OPTIONS} /></FormField>
       {error && <p role="alert" className="bk-trouble">{error}</p>}

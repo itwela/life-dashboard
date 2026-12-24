@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronRight, Eye, EyeOff, PiggyBank, ReceiptText } from "lucide-react";
+import { ChevronRight, PiggyBank, ReceiptText } from "lucide-react";
 import { BankCardFace, GoalCard } from "../components/bank/cards";
 import { APP, AppIcon, type AppId } from "./apps";
 import { GLYPH, Ring } from "./ui";
 import { signedAmount } from "@/components/calendar/logic";
-import { Cash, MoneyDisc } from "@/components/money/Money";
+import { Amount, Cash, MoneyDisc, MoneyEye } from "@/components/money/Money";
 import type { HomeData, OpenApp, Reminder, TodayEvent } from "./types";
 
 interface WidgetProps { data: HomeData; open: OpenApp }
@@ -128,9 +128,7 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
 
 export function BankWidget({ data, open }: WidgetProps) {
   const { bank } = data;
-  const dots = bank.hidden && <><span className="sr-only">hidden</span><i aria-hidden>••••</i></>;
-  const money = (amount: string) => dots || <Cash>{amount}</Cash>;
-  const eye = bank.hidden ? "Show your money" : "Hide your money";
+  const money = (amount: string) => <Amount><Cash>{amount}</Cash></Amount>;
   return (
     <section className="bk-card os-w-bank">
       <BankCardFace name="bank">
@@ -141,11 +139,9 @@ export function BankWidget({ data, open }: WidgetProps) {
           </button>
         </span>
       </BankCardFace>
-      <span className="bk-pill"><ReceiptText aria-hidden /><b>Debt</b><em>{dots || bank.owed}</em></span>
+      <span className="bk-pill"><ReceiptText aria-hidden /><b>Debt</b><em><Amount>{bank.owed}</Amount></em></span>
       <button type="button" className="os-cover" onClick={() => open("finances")} aria-label="Open Bank" />
-      <button type="button" className="os-bank-eye" onClick={bank.toggle} aria-label={eye} title={eye}>
-        {bank.hidden ? <EyeOff /> : <Eye />}
-      </button>
+      <MoneyEye />
     </section>
   );
 }

@@ -297,6 +297,18 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_order", ["order"]),
 
+  // ── The PIN on the whole dashboard (convex/lock.ts) ── one row once he has chosen it, and
+  // never the PIN itself. No PIN, no lock.
+  lock: defineTable({ salt: v.string(), hash: v.string() }),
+  // A row for every browser sign-in that has got past the lock, and one with an empty `sid` that
+  // counts the wrong tries of all the others.
+  signIns: defineTable({
+    sid: v.string(), // Clerk's session id
+    openUntil: v.number(), // 0 when locked
+    misses: v.number(), // wrong tries in a row
+    waitUntil: v.number(), // no more tries before this
+  }).index("by_sid", ["sid"]),
+
   // One row: how many AI calls were made this minute and today (convex/aiUsage.ts).
   aiUsage: defineTable({
     minuteStart: v.number(),

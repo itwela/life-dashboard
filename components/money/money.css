@@ -15,3 +15,10 @@
 .money-hud > span { display: flex; align-items: center; gap: 8px; }
 .money-hud .cash { font-size: 25px; line-height: 1.2; }
 .money-hud .money-disc { width: 30px; height: 30px; }
+
+/* What stands in for an amount until he asks, and the eye he asks with. */
+.money-dots i { font-style: normal; letter-spacing: 0.08em; }
+.cash .money-dots { color: var(--os-ink); -webkit-text-stroke: 0; }
+.money-eye { display: grid; place-items: center; flex: none; width: 36px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; }
+.money-eye svg { width: 20px; height: 20px; }
+.money-eye:hover { background: color-mix(in srgb, currentColor 14%, transparent); }

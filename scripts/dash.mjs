@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = readFileSync(join(root, "convex/lib/ownerId.ts"), "utf8");
 const value = (name) => source.match(new RegExp(`${name} = "([^"]+)"`))[1];
-const identity = JSON.stringify({ subject: value("OWNER_CLERK_USER_ID"), issuer: value("CLERK_ISSUER") });
+// `terminal` gets past the PIN (convex/lib/owner.ts): there is no lock screen here to type it on.
+const identity = JSON.stringify({ subject: value("OWNER_CLERK_USER_ID"), issuer: value("CLERK_ISSUER"), terminal: true });
 
 const args = process.argv.slice(2);
 if (args.length === 0) {

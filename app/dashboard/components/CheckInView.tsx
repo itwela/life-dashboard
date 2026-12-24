@@ -54,19 +54,23 @@ function toDateStr(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
 
+type TimeOfDay = "morning"|"afternoon"|"night";
+/** A journal typed and not saved yet, with the form it is in. Kept out here, so it is still there after the page locks itself. */
+let unsaved: { day: string; editingDate: string|null; timeOfDay: TimeOfDay; emotions: string[]; journal: string; tags: string[] }|null = null;
+
 export default function CheckInView() {
   const today = toDateStr(new Date());
-  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedDate, setSelectedDate] = useState(() => unsaved?.day ?? today);
   const [calMonth, setCalMonth] = useState(() => {
-    const n = new Date();
-    return { year: n.getFullYear(), month: n.getMonth() };
+    const [year, month] = selectedDate.split("-").map(Number);
+    return { year, month: month-1 };
   });
-  const [timeOfDay, setTimeOfDay] = useState<"morning"|"afternoon"|"night">("morning");
-  const [selectedEmotions, setSelectedEmotions] = useState<string[]>([]);
-  const [journal, setJournal] = useState("");
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => unsaved?.timeOfDay ?? "morning");
+  const [selectedEmotions, setSelectedEmotions] = useState<string[]>(() => unsaved?.emotions ?? []);
+  const [journal, setJournal] = useState(() => unsaved?.journal ?? "");
   const [tagInput, setTagInput] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [editingDate, setEditingDate] = useState<string|null>(null);
+  const [tags, setTags] = useState<string[]>(() => unsaved?.tags ?? []);
+  const [editingDate, setEditingDate] = useState<string|null>(() => unsaved?.editingDate ?? null);
   const [savedDate, setSavedDate] = useState<string|null>(null);
   const [isPolishing, setIsPolishing] = useState(false);
   const [copiedDate, setCopiedDate] = useState<string|null>(null);
@@ -91,6 +95,12 @@ export default function CheckInView() {
     for (const c of allCheckIns) m[c.date] = c;
     return m;
   }, [allCheckIns]);
+
+  useEffect(() => {
+    const day = editingDate ?? selectedDate;
+    const written = journal.trim() && journal !== checkInByDate[day]?.journal;
+    unsaved = written ? { day, editingDate, timeOfDay, emotions: selectedEmotions, journal, tags } : null;
+  }, [checkInByDate, editingDate, selectedDate, timeOfDay, selectedEmotions, journal, tags]);
 
   const feedDays = useMemo(() => {
     const { year, month } = calMonth;
@@ -123,8 +133,10 @@ export default function CheckInView() {
   }
 
   useEffect(() => {
-    const t = setTimeout(() => scrollToDate(today, "instant"), 0);
+    const t = setTimeout(() => scrollToDate(selectedDate, "instant"), 0);
     return () => clearTimeout(t);
+    // Only where it opens. After that the feed follows him.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

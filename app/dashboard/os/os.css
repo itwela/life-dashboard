@@ -215,12 +215,10 @@
 .os-w-bank .money-hud i { font-size: 1.5em; line-height: 1; }
 .os-w-bank .money-hud u { text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
 .os-w-bank .money-hud > button:hover > :is(.cash, u) { opacity: 0.85; }
-.os-w-bank i { font-style: normal; letter-spacing: 0.08em; }
 .os-w-bank .bk-pill em { font-size: 1em; font-weight: 600; }
 .os-cover { position: absolute; inset: 0; border: 0; padding: 0; background: none; border-radius: inherit; }
-.os-bank-eye { position: absolute; top: 0.35em; right: 0.4em; display: grid; place-items: center; width: max(2.4em, 34px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; }
-.os-bank-eye svg { width: 1.2em; height: 1.2em; }
-.os-bank-eye:hover { background: rgba(255, 255, 255, 0.18); }
+.os-w-bank .money-eye { position: absolute; top: 0.35em; right: 0.4em; width: max(2.4em, 34px); color: #fff; }
+.os-w-bank .money-eye svg { width: 1.2em; height: 1.2em; }
 
 .os-w-fit { background: #050608; color: #fff; padding: 0.35em 0.95em; }
 .os-w-fit > div + div { border-top: 1px solid rgba(255, 255, 255, 0.1); }
@@ -408,14 +406,36 @@
 .os-lock { position: absolute; inset: 0; z-index: 10; overflow: hidden; color: #fff; transition: opacity 180ms linear, visibility 0s 180ms; }
 .os-lock[data-state="open"] { opacity: 0; visibility: hidden; }
 .os-lock:not([data-state="open"]) { transition: none; }
-.os-lock-blur { position: absolute; inset: -80px; background: #22203a var(--os-wall-soft) var(--os-wall-at) / cover no-repeat; filter: blur(38px) brightness(0.82); }
+.os-lock-blur { position: absolute; inset: -80px; background: #22203a var(--os-wall-soft) var(--os-wall-at) / cover no-repeat; filter: blur(38px) brightness(0.74); }
 @media (max-width: 1023px) { .os-lock-blur { background: #22203a var(--os-phone-soft) center / cover no-repeat; } }
-.os-lock-body { position: absolute; inset: 0; width: 100%; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+.os-inside { display: contents; }
+.os-lock-body { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 20px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); text-align: center; }
+.os-lock-who { display: grid; justify-items: center; gap: 20px; }
+.os-lock-who p, .os-lock-who small { margin: 0; max-width: 34ch; line-height: 1.4; text-wrap: balance; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+.os-lock-who p { font-size: 16px; font-weight: 500; }
+.os-lock-who small { margin-top: -14px; font-size: 13.5px; }
 .os-lock-field { display: flex; align-items: center; justify-content: space-between; width: 218px; height: 30px; padding: 0 9px 0 13px; border-radius: 15px; background: rgba(238, 239, 248, 0.78); color: #2a2c3a; }
-.os-lock-field i { font: 600 15px/1 var(--font-ui), monospace; letter-spacing: 0.1em; transform: translateY(2.5px); overflow: hidden; white-space: nowrap; width: 0; animation: os-type 900ms steps(12) 120ms forwards; }
-.os-lock[data-state="locked"] .os-lock-field i { animation: none; width: 0; }
-@keyframes os-type { to { width: 11.6em; } }
-.os-lock em { font-size: 13.5px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+/* A star for a number that is in, a dot for one that isn't. */
+.os-lock-field i { display: grid; place-items: center; width: 17px; height: 17px; }
+.os-lock-field i::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+.os-lock-field i[data-in]::before { content: "*"; width: auto; height: auto; border-radius: 0; background: none; opacity: 1; font: 600 21px/1 var(--font-ui), monospace; transform: translateY(5px); }
+.os-lock-field[data-typing] i::before { animation: os-type 1ms calc(var(--i) * 140ms + 120ms) backwards; }
+@keyframes os-type { from { opacity: 0; } }
+.os-lock-cancel { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: none; color: #fff; font-size: 15px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+/* The keypad, wherever there might be no keyboard. */
+.os-keys { --key: min(76px, 21vw, 11vh); display: grid; grid-template-columns: repeat(3, var(--key)); gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3); margin-top: 8px; }
+.os-keys button { display: grid; place-items: center; height: var(--key); padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.17); color: #fff; font-size: calc(var(--key) * 0.42); line-height: 1; touch-action: manipulation; transition: background-color 120ms; }
+.os-keys button:active { background: rgba(255, 255, 255, 0.42); transition: none; }
+.os-keys button:disabled { opacity: 0.4; }
+.os-keys button[aria-label] { background: none; }
+.os-keys svg { width: 38%; height: 38%; }
+@media (hover: hover) { .os-keys button:hover:not(:disabled, :active) { background: rgba(255, 255, 255, 0.27); } }
+@media (min-width: 1024px) and (pointer: fine) { .os-keys { display: none; } }
+/* A phone on its side: the keypad goes beside the field. */
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 1023px) {
+  .os-lock-body { flex-direction: row; gap: 48px; }
+  .os-keys { --key: min(64px, 18vh); }
+}
 
 /* ── Phone ─────────────────────────────────────────────────────────────────── */
 .os-phone { position: absolute; inset: 0; font-size: 15.5px; }
