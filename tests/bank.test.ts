@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addUp, asOf, bankTrouble, cardAmount, cardName, formatDollars, goalKind, goalMood, goalsInOrder, isInHand, monthsShown, parseAmount, roundUp, savingsProgress, share, withLive, splitEmpty, waitingText } from "../app/dashboard/components/bank/logic";
+import { addUp, asOf, balancesFrom, bankTrouble, cardAmount, cardName, formatDollars, goalKind, goalMood, goalsInOrder, isInHand, monthsShown, parseAmount, roundUp, savingsProgress, share, withLive, splitEmpty, waitingText } from "../app/dashboard/components/bank/logic";
 
 describe("a savings goal's character", () => {
   test.each([
@@ -248,5 +248,26 @@ describe("when a balance is from", () => {
     [new Date(2026, 11, 24), "Today"],
   ])("%s", (at, says) => {
     expect(asOf(at.getTime(), now)).toBe(says);
+  });
+});
+
+describe("how old the bank's own balances are", () => {
+  const now = new Date(2030, 4, 20, 15).getTime();
+  const at = (day: number, hour = 9) => new Date(2030, 4, day, hour, 5).getTime();
+
+  test("is said with the day and the time", () => {
+    expect(balancesFrom([{ at: at(20) }], now)).toBe("Balances from today, 9:05 AM");
+    expect(balancesFrom([{ at: at(19) }, { at: at(19) + 20_000 }], now)).toBe("Balances from yesterday, 9:05 AM");
+    expect(balancesFrom([{ at: at(12) }], now)).toBe("Balances from May 12, 9:05 AM");
+  });
+
+  test("goes by the oldest one when they differ", () => {
+    expect(balancesFrom([{ at: at(20) }, { at: at(18) }], now)).toBe("Oldest balance from May 18, 9:05 AM");
+  });
+
+  test("leaves out what he typed or hid", () => {
+    expect(balancesFrom([{ at: at(19) }, { at: at(20), byHand: true }, { at: at(2), off: true }], now)).toBe("Balances from yesterday, 9:05 AM");
+    expect(balancesFrom([{ at: at(20), byHand: true }], now)).toBeNull();
+    expect(balancesFrom([], now)).toBeNull();
   });
 });

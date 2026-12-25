@@ -16,6 +16,8 @@ export interface LiveAccount {
   as?: Kind;
   label?: string;
   off?: boolean;
+  /** He typed this balance, at `at`. It stays until the bank has a newer one. */
+  byHand?: boolean;
 }
 
 export interface BankReply {
@@ -129,7 +131,8 @@ export function keepChoices(before: LiveAccount[], { accounts, problems }: Omit<
   const found = new Map(accounts.map((a) => [a.key, a]));
   const unsure = problems.length > 0 || accounts.length === 0;
   const known = before.flatMap(({ as, label, off, ...old }) => {
-    const a = found.get(old.key) ?? (unsure ? old : undefined);
+    const sent = found.get(old.key) ?? (unsure ? old : undefined);
+    const a = sent && old.byHand && sent.at <= old.at ? { ...sent, balance: old.balance, at: old.at, byHand: true } : sent;
     found.delete(old.key);
     return a ? [{ ...a, ...(as && { as }), ...(label && { label }), ...(off && { off }) }] : [];
   });

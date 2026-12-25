@@ -20,6 +20,7 @@ export const liveAccount = v.object({
   as: v.optional(accountKind),
   label: v.optional(v.string()),
   off: v.optional(v.boolean()),
+  byHand: v.optional(v.boolean()),
 });
 
 /** Something the assistant saved, and what it takes to put it back. See lib/agent/session.ts. */

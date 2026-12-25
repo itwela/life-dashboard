@@ -134,7 +134,7 @@ export const LOOKS: Record<string, Look> = {
       const found = all.filter((a) => has(q, a.name, a.type));
       const totals = [["in the bank", sums.bank], ["in cash", sums.inHand], ["invested", sums.invested], ["elsewhere", sums.other], ["owed", sums.owed]] as const;
       return [
-        tell(found.map((a) => line(s.ref(a.live ? "bank" : "account", a._id), a.name, a.live ? kindOf(a.live) : a.type, formatDollars(a.balance), `${a.live ? "from the bank" : "typed in"}, as of ${sayDay(dayOf(a.updatedAt, s.now), s.now.day)}`))),
+        tell(found.map((a) => line(s.ref(a.live ? "bank" : "account", a._id), a.name, a.live ? kindOf(a.live) : a.type, formatDollars(a.balance), `${a.live ? (a.live.byHand ? "from the bank, typed over by hand" : "from the bank") : "typed in"}, as of ${sayDay(dayOf(a.updatedAt, s.now), s.now.day)}`))),
         all.length && `In all: ${totals.filter(([, n]) => n).map(([where, n]) => `${formatDollars(n)} ${where}`).join(", ")}. That leaves ${formatDollars(sums.worth)}.`,
       ].filter(Boolean).join("\n");
     },

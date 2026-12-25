@@ -9,7 +9,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { kindOf, lastDigits, liveName, standsInFor, type Kind, type LiveAccount } from "@/convex/bankLogic";
 import { Amount, BankMark, MoneyEye } from "@/components/money/Money";
 import AddModal, { FormField, FormInput, FormSelect } from "../AddModal";
-import { asOf, formatDollars, waitingText } from "./logic";
+import { asOf, balancesFrom, formatDollars, parseAmount, waitingText } from "./logic";
 
 /** What is connected. Null when nothing is, undefined while it loads. */
 export type Banks = FunctionReturnType<typeof api.banks.getBanks> | undefined;
@@ -24,7 +24,9 @@ const clock = (at: number) => new Date(at).toLocaleTimeString("en-US", { hour: "
 function checkedText(banks: NonNullable<Banks>, now: number): string {
   if (!banks.checkedAt) return waitingText(banks, now) ?? "Connected, with no balances yet.";
   const day = asOf(banks.checkedAt, now);
-  return day === "Today" ? `Checked at ${clock(banks.checkedAt)}` : `Checked ${day === "Yesterday" ? "yesterday" : day}`;
+  const checked = day === "Today" ? `checked at ${clock(banks.checkedAt)}` : `checked ${day === "Yesterday" ? "yesterday" : day}`;
+  const from = balancesFrom(banks.accounts, now);
+  return from ? `${from}. Last ${checked}.` : `Last ${checked}`;
 }
 
 /** A blank card at the end of the row, until a bank is connected. */
@@ -130,7 +132,7 @@ export function BanksDialog({ banks, typed, now, close }: DialogProps) {
         <ul className="bk-banks">
           {banks.accounts.map((a) => (
             <li key={a.key} data-off={a.off || undefined}>
-              <span><strong>{liveName(a)}</strong><em>{KINDS[kindOf(a)]}{lastDigits(a) && ` ending in ${lastDigits(a)}`}, {a.off ? "hidden" : asOf(a.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}</em></span>
+              <span><strong>{liveName(a)}</strong><em>{KINDS[kindOf(a)]}{lastDigits(a) && ` ending in ${lastDigits(a)}`}, {a.off ? "hidden" : (a.byHand ? "typed " : "") + asOf(a.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}</em></span>
               <b><Amount>{formatDollars(kindOf(a) === "debt" ? Math.abs(a.balance) : a.balance)}</Amount></b>
               <button type="button" role="switch" className="bk-switch" aria-checked={!a.off} aria-label={`Show ${liveName(a)}`} onClick={() => void changeAccount({ key: a.key, off: !a.off })}><i /></button>
             </li>
@@ -178,16 +180,17 @@ export function CashForm({ account, save, close }: { account?: Doc<"accounts">; 
   );
 }
 
-/** A connected account: the balance is the bank's, the name and the type are his. */
+/** A connected account: the balance is the bank's, unless he types a newer one. The name and the type are his. */
 export function LiveForm({ account, now, close, takenOff }: { account: LiveAccount; now: number; close: () => void; takenOff: TakenOff }) {
   const changeAccount = useMutation(api.banks.changeAccount);
   const [name, setName] = useState(liveName(account));
   const [kind, setKind] = useState<Kind>(kindOf(account));
+  const [balance, setBalance] = useState("");
   const [error, setError] = useState("");
   const busy = useRef(false);
   const own = liveName({ ...account, label: undefined });
 
-  async function save(change: { label?: string; as?: Kind; off?: boolean }) {
+  async function save(change: { label?: string; as?: Kind; off?: boolean; balance?: number }) {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -201,11 +204,20 @@ export function LiveForm({ account, now, close, takenOff }: { account: LiveAccou
     }
   }
 
+  function submit() {
+    const typed = parseAmount(balance);
+    if (typed === "invalid") return setError("Enter the balance as a number, like 60 or 60.50.");
+    void save({ label: name.trim() === own ? "" : name.trim(), ...(kind !== kindOf(account) && { as: kind }), ...(typed !== null && { balance: typed }) });
+  }
+
   const day = asOf(account.at, now);
+  const when = day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`;
   return (
     <AddModal title={liveName(account)} open onClose={close} accentColor=""
-      onSubmit={() => void save({ label: name.trim() === own ? "" : name.trim(), ...(kind !== kindOf(account) && { as: kind }) })}>
-      <p className="bk-real"><strong><Amount>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</Amount></strong> <MoneyEye of={liveName(account)} /> straight from {account.bank}, {day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`}</p>
+      onSubmit={submit}>
+      <p className="bk-real"><strong><Amount>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</Amount></strong> <MoneyEye of={liveName(account)} /> {account.byHand ? "typed by you" : `straight from ${account.bank}`}, {when}</p>
+      <FormField label="New balance ($)"><FormInput value={balance} onChange={(v) => { setBalance(v); setError(""); }} onEnter={submit} type="number" placeholder="Only if the one above is old" /></FormField>
+      <p className="bk-quiet">What you type stays until {account.bank} sends a newer balance.</p>
       <FormField label="Name"><FormInput value={name} onChange={setName} placeholder={own} /></FormField>
       <FormField label="Type"><FormSelect value={kind} onChange={(v) => setKind(v as Kind)} options={KIND_OPTIONS} /></FormField>
       {error && <p role="alert" className="bk-trouble">{error}</p>}

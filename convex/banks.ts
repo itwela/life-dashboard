@@ -144,11 +144,12 @@ export const keepReply = internalMutation({
   },
 });
 
-/** His own name for a connected account, what kind it is, and whether it shows. What is left out stays as it was. */
+/** His own name for a connected account, what kind it is, whether it shows, and its balance when the bank is behind. What is left out stays as it was. */
 export const changeAccount = ownerMutation({
-  args: { key: v.string(), label: v.optional(v.string()), as: v.optional(accountKind), off: v.optional(v.boolean()) },
-  handler: async (ctx, { key, label, as, off }) => {
+  args: { key: v.string(), label: v.optional(v.string()), as: v.optional(accountKind), off: v.optional(v.boolean()), balance: v.optional(v.number()) },
+  handler: async (ctx, { key, label, as, off, balance }) => {
     checkText(label, "Name");
+    if (balance !== undefined && !(Math.abs(balance) <= 1e12)) throw new Error("That balance isn't an amount");
     const link = await ctx.db.query("bankLink").first();
     if (!link?.accounts.some((a) => a.key === key)) throw new Error("That account isn't connected any more");
     await ctx.db.patch(link._id, {
@@ -157,6 +158,7 @@ export const changeAccount = ownerMutation({
         ...(label !== undefined && { label: label.trim() || undefined }),
         ...(as && { as }),
         ...(off !== undefined && { off: off || undefined }),
+        ...(balance !== undefined && { balance: Math.round(balance * 100) / 100, at: Date.now(), byHand: true }),
       }),
     });
   },

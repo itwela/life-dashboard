@@ -73,6 +73,16 @@ export function asOf(at: number, now: number): string {
   return day.toLocaleDateString("en-US", day.getFullYear() === today.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
 }
 
+/** How old the bank's own numbers are, which can be well before the last check. Null when there are none. */
+export function balancesFrom(accounts: readonly { at: number; byHand?: boolean; off?: boolean }[], now: number): string | null {
+  const dates = accounts.filter((a) => !a.byHand && !a.off).map((a) => a.at);
+  if (!dates.length) return null;
+  const oldest = Math.min(...dates);
+  const day = asOf(oldest, now);
+  const time = new Date(oldest).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${asOf(Math.max(...dates), now) === day ? "Balances" : "Oldest balance"} from ${day.replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}, ${time}`;
+}
+
 /** How full to draw a ring: 0 to 1, and empty when there is nothing to be a part of. */
 export const share = (part: number, whole: number) => (whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0);
 

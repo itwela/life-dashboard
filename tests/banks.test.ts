@@ -467,6 +467,35 @@ describe("his say over a connected account", () => {
     expect((await first()).label).toBeUndefined();
   });
 
+  test("a balance he typed over stays until the bank has a newer one", async () => {
+    const { owner, first } = await connected();
+    await owner.mutation(api.banks.changeAccount, { key: "c1/1", balance: 80.5 });
+    const typed = await first();
+    expect(typed).toMatchObject({ balance: 80.5, byHand: true });
+    expect(typed.at).toBeGreaterThanOrEqual(NOW);
+
+    // The bank sends the same old number again.
+    simplefin();
+    await owner.action(api.banks.checkNow, {});
+    expect(await first()).toEqual(typed);
+
+    // Then one from after he typed.
+    vi.setSystemTime(NOW + DAY);
+    simplefin({ read: () => Response.json(reply([account({ balance: "64.10", "balance-date": NOW / 1000 + 3600 })])) });
+    await owner.action(api.banks.checkNow, {});
+    expect(await first()).toMatchObject({ balance: 64.1, at: NOW + 3_600_000 });
+    expect((await first()).byHand).toBeUndefined();
+  });
+
+  test("a typed balance can be nothing at all, and has to be a real amount", async () => {
+    const { owner, first } = await connected();
+    await owner.mutation(api.banks.changeAccount, { key: "c1/1", balance: 0 });
+    expect(await first()).toMatchObject({ balance: 0, byHand: true });
+    for (const bad of [NaN, Infinity, 1e13]) await expect(owner.mutation(api.banks.changeAccount, { key: "c1/1", balance: bad })).rejects.toThrow();
+    await owner.mutation(api.banks.changeAccount, { key: "c1/1", label: "Rent money" });
+    expect(await first()).toMatchObject({ balance: 0, byHand: true, label: "Rent money" });
+  });
+
   test("an account that is gone can't be changed", async () => {
     const { owner } = await connected();
     await expect(owner.mutation(api.banks.changeAccount, { key: "nope", off: true })).rejects.toThrow();
