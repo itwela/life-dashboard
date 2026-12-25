@@ -58,7 +58,8 @@ export const getSchoolProgress = ownerQuery({
 export const getBooks = ownerQuery({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db.query("books").collect();
+    const books = await ctx.db.query("books").collect();
+    return books.map(({ coverFile, ...b }) => (coverFile ? { ...b, cover: `/api/files/cover/${b._id}?v=${coverFile.slice(-8)}` } : b));
   },
 });
 
@@ -261,6 +262,10 @@ export const getFile = lockScreenQuery({
       const key = ctx.db.normalizeId("projects", id);
       const row = key && (await ctx.db.get(key));
       if (row?.shot) [storageId, name] = [kind === "shot-wide" ? row.shot.wide : row.shot.tall, row.name];
+    } else if (kind === "cover") {
+      const key = ctx.db.normalizeId("books", id);
+      const row = key && (await ctx.db.get(key));
+      if (row?.coverFile) [storageId, name] = [row.coverFile, row.title];
     }
     if (!storageId) return null;
     const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);
@@ -573,7 +578,8 @@ export const upsertBook = ownerMutation({
         dateOr(dates.startDate, status === "reading" && existing?.status === "want_to_read" ? now : existing?.startDate);
       // A picked cover belongs to the book it was picked for.
       const same = existing?.title === title && existing.author === author;
-      await ctx.db.patch(id, { title, author, status, notes, completedDate, startDate, ...(!same && { cover: undefined }) });
+      await ctx.db.patch(id, { title, author, status, notes, completedDate, startDate, ...(!same && { cover: undefined, coverFile: undefined }) });
+      if (!same && existing?.coverFile) await releaseFile(ctx, existing.coverFile);
       return id;
     } else {
       return await ctx.db.insert("books", {

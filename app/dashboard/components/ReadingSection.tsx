@@ -14,6 +14,7 @@ import "./reading/reading.css";
 interface Props {
   books: Book[];
   upsertBook: (args: { id?: Id<"books">; title: string; author: string; status: Status; notes?: string }) => Promise<unknown>;
+  keepCover: Parameters<typeof useCovers>[1];
 }
 
 const SHELVES = [{ value: "reading", label: "Reading" }, { value: "want_to_read", label: "Up next" }, { value: "completed", label: "Finished" }] as const;
@@ -28,7 +29,7 @@ const NEXT: Record<Status, { label: string; to: Status }> = {
 
 const day = (ts: number) => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export default function ReadingSection({ books, upsertBook }: Props) {
+export default function ReadingSection({ books, upsertBook, keepCover }: Props) {
   const [tab, setTab] = useState<Status | "all">("all");
   const [at, setAt] = useState<string | null>(null);
   const [side, setSide] = useState(0);
@@ -37,7 +38,7 @@ export default function ReadingSection({ books, upsertBook }: Props) {
   const [editing, setEditing] = useState<Book | "new" | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState<string | null>(null);
-  const covers = useCovers(books);
+  const covers = useCovers(books, keepCover);
   const held = useRef<HTMLDivElement>(null);
 
   const all = useMemo(() => find(ordered(books), query), [books, query]);
@@ -108,7 +109,7 @@ export default function ReadingSection({ books, upsertBook }: Props) {
           <p className="prg-credit" role="status">
             {covers.failed ? <>Open Library didn&apos;t answer. <button type="button" onClick={covers.again}>Try again</button></>
               : covers.left > 0 ? `Getting covers, ${covers.left} to go`
-              : <>Covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books</>}
+              : <>Most covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books</>}
           </p>
         }
         empty={query && books.length > 0

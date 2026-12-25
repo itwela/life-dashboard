@@ -492,6 +492,45 @@ describe("a book's picked cover", () => {
     expect(await cover()).toBeUndefined();
   });
 
+  test("our own copy is shown instead, by address only, and is deleted when the book becomes another", async () => {
+    const { t, owner, id, cover } = await shelf();
+    const put = (body: string) => t.run((ctx) => ctx.storage.store(new Blob([body], { type: "image/webp" })));
+    const there = (file: Id<"_storage">) => t.run(async (ctx) => !!(await ctx.db.system.get(file)));
+    const first = await put("a"), second = await put("b");
+    expect(await t.mutation(internal.covers.put, { id, file: first })).toEqual({ ok: true });
+    expect(await cover()).toMatch(new RegExp(`^/api/files/cover/${id}\\?v=`));
+    expect(JSON.stringify(await owner.query(api.dashboard.getBooks, {}))).not.toContain("coverFile");
+    expect(await owner.query(api.dashboard.getFile, { kind: "cover", id })).toMatchObject({ name: "Clay Days", contentType: "image/webp" });
+    await t.mutation(internal.covers.put, { id, file: second });
+    expect([await there(first), await there(second)]).toEqual([false, true]);
+    expect(await t.action(internal.fileRotation.rotate, { before: Date.now() + 86_400_000, dryRun: false })).toMatchObject({ files: 1, rotated: 1, unattached: 0 });
+    await owner.mutation(api.dashboard.upsertBook, { id, title: "Kiln Nights", author: "A. Potter", status: "reading" });
+    expect(await cover()).toBeUndefined();
+    expect(await t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length)).toBe(0);
+  });
+
+  test("one found for a new book is kept, once, and only for that book", async () => {
+    const { t, owner } = setup();
+    const book = { title: "Kiln Nights", author: "A. Potter" };
+    const id = await owner.mutation(api.dashboard.upsertBook, { ...book, status: "want_to_read" });
+    const files = () => t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
+    const web = vi.fn(async () => new Response("jpg", { headers: { "Content-Type": "image/jpeg" } }));
+    vi.stubGlobal("fetch", web);
+    expect(await owner.action(api.covers.keep, { id, ...book, number: 1.5 })).toBe(false);
+    expect(web).not.toHaveBeenCalled();
+    expect(await owner.action(api.covers.keep, { id, ...book, title: "Old title", number: 12 })).toBe(false);
+    expect(await files()).toBe(0);
+    expect(await owner.action(api.covers.keep, { id, ...book, number: 12 })).toBe(true);
+    expect(web.mock.lastCall).toEqual(["https://covers.openlibrary.org/b/id/12-L.jpg?default=false"]);
+    expect(await owner.action(api.covers.keep, { id, ...book, number: 13 })).toBe(false);
+    expect(await files()).toBe(1);
+    web.mockResolvedValueOnce(new Response("<p>no</p>", { headers: { "Content-Type": "text/html" } }));
+    const other = await owner.mutation(api.dashboard.upsertBook, { ...book, title: "Glaze", status: "want_to_read" });
+    expect(await owner.action(api.covers.keep, { id: other, ...book, title: "Glaze", number: 14 })).toBe(false);
+    expect(await files()).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
   test("only comes from where covers are kept", async () => {
     const { t, id, cover } = await shelf();
     for (const bad of ["https://evil.example/a.jpg", "http://covers.openlibrary.org/b/id/1-L.jpg", 'https://covers.openlibrary.org/a"),url(x', "https://covers.openlibrary.org.evil.example/a.jpg"])

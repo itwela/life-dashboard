@@ -16,6 +16,7 @@ import type * as bankLogic from "../bankLogic.js";
 import type * as banks from "../banks.js";
 import type * as calendarLogic from "../calendarLogic.js";
 import type * as checkIns from "../checkIns.js";
+import type * as covers from "../covers.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as fileRotation from "../fileRotation.js";
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   banks: typeof banks;
   calendarLogic: typeof calendarLogic;
   checkIns: typeof checkIns;
+  covers: typeof covers;
   crons: typeof crons;
   dashboard: typeof dashboard;
   fileRotation: typeof fileRotation;

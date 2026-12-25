@@ -19,13 +19,14 @@ const RULES = {
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
 async function inUse(ctx: QueryCtx, storageId: Id<"_storage">): Promise<boolean> {
-  const [doc, file, profile, project] = await Promise.all([
+  const [doc, file, profile, project, book] = await Promise.all([
     ctx.db.query("documents").filter((q) => q.eq(q.field("storageId"), storageId)).first(),
     ctx.db.query("financeFiles").filter((q) => q.eq(q.field("storageId"), storageId)).first(),
     ctx.db.query("profile").filter((q) => q.eq(q.field("avatarStorageId"), storageId)).first(),
     ctx.db.query("projects").filter((q) => q.or(q.eq(q.field("shot.wide"), storageId), q.eq(q.field("shot.tall"), storageId))).first(),
+    ctx.db.query("books").filter((q) => q.eq(q.field("coverFile"), storageId)).first(),
   ]);
-  return !!(doc || file || profile || project);
+  return !!(doc || file || profile || project || book);
 }
 
 /**

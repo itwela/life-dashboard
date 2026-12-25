@@ -8,7 +8,7 @@ const KEPT = "dashboard-covers";
  * Every book's real cover: the one picked for it, or else the one Open Library has.
  * What Open Library says is kept on this device, so each book is looked up a single time.
  */
-export function useCovers(books: Book[]) {
+export function useCovers(books: Book[], keepCover: (book: Pick<Book, "title" | "author"> & { id: Book["_id"]; number: number }) => Promise<unknown>) {
   /** Cover numbers by book. null: not read from this device yet. */
   const [known, setKnown] = useState<Record<string, number> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,6 +45,18 @@ export function useCovers(books: Book[]) {
     // A new answer, or a new book, is what asks the next question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [known, failed, missing.length]);
+
+  // A cover found for a new book is saved with it, one at a time, and then never looked up again on any device.
+  const sent = useRef(new Set<string>());
+  const found = known ? books.find((b) => b.cover === undefined && known[bookKey(b)] > 0 && !sent.current.has(`${b._id} ${bookKey(b)}`)) : undefined;
+  const [, next] = useState(0);
+  useEffect(() => {
+    if (!found || !known) return;
+    sent.current.add(`${found._id} ${bookKey(found)}`);
+    // Not saved: it still shows from Open Library, and the next visit tries again.
+    keepCover({ id: found._id, title: found.title, author: found.author, number: known[bookKey(found)] }).catch(() => {}).finally(() => next((n) => n + 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found?._id, found && bookKey(found)]);
 
   return {
     failed,

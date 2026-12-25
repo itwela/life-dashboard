@@ -15,7 +15,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Nothing here uses next/image, so its resizing endpoint stays off.
   images: { unoptimized: true },
-  headers: async () => [{ source: "/:path*", headers }],
+  headers: async () => [
+    { source: "/:path*", headers },
+    // Wallpapers and paintings. Kept for a month, then checked behind the scenes. A changed one needs a new name to show at once.
+    { source: "/:folder(os|holidays)/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=31536000" }] },
+  ],
 };
 
 export default nextConfig;

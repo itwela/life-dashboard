@@ -126,6 +126,7 @@ export default defineSchema({
     completedDate: v.optional(v.number()),
     notes: v.optional(v.string()),
     cover: v.optional(v.string()), // a picture picked for it; "" keeps our own jacket; nothing: the page looks one up
+    coverFile: v.optional(v.id("_storage")), // our own small copy of that picture, shown instead of its address
   }),
 
   workouts: defineTable({

@@ -16,6 +16,8 @@ const TYPES: Record<string, { ext: string; inline: boolean }> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { ext: "docx", inline: false },
 };
 
+const PICTURES = new Set(["shot-wide", "shot-tall", "cover", "avatar"]);
+
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
 function downloadName(title: string, ext?: string): string {
@@ -60,8 +62,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   const headers = new Headers({
     "Content-Type": known ? type : "application/octet-stream",
     "Content-Disposition": `${known?.inline ? "inline" : "attachment"}; filename*=UTF-8''${downloadName(file.name, known?.ext)}`,
-    // Project pictures show on every visit and their address changes with the file, so the browser may keep them a while.
-    "Cache-Control": kind.startsWith("shot-") ? "private, max-age=3600" : "private, no-store",
+    // Pictures that show on every visit. Their address carries a version that changes with the file, so the browser can keep them for good.
+    "Cache-Control": PICTURES.has(kind) && new URL(req.url).searchParams.has("v") ? "private, max-age=31536000, immutable" : "private, no-store",
     "X-Content-Type-Options": "nosniff",
   });
   for (const name of ["Content-Length", "Content-Range", "Accept-Ranges"]) {

@@ -10,6 +10,7 @@ import { bareTitle, isOpen, moneyOf, timeOf } from "../../convex/calendarLogic";
 import { ChevronRight, Moon, Sun } from "lucide-react";
 import SchoolSection from "./components/SchoolSection";
 import FinancesSection from "./components/FinancesSection";
+import { useWarm } from "./useWarm";
 import ReadingSection from "./components/ReadingSection";
 import WorkoutsSection from "./components/WorkoutsSection";
 import ProjectsSection from "./components/ProjectsSection";
@@ -167,6 +168,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const upsertCourse      = useMutation(api.dashboard.upsertCourse);
   const setSchoolProgress = useMutation(api.dashboard.setSchoolProgress);
   const upsertBook        = useMutation(api.dashboard.upsertBook);
+  const keepCover         = useAction(api.covers.keep);
   const logWorkout        = useMutation(api.dashboard.logWorkout);
   const addMissedDay      = useMutation(api.dashboard.addMissedDay);
   const removeMissedDay   = useMutation(api.dashboard.removeMissedDay);
@@ -189,6 +191,9 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
 
   const addTodo           = useMutation(api.memberData.addTodoDetailed);
   const setTodoMeta       = useMutation(api.memberData.setTodoMeta);
+
+  // Covers and project pictures load quietly once home is up, so those apps open with them there.
+  useWarm([...projects.flatMap((p) => ("picture" in p ? [p.picture[isLaptop ? "wide" : "tall"]] : [])), ...books.flatMap((b) => (b.cover?.startsWith("/api/") ? [b.cover] : []))], up);
 
   // ── Derived data ──
   const sums                = addUp(accounts);
@@ -361,7 +366,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       )}
       {shownApp === "school"   && <SchoolSection courses={courses} upsertCourse={upsertCourse} schoolProgress={wgu} setSchoolProgress={setSchoolProgress} events={allCalendarEvents} today={dayKey} />}
       {shownApp === "fitness"  && <WorkoutsSection now={now} today={dayKey} sessions={sessions} plan={workoutSchedule} missedDays={workoutMissedDays} checkedIn={checkedInWeek} openCheckIn={() => open("checkin")} logWorkout={logWorkout} addMissedDay={addMissedDay} removeMissedDay={removeMissedDay} />}
-      {shownApp === "reading"  && <ReadingSection books={books} upsertBook={upsertBook} />}
+      {shownApp === "reading"  && <ReadingSection books={books} upsertBook={upsertBook} keepCover={keepCover} />}
       {shownApp === "projects" && <ProjectsSection projects={projects} upsertProject={upsertProject} deleteProject={deleteProject} now={now.getTime()} />}
       {shownApp === "todos"    && <TodosSection isDark={isDark} todos={todos} toggleTodo={toggleTodo} updateTodo={updateTodo} deleteTodo={deleteTodo} reorderTodos={reorderTodos} addTodo={addTodo} setTodoMeta={setTodoMeta} dayKey={dayKey} />}
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}

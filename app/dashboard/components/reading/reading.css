@@ -3,7 +3,7 @@
 .jk svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .jk b { position: relative; display: block; padding: 8.5cqi 7cqi 0 9cqi; font-family: var(--font-hud); font-weight: 700; line-height: 0.98; text-transform: uppercase; }
 .jk i { position: relative; display: block; padding: 3.5cqi 7cqi 0 9cqi; font-size: max(8.2cqi, 9px); font-style: normal; font-weight: 500; line-height: 1.2; }
-.jk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 420ms ease-out; }
+.jk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 120ms ease-out; }
 .jk img[data-in] { opacity: 1; }
 .jk img[data-in="whole"] { object-fit: contain; }
 .jk u { position: absolute; inset: 0; background: var(--wide) 0 50% / 2400% 100%; }
