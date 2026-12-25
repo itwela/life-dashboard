@@ -3,12 +3,15 @@
  * have no tick, no money and no row in the calendar.
  */
 export interface Holiday {
-  /** Also the name of its painting, in public/holidays. */
+  /** Also the name of its photo, in public/holidays. */
   id: string;
   name: string;
   /** "YYYY-MM-DD" */
   date: string;
 }
+
+/** The small photo is for a day of the month, the large one for the day picked. Kept by browsers for a month, so a new photo needs a new name. */
+export const photoOf = (id: string, size: "s" | "l") => `/holidays/${id}-${size}.webp`;
 
 const day = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
 /** The nth weekday of a month (0 = Sunday), or its last one with n = -1. */

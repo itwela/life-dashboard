@@ -24,6 +24,8 @@ const dollars = (n: number) => new Intl.NumberFormat("en-US", { style: "currency
 
 /** Wide, but upright on a phone held upright, where the tiles are tall cards. */
 function Shot({ picture, wide }: { picture: Shown; wide?: boolean }) {
+  // Still on its way.
+  if (!picture.wide || (!wide && !picture.tall)) return null;
   return (
     <picture>
       {!wide && <source media="(max-width: 1023px) and (orientation: portrait)" srcSet={picture.tall} />}

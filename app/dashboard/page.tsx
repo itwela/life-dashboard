@@ -6,11 +6,12 @@ import type { FunctionReturnType } from "convex/server";
 import { SIGN_OUT_FAILED, useSignOut } from "../useSignOut";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { holidaysOf, photoOf } from "../../convex/holidays";
 import { bareTitle, isOpen, moneyOf, timeOf } from "../../convex/calendarLogic";
 import { ChevronRight, Moon, Sun } from "lucide-react";
 import SchoolSection from "./components/SchoolSection";
 import FinancesSection from "./components/FinancesSection";
-import { useWarm } from "./useWarm";
+import { usePictures } from "./usePictures";
 import ReadingSection from "./components/ReadingSection";
 import WorkoutsSection from "./components/WorkoutsSection";
 import ProjectsSection from "./components/ProjectsSection";
@@ -43,6 +44,14 @@ import "./os/os.css";
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const WGU_DEFAULTS = { totalCU: 0, earnedCU: 0, activeCount: 0, termsCompleted: 0, termsTotal: 0 };
+/** The holiday photos whose licence asks for a credit: which day, who took it, its page and its licence. */
+const HOLIDAY_PHOTOS = [
+  ["Juneteenth", "2C2KPhotography", "Juneteenth_banner.jpg", "4.0"],
+  ["Independence Day", "Anthony Quintano", "Washington_D.C._Fourth_of_July_Fireworks_Display_2015_Lincoln_Memorial.jpg", "2.0"],
+  ["Halloween", "Douglas Paul Perkins", "Jackolanterns.jpg", "3.0"],
+  ["Christmas Eve", "Jesse Collins", "White_Christmas_In_Woodstock_Vermont_(192715377).jpeg", "3.0"],
+  ["Christmas", "John Morgan", "Silver_Snowflake_Ornament_(5299452346).jpg", "2.0"],
+];
 /** How long the lock screen stays up at most if a query is slow to answer. */
 const MAX_LOADING_MS = 6000;
 const MIN_LOADING_MS = 1100;
@@ -146,11 +155,11 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const financeFiles      = useQuery(api.dashboard.getFinanceFiles)       ?? [];
   const courses           = useQuery(api.dashboard.getCourses)            ?? [];
   const schoolProgress    = useQuery(api.dashboard.getSchoolProgress);
-  const books             = useQuery(api.dashboard.getBooks)              ?? [];
+  const booksQuery        = useQuery(api.dashboard.getBooks);
   const workouts          = useQuery(api.dashboard.getWorkouts)           ?? [];
   const workoutSchedule   = useQuery(api.dashboard.getWorkoutSchedule)    ?? [1, 3, 5];
   const workoutMissedDays = useQuery(api.dashboard.getWorkoutMissedDays)  ?? [];
-  const projects          = useQuery(api.dashboard.getProjects)           ?? [];
+  const projectsQuery     = useQuery(api.dashboard.getProjects);
   const todos             = todosQuery ?? [];
   const documents         = useQuery(api.dashboard.getDocuments)          ?? [];
   const savingsGoals      = goalsInOrder(useQuery(api.savingsGoals.getSavingsGoals) ?? []);
@@ -192,8 +201,22 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const addTodo           = useMutation(api.memberData.addTodoDetailed);
   const setTodoMeta       = useMutation(api.memberData.setTodoMeta);
 
-  // Covers and project pictures load quietly once home is up, so those apps open with them there.
-  useWarm([...projects.flatMap((p) => ("picture" in p ? [p.picture[isLaptop ? "wide" : "tall"]] : [])), ...books.flatMap((b) => (b.cover?.startsWith("/api/") ? [b.cover] : []))], up);
+  // Covers and project pictures come together while home is opening, so those apps have them from the start.
+  // Asked for only once both lists are in: one that is not on them is taken off this device.
+  const shown = usePictures(!projectsQuery || !booksQuery || isLaptop === null ? [] : [
+    ...projectsQuery.flatMap((p) => ("picture" in p ? (isLaptop ? [p.picture.wide] : [p.picture.wide, p.picture.tall]) : [])),
+    ...booksQuery.flatMap((b) => (b.cover ? [b.cover] : [])),
+  ]);
+  const books = useMemo(() => (booksQuery ?? []).map((b) => (b.cover ? { ...b, cover: shown(b.cover) } : b)), [booksQuery, shown]);
+  const projects = useMemo(() => (projectsQuery ?? []).map((p) => ("picture" in p ? { ...p, picture: { wide: shown(p.picture.wide), tall: isLaptop ? p.picture.tall : shown(p.picture.tall) } } : p)), [projectsQuery, shown, isLaptop]);
+
+  // The calendar's holiday photos too, once home is up: the small ones come to 130 KB in all.
+  useEffect(() => {
+    if (!up) return;
+    for (const size of ["s", "l"] as const) {
+      for (const { id } of holidaysOf(new Date().getFullYear())) Object.assign(new Image(), { fetchPriority: "low", src: photoOf(id, size) });
+    }
+  }, [up]);
 
   // ── Derived data ──
   const sums                = addUp(accounts);
@@ -405,6 +428,8 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
             Laptop wallpapers from Unsplash: downtown Miami by <a href="https://unsplash.com/photos/-oIZoJtD0Ac" target="_blank" rel="noopener noreferrer">Austin Hervias</a> by day
             and <a href="https://unsplash.com/photos/SHMLtIv2dDQ" target="_blank" rel="noopener noreferrer">Rolando Yera</a> at dusk.
             A project without a picture of its own gets an Unsplash photo, with its photographer&apos;s name in Projects.
+            Holiday photos, darkened and cropped: {HOLIDAY_PHOTOS.map(([name, by, page, licence], i) => <Fragment key={name}>{i > 0 && ", "}{name} by <a href={`https://commons.wikimedia.org/wiki/File:${page}`} target="_blank" rel="noopener noreferrer">{by}</a> (<a href={`https://creativecommons.org/licenses/by/${licence}/`} target="_blank" rel="noopener noreferrer">CC BY {licence}</a>)</Fragment>)}.
+            The rest are in the public domain, from Rawpixel, StockSnap, the Smithsonian, the White House and US Customs and Border Protection.
             Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books.
           </p>
         </div>

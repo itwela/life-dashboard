@@ -1,5 +1,6 @@
 import { useClerk } from "@clerk/nextjs";
 import { useState } from "react";
+import { forgetPictures } from "./dashboard/usePictures";
 
 type Clerk = Pick<ReturnType<typeof useClerk>, "signOut" | "client">;
 
@@ -43,7 +44,7 @@ export function useSignOut() {
   const [failed, setFailed] = useState(false);
   const leave = () => {
     setFailed(false);
-    return signOutForReal(() => clerk, (to) => window.location.assign(to)).catch(() => setFailed(true));
+    return signOutForReal(() => clerk, (to) => void forgetPictures().finally(() => window.location.assign(to))).catch(() => setFailed(true));
   };
   return { leave, failed };
 }

@@ -1,4 +1,4 @@
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
 import { standsInFor, formatDollars } from "./bankLogic";
@@ -8,7 +8,7 @@ import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays,
 
 // A storage link works for anyone, until the file is deleted. So lists return an
 // address on this site that checks the sign-in every time (app/api/files) and only
-// that route calls getFile for the real link.
+// that route calls getFile for the real link. Pictures also come many at a time (getPictures).
 
 // ─── Queries ───────────────────────────────────────────────────────────────
 
@@ -240,36 +240,50 @@ export const getProfile = lockScreenQuery({
 });
 
 /** For the file route only: where a file lives and what it really is. The lock screen shows his photo, and nothing else. */
+/** Where one of his files is, and what it is called. */
+async function findFile(ctx: QueryCtx, kind: string, id: string) {
+  let storageId = null;
+  let name = "file";
+  if (kind === "record") {
+    const key = ctx.db.normalizeId("documents", id);
+    const row = key && (await ctx.db.get(key));
+    if (row) [storageId, name] = [row.storageId, row.title];
+  } else if (kind === "finance") {
+    const key = ctx.db.normalizeId("financeFiles", id);
+    const row = key && (await ctx.db.get(key));
+    if (row) [storageId, name] = [row.storageId, row.name];
+  } else if (kind === "avatar") {
+    const key = ctx.db.normalizeId("profile", id);
+    const row = key && (await ctx.db.get(key));
+    if (row?.avatarStorageId) [storageId, name] = [row.avatarStorageId, "avatar"];
+  } else if (kind === "shot-wide" || kind === "shot-tall") {
+    const key = ctx.db.normalizeId("projects", id);
+    const row = key && (await ctx.db.get(key));
+    if (row?.shot) [storageId, name] = [kind === "shot-wide" ? row.shot.wide : row.shot.tall, row.name];
+  } else if (kind === "cover") {
+    const key = ctx.db.normalizeId("books", id);
+    const row = key && (await ctx.db.get(key));
+    if (row?.coverFile) [storageId, name] = [row.coverFile, row.title];
+  }
+  if (!storageId) return null;
+  const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);
+  return url ? { url, name, contentType: meta?.contentType ?? null } : null;
+}
+
 export const getFile = lockScreenQuery({
   args: { kind: v.string(), id: v.string() },
   handler: async (ctx, { kind, id }) => {
     if (kind !== "avatar") await requireOpen(ctx);
-    let storageId = null;
-    let name = "file";
-    if (kind === "record") {
-      const key = ctx.db.normalizeId("documents", id);
-      const row = key && (await ctx.db.get(key));
-      if (row) [storageId, name] = [row.storageId, row.title];
-    } else if (kind === "finance") {
-      const key = ctx.db.normalizeId("financeFiles", id);
-      const row = key && (await ctx.db.get(key));
-      if (row) [storageId, name] = [row.storageId, row.name];
-    } else if (kind === "avatar") {
-      const key = ctx.db.normalizeId("profile", id);
-      const row = key && (await ctx.db.get(key));
-      if (row?.avatarStorageId) [storageId, name] = [row.avatarStorageId, "avatar"];
-    } else if (kind === "shot-wide" || kind === "shot-tall") {
-      const key = ctx.db.normalizeId("projects", id);
-      const row = key && (await ctx.db.get(key));
-      if (row?.shot) [storageId, name] = [kind === "shot-wide" ? row.shot.wide : row.shot.tall, row.name];
-    } else if (kind === "cover") {
-      const key = ctx.db.normalizeId("books", id);
-      const row = key && (await ctx.db.get(key));
-      if (row?.coverFile) [storageId, name] = [row.coverFile, row.title];
-    }
-    if (!storageId) return null;
-    const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);
-    return url ? { url, name, contentType: meta?.contentType ?? null } : null;
+    return await findFile(ctx, kind, id);
+  },
+});
+
+/** Many pictures at once, in the order asked for. Only pictures: papers go one at a time through getFile. */
+export const getPictures = ownerQuery({
+  args: { pictures: v.array(v.object({ kind: v.union(v.literal("cover"), v.literal("shot-wide"), v.literal("shot-tall")), id: v.string() })) },
+  handler: async (ctx, { pictures }) => {
+    if (pictures.length > 400) throw new ConvexError("Too many pictures.");
+    return await Promise.all(pictures.map(({ kind, id }) => findFile(ctx, kind, id)));
   },
 });
 

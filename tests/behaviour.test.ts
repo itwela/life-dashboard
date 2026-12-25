@@ -500,7 +500,11 @@ describe("a book's picked cover", () => {
     expect(await t.mutation(internal.covers.put, { id, file: first })).toEqual({ ok: true });
     expect(await cover()).toMatch(new RegExp(`^/api/files/cover/${id}\\?v=`));
     expect(JSON.stringify(await owner.query(api.dashboard.getBooks, {}))).not.toContain("coverFile");
-    expect(await owner.query(api.dashboard.getFile, { kind: "cover", id })).toMatchObject({ name: "Clay Days", contentType: "image/webp" });
+    const one = await owner.query(api.dashboard.getFile, { kind: "cover", id });
+    expect(one).toMatchObject({ name: "Clay Days", contentType: "image/webp" });
+    // Many at once: in the order asked, with a gap for one that isn't there.
+    expect(await owner.query(api.dashboard.getPictures, { pictures: [{ kind: "shot-wide", id }, { kind: "cover", id }] })).toEqual([null, one]);
+    await expect(owner.query(api.dashboard.getPictures, { pictures: [{ kind: "record" as "cover", id }] })).rejects.toThrow();
     await t.mutation(internal.covers.put, { id, file: second });
     expect([await there(first), await there(second)]).toEqual([false, true]);
     expect(await t.action(internal.fileRotation.rotate, { before: Date.now() + 86_400_000, dryRun: false })).toMatchObject({ files: 1, rotated: 1, unattached: 0 });

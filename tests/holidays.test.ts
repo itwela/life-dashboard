@@ -22,6 +22,6 @@ test("two on one day are both named", () => {
   expect(holidayOn("2033-06-19")).toMatchObject({ name: "Juneteenth and Father's Day", id: "juneteenth" });
 });
 
-test("each has its painting, and there are no spare ones", () => {
-  expect(readdirSync("public/holidays").sort()).toEqual(holidaysOf(2026).map((h) => `${h.id}.webp`).sort());
+test("each has its photo in both sizes, and there are no spare ones", () => {
+  expect(readdirSync("public/holidays").sort()).toEqual(holidaysOf(2026).flatMap((h) => [`${h.id}-l.webp`, `${h.id}-s.webp`]).sort());
 });

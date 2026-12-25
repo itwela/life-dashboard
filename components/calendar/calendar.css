@@ -58,10 +58,10 @@
 .cal-day > button small { font-size: 11px; font-weight: 500; color: var(--os-ink-2); }
 .cal-day[data-today] > button b { background: #d8323d; color: #fff; }
 
-/* A holiday's day is its painting, dark behind the number and the name. */
-.cal-day[data-holiday] { position: relative; isolation: isolate; border-color: color-mix(in srgb, #fff 30%, transparent); background: #241a3a; }
+/* A holiday's day is its photo, dark behind the number and the name. */
+.cal-day[data-holiday] { position: relative; isolation: isolate; border-color: color-mix(in srgb, #fff 16%, transparent); background: #14141b; }
 .cal-day > .cal-art { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
-.cal-day[data-holiday]::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(12, 8, 28, 0.62), transparent 30px); }
+.cal-day[data-holiday]::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(8, 8, 14, 0.62), transparent 34px); }
 .cal-day[data-holiday] > button { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 .cal-day[data-holiday] > button small { color: #fff; }
 .cal-day[data-holiday][data-picked] { border-color: var(--cal); }
@@ -78,7 +78,7 @@
 @container cal (min-width: 720px) { .cal-month { height: auto; min-height: 0; } }
 @container cal (min-width: 900px) {
   .cal-dots, .cal-cash { display: none; }
-  .cal-day[data-holiday]::after { background: linear-gradient(rgba(12, 8, 28, 0.8), rgba(12, 8, 28, 0.6) 38px, transparent 64px); }
+  .cal-day[data-holiday]::after { background: linear-gradient(rgba(8, 8, 14, 0.74), rgba(8, 8, 14, 0.52) 38px, transparent 74px); }
   /* The name gets a line of its own under the number. */
   .cal-day[data-holiday] > button { flex-wrap: wrap; height: auto; padding-right: 0; }
   .cal-day[data-holiday] > button small { padding-right: 3px; }
@@ -113,12 +113,11 @@
   .cal-day > button { font-size: 14px; }
 }
 
-.cal-holiday { position: relative; flex: none; aspect-ratio: 16 / 9; max-height: max(22vh, 206px); margin-bottom: 14px; border-radius: 16px; overflow: hidden; background: #241a3a; animation: cal-holiday 0.5s ease-out both; }
-.cal-holiday .cal-art { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
-.cal-holiday::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(12, 8, 28, 0.82)); }
+.cal-holiday { position: relative; flex: none; aspect-ratio: 16 / 9; max-height: max(22vh, 206px); margin-bottom: 14px; border-radius: 16px; overflow: hidden; background: #14141b; }
+/* The small one is there at once, and the sharp one lands on top of it. */
+.cal-holiday .cal-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cal-holiday::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(8, 8, 14, 0.8)); }
 .cal-holiday p { position: absolute; z-index: 1; inset: auto 16px 11px; font-size: 23px; font-weight: 600; line-height: 1.15; color: #fff; }
-@keyframes cal-holiday { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .cal-holiday { animation: none; } }
 
 /* ── The day picked ────────────────────────────────────────────────────────── */
 .cal-panel { container: day / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; }

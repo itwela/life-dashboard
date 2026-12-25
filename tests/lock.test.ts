@@ -278,6 +278,7 @@ describe("what still works while it is locked", () => {
     expect(await stranger.query(api.dashboard.getFile, { kind: "avatar", id: profile })).toMatchObject({ name: "avatar" });
     await expect(stranger.query(api.dashboard.getFile, { kind: "record", id: record })).rejects.toThrow(LOCKED);
     await expect(stranger.query(api.dashboard.getFile, { kind: "finance", id: record })).rejects.toThrow(LOCKED);
+    await expect(stranger.query(api.dashboard.getPictures, { pictures: [] })).rejects.toThrow(LOCKED);
   });
 
   test("the terminal, which only someone logged in to the database has", async () => {

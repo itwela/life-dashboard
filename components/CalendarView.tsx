@@ -9,7 +9,7 @@ import { formatDollars, share } from "@/app/dashboard/components/bank/logic";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { bareTitle, eventStatus, isOpen, moneyByMonth, moneyOf } from "@/convex/calendarLogic";
-import { holidayOn, type Holiday } from "@/convex/holidays";
+import { holidayOn, photoOf, type Holiday } from "@/convex/holidays";
 import { byClock, dayTotals, openFirst, linkName, signedAmount, splitPrice, timeBeside } from "./calendar/logic";
 import { ItemDetails, KindPicker, Outcomes, StatusBox, StatusIcon, type Kind } from "./calendar/parts";
 import { Cash, MoneyDisc, MoneyHud } from "./money/Money";
@@ -373,7 +373,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                       onDragLeave={() => setDragOver((prev) => (prev === date ? null : prev))}
                       onDrop={() => dropOnDay(date)}
                     >
-                      {holiday && <Painting of={holiday} />}
+                      {holiday && <Photo of={holiday} size="s" />}
                       <button type="button" aria-pressed={date === selected} aria-label={`${new Date(year, month, day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${holiday ? `${holiday.name}, ` : ""}${all.length === 1 ? "1 item" : `${all.length} items`}`}>
                         <b>{day}</b>
                         {holiday && <em>{holiday.name}</em>}
@@ -403,7 +403,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
         </section>
 
         <section className="cal-panel">
-          {selectedHoliday && <div className="cal-holiday" key={selected}><Painting of={selectedHoliday} /><p>{selectedHoliday.name}</p></div>}
+          {selectedHoliday && <div className="cal-holiday" key={selected}><Photo of={selectedHoliday} size="s" /><Photo of={selectedHoliday} size="l" /><p>{selectedHoliday.name}</p></div>}
           <header>
             <h3>{selectedLabel}</h3>
             {/* With one amount the total would only say it twice. */}
@@ -575,9 +575,9 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
 }
 
 /** A holiday's picture. Its name is always written beside it. */
-const Painting = ({ of }: { of: Holiday }) => (
+const Photo = ({ of, size }: { of: Holiday; size: "s" | "l" }) => (
   // eslint-disable-next-line @next/next/no-img-element
-  <img className="cal-art" src={`/holidays/${of.id}.webp`} alt="" decoding="async" draggable={false} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+  <img className="cal-art" src={photoOf(of.id, size)} alt="" decoding="async" draggable={false} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
 );
 
 /** One line in a day of the month: how it ended, what it is, and what it is worth. */
