@@ -54,6 +54,22 @@ describe("the owner", () => {
     await expect(owner.mutation(api.dashboard.addCalendarEvent, { date: "2026-02-30", title: "x" })).rejects.toThrow();
   });
 
+  test("one saved workout can be put right, and what isn't mentioned stays", async () => {
+    const { t, owner } = setup();
+    await owner.mutation(api.dashboard.logWorkout, { exerciseType: "pottery", duration: 0, notes: "with a friend", date: 1_000 });
+    await owner.mutation(api.dashboard.logWorkout, { exerciseType: "running", duration: 30, date: 500 });
+    const saved = async () => (await owner.query(api.dashboard.getWorkouts, {})).map((w) => [w.exerciseType, w.duration, w.notes, w.date]);
+    const id = (await owner.query(api.dashboard.getWorkouts, {}))[0]._id;
+    await t.mutation(internal.dashboard.updateWorkout, { id, date: 2_000, exerciseType: "Pickleball" });
+    expect(await saved()).toEqual([["Pickleball", 0, "with a friend", 2_000], ["running", 30, undefined, 500]]);
+    await t.mutation(internal.dashboard.updateWorkout, { id, duration: 45, notes: "" });
+    expect(await saved()).toEqual([["Pickleball", 45, undefined, 2_000], ["running", 30, undefined, 500]]);
+    for (const bad of [{ duration: -1 }, { duration: NaN }, { date: -5 }, { exerciseType: " " }]) {
+      await expect(t.mutation(internal.dashboard.updateWorkout, { id, ...bad })).rejects.toThrow();
+    }
+    expect(await saved()).toEqual([["Pickleball", 45, undefined, 2_000], ["running", 30, undefined, 500]]);
+  });
+
   test("can clear a record's date", async () => {
     const { t, owner } = setup();
     const id = await t.run(async (ctx) => {
@@ -267,33 +283,7 @@ describe("keeping the sign-in through a bad connection", () => {
   });
 });
 
-describe("the assistant", () => {
-  test("saves what the model asks for, as the owner", async () => {
-    const { owner } = setup();
-    modelSays('```json\n{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":500}}]}\n```');
-    expect((await owner.action(api.aiAssistant.chat, { message: "chase 500" })).text).toContain("Chase");
-    expect(await owner.query(api.dashboard.getAccounts, {})).toHaveLength(1);
-  });
-
-  test("skips broken numbers and junk entries, and shows overwritten balances", async () => {
-    const { owner } = setup();
-    modelSays('{"actions":[null,{"action":"add_account","payload":{"name":"Bad","type":"other","balance":1e999}}]}');
-    await owner.action(api.aiAssistant.chat, { message: "x" });
-    expect(await owner.query(api.dashboard.getAccounts, {})).toHaveLength(0);
-    for (const balance of [100, 250]) {
-      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Amex", type: "debt", balance }] } }] }));
-      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      expect(text).toBe(balance === 100 ? "Added Amex (debt): $100" : "Updated Amex (debt): $100 to $250");
-    }
-  });
-
-  test("says so when it stops early", async () => {
-    const { owner } = setup();
-    modelSays(JSON.stringify({ actions: Array.from({ length: 12 }, (_, i) => ({ action: "add_book", payload: { title: `B${i}`, author: "A", status: "reading" } })) }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Send the last 2 again");
-    expect(await owner.query(api.dashboard.getBooks, {})).toHaveLength(10);
-  });
-
+describe("tidying the journal", () => {
   test("polish leaves the journal alone when the reply is cut off or fails", async () => {
     const { owner } = setup();
     modelSays("Fixed.");
@@ -306,99 +296,46 @@ describe("the assistant", () => {
     expect(JSON.stringify(await owner.action(api.aiAssistant.polishJournal, { journal: "x" }))).not.toContain("secret");
   });
 
-  test("one account per name and type, whichever way it is said", async () => {
+  test("asks for providers that do not keep the text", async () => {
     const { owner } = setup();
-    const say = async (action: string, payload: unknown) => {
-      modelSays(JSON.stringify({ actions: [{ action, payload }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say("add_account", { name: "Chase", type: "checking", balance: 500 })).toBe("Added Chase (checking): $500");
-    expect(await say("add_account", { name: "chase ", type: "checking", balance: 600 })).toBe("Updated Chase (checking): $500 to $600");
-    expect(await say("add_accounts_bulk", { accounts: [{ name: "Chase", balance: 700 }] })).toBe("Updated Chase (checking): $600 to $700");
-    expect(await say("add_account", { name: "Chase", type: "savings", balance: 50 })).toBe("Added Chase (savings): $50");
-    expect(await say("add_account", { name: "Chase", balance: 1 })).toContain("already have Chase saved as checking, savings");
-    expect(await say("add_account", { type: "debt", balance: 1 })).toContain("had no name I could read");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance]).sort()).toEqual([
-      ["Chase", "checking", 700],
-      ["Chase", "savings", 50],
-    ]);
+    modelSays("ok");
+    await owner.action(api.aiAssistant.polishJournal, { journal: "x" });
+    const sent = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(sent).toMatchObject({ provider: { data_collection: "deny" }, max_tokens: expect.any(Number) });
+  });
+});
+
+describe("the allowance", () => {
+  test("stops for the day at the daily allowance", async () => {
+    const { t } = setup();
+    const now = Date.now();
+    await t.run((ctx) => ctx.db.insert("aiUsage", { minuteStart: 0, minuteCount: 0, dayStart: now, dayCount: 299 }));
+    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
+    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(false);
   });
 
-  test("an account type we do not have never overwrites another account", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 5000 });
-    const say = async (...accounts: unknown[]) => {
-      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say({ name: "Chase", type: "credit card", balance: 1200 })).toContain("couldn't read the details for Chase");
-    expect(await say({ name: "Chase", type: "Savings", balance: 70 })).toBe("Added Chase (savings): $70");
-    expect(await say({ name: "x".repeat(600), balance: 1 }, { name: "Amex", type: "debt", balance: 5 }, { name: "Amex", type: "debt", balance: 9 })).toContain("I didn't save $5 or $9 for Amex. You gave both. Say which is right.");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance])).toEqual([
-      ["Chase", "checking", 5000], ["Chase", "savings", 70],
-    ]);
+  test("nothing is sent once a minute's worth is used up", async () => {
+    const { t, owner } = setup();
+    modelSays("ok");
+    for (let i = 0; i < 30; i++) expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
+    expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
+    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toMatch(/lot of requests/);
+    expect(fetch).not.toHaveBeenCalled();
   });
+});
 
-  test("a 401k and an IRA at one bank stay apart, even when the type is left out", async () => {
-    const { owner } = setup();
-    const say = async (payload: unknown, action = "add_account") => {
-      modelSays(JSON.stringify({ actions: [{ action, payload }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say({ name: "Fidelity", type: "investment", investmentType: "401k", balance: 50000 })).toBe("Added Fidelity (401k): $50000");
-    expect(await say({ name: "Fidelity", investmentType: "IRA", balance: 7000 })).toBe("Added Fidelity (ira): $7000");
-    expect(await say({ name: "Fidelity", investmentType: "ira", balance: 7100 })).toBe("Updated Fidelity (ira): $7000 to $7100");
-    expect(await say({ name: "Fidelity", balance: 1 })).toContain("already have Fidelity saved as 401k, ira");
-    await say({ name: "Checking", type: "checking", balance: 5000 });
-    for (const odd of [{ investmentType: "Roth IRA" }, { type: "checking", investmentType: "ira" }, { type: "investment", investmentType: "Roth IRA" }, { investment_type: "ira" }, { investmentType: [] }, { type: {} }, { investmentType: "other" }, { balance: "0x20" }]) {
-      expect(await say({ name: "Checking", balance: 710, ...odd })).toMatch(/couldn't read the details for Checking|wasn't in a shape I know/);
-    }
-    expect(await say({ name: "Checking", type: "debt", balance: -250 })).toContain("A debt is what you owe");
-    expect(await say([{ name: "Amex", balance: 5 }], "add_accounts_bulk")).toContain("so I saved none of the accounts");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.investmentType, a.balance])).toEqual([
-      ["Fidelity", "investment", "401k", 50000], ["Fidelity", "investment", "ira", 7100], ["Checking", "checking", undefined, 5000],
-    ]);
-  });
-
-  test("never turns an account saved as Other into something else", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Mom", type: "other", balance: 5000 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Vanguard", type: "investment", balance: 900 });
-    const say = async (...accounts: unknown[]) => {
-      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say({ name: "Mom", type: "debt", balance: 800 })).toContain("already have Mom saved as other");
-    expect(await say({ name: "Vanguard", investmentType: "ira", balance: 1 })).toContain("already have Vanguard saved as investment");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.type, a.balance])).toEqual([["Mom", "other", 5000], ["Vanguard", "investment", 900]]);
-    expect(await say({ name: "Mom", balance: 5100 }, { name: "Vanguard", type: "investment", balance: 950 })).toBe(
-      "Updated Mom (other): $5000 to $5100\nUpdated Vanguard (investment): $900 to $950",
-    );
-  });
-
-  test("asks whenever it might be the same account, and only then", async () => {
-    // [saved as, said as, what happens]. Both at one bank, under one name.
-    const cases: [string, string, "update" | "add" | "ask"][] = [
-      ["checking", "", "update"], ["other", "", "update"], ["401k", "", "update"],
-      ["checking", "checking", "update"], ["other", "other", "update"], ["401k", "401(k)", "update"], ["investment", "investment", "update"], ["kind other", "kind other", "update"],
-      ["checking", "savings", "add"], ["checking", "401k", "add"], ["401k", "ira", "add"], ["debt", "investment", "add"],
-      ["other", "debt", "ask"], ["checking", "other", "ask"], ["investment", "ira", "ask"], ["401k", "investment", "ask"], ["kind other", "ira", "ask"], ["401k", "kind other", "ask"],
-    ];
-    const spell = (word: string) =>
-      !word ? {} : word === "kind other" ? { type: "investment", investmentType: "other" } : ["401k", "401(k)", "ira"].includes(word) ? { type: "investment", investmentType: word } : { type: word };
-    for (const [saved, said, outcome] of cases) {
-      const { owner } = setup();
-      await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", balance: 5000, ...(spell(saved) as { type: "investment" }) });
-      modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Bank", balance: 70, ...spell(said) } }] }));
-      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      const balances = (await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance);
-      expect([saved, said, balances]).toEqual([saved, said, outcome === "update" ? [70] : outcome === "add" ? [5000, 70] : [5000]]);
-      expect(text).toContain({ update: "Updated Bank", add: "Added Bank", ask: "I didn't save $70 for Bank" }[outcome]);
-    }
-  });
+describe("balances said out loud", () => {
+  type Said = { name: string; balance: number; type?: "checking" | "savings" | "investment" | "debt" | "other"; investmentType?: string };
+  /** Starts with the accounts in `saved`, then saves what was said. */
+  const say = async (saved: Said[], ...accounts: Said[]) => {
+    const { t, owner } = setup();
+    for (const a of saved) await owner.mutation(api.dashboard.upsertAccount, { type: "other", ...a });
+    const lines = await t.mutation(internal.dashboard.upsertAccountsFromDump, { accounts });
+    return { lines, now: (await owner.query(api.dashboard.getAccounts, {})).map((a) => `${a.name} ${a.investmentType ?? a.type} ${a.balance}`) };
+  };
 
   test("the order inside one message changes nothing", async () => {
-    const said = [
+    const said: Said[] = [
       { name: "Chase", balance: 800 },
       { name: "Chase", type: "savings", balance: 500 },
       { name: "Fidelity", type: "investment", balance: 7000 },
@@ -407,201 +344,35 @@ describe("the assistant", () => {
       { name: "New", type: "debt", balance: 2 },
     ];
     for (const accounts of [said, [...said].reverse()]) {
-      const { owner } = setup();
-      await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 3000 });
-      await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "401k", balance: 50000 });
-      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
-      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      expect(text).toContain("I didn't save $800 for Chase. You also gave Chase (savings).");
-      expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => `${a.name} ${a.type} ${a.balance}`).sort()).toEqual([
-        "Chase checking 3000", "Chase savings 500", "Fidelity investment 51000", "New debt 2",
-      ]);
+      const { lines, now } = await say([{ name: "Chase", type: "checking", balance: 3000 }, { name: "Fidelity", type: "investment", investmentType: "401k", balance: 50000 }], ...accounts);
+      expect(lines).toContain("I didn't save $800 for Chase. You also gave Chase (savings). Say which account this one is.");
+      expect(now.sort()).toEqual(["Chase checking 3000", "Chase savings 500", "Fidelity 401k 51000", "New debt 2"]);
     }
   });
 
-  test("a type in the wrong place is understood, and a repeat of a question is not called saved", async () => {
-    const { owner } = setup();
-    const say = async (...accounts: unknown[]) => {
-      modelSays(JSON.stringify({ actions: [{ action: "add_accounts_bulk", payload: { accounts } }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say({ name: "Coinbase", type: "crypto", balance: 800 })).toBe("Added Coinbase (crypto): $800");
-    expect(await say({ name: "Chase", type: "checking", investmentType: "other", balance: 5 }, { name: "Chase", type: "savings", investmentType: null, balance: 6 })).toBe(
-      "Added Chase (checking): $5\nAdded Chase (savings): $6",
-    );
-    expect(await say({ name: "Chase", balance: 1 }, { name: "Chase", balance: 2 })).toBe("I didn't save $1 or $2 for Chase. You gave both. Say which is right.");
-    expect(await say({ name: "Chase", type: "checking", balance: 7 }, { name: "Chase", type: "checking", balance: 7 })).toBe("Updated Chase (checking): $5 to $7");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([800, 7, 6]);
+  test("an account saved as Other is never turned into something else", async () => {
+    const saved: Said[] = [{ name: "Piggy bank", type: "other", balance: 5000 }, { name: "Vanguard", type: "investment", balance: 900 }];
+    const wrong = await say(saved, { name: "Piggy bank", type: "debt", balance: 800 }, { name: "Vanguard", type: "investment", investmentType: "ira", balance: 1 });
+    expect(wrong.lines).toEqual([expect.stringContaining("already have Piggy bank saved as other"), expect.stringContaining("already have Vanguard saved as investment")]);
+    expect(wrong.now).toEqual(["Piggy bank other 5000", "Vanguard investment 900"]);
+    const right = await say(saved, { name: "Piggy bank", balance: 5100 }, { name: "Vanguard", type: "investment", balance: 950 });
+    expect(right.lines).toEqual(["Updated Piggy bank (other): $5,000 to $5,100", "Updated Vanguard (investment): $900 to $950"]);
   });
 
-  test("a reply that is odd anywhere in its accounts saves none for that name", async () => {
-    const replies: unknown[] = [
-      { actions: [{ action: "add_account", type: "debt", payload: { name: "Bank", balance: 1200 } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { type: "debt", accounts: [{ name: "Bank", balance: 1200 }] } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200 }, { name: "Bank", type: "debt", balance: "$1200" }] } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200 }, { name: "Bank", type: "credit card", balance: 1200 }] } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 100 }, { name: { toString: null }, balance: 1 }, { name: "Bank", type: "checking", balance: 200 }] } }] },
-      { type: "debt", actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }], accounts: [{ name: "Bank", type: "checking", balance: 880 }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }, "Bank checking $880"] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, "Bank checking $880"] } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_accounts", payload: { accounts: [{ name: "Bank", type: "debt", balance: 1200 }] } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_project", payload: { name: "Bank", type: "debt", balance: 1200 } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 350 } }, { action: "add_book", payload: { title: "B", author: "A", status: "reading", balance: 880 } }] },
-      { actions: [{ action: ["add_account"], payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }] } }] },
-      { actions: [{ action: { toString: null }, payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1 } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: "Other", balance: 1, accounts: [{ name: "Bank", balance: 2 }] }] } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", type: "checking", balance: 350 }, { name: " ", type: "checking", balance: 880 }] } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", balance: 1200 } }, { action: "add_book", payload: { title: "B", author: "A", status: "reading", notes: { name: "Bank", type: "debt", balance: 1200 } } }] },
-      { actions: [{ action: "add_accounts_bulk", payload: { accounts: [{ name: "Bank", balance: 1200, type: ["debt"] }] } }] },
-      { actions: [{ action: "toString", payload: {} }, { action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
-      { actions: [{ action: "constructor", payload: { x: 1 } }, { action: "add_account", payload: { name: "Bank", balance: 1200 } }] },
-      { actions: [{ action: "add_account", payload: { name: "Bank", type: "checking", balance: 100 } }, ...Array(10).fill({ action: "add_book", payload: { title: "B", author: "A", status: "reading" } })] },
-    ];
-    for (const reply of replies) {
-      const { owner } = setup();
-      await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });
-      await owner.mutation(api.dashboard.upsertAccount, { name: "Loan", type: "debt", balance: 900 });
-      modelSays(JSON.stringify(reply));
-      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      expect([JSON.stringify(reply).slice(0, 120), (await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)]).toEqual([JSON.stringify(reply).slice(0, 120), [5000, 900]]);
-      expect(text).not.toMatch(/Updated|Added (Bank|Loan)/);
-    }
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Loan", type: "debt", balance: 900 });
-    modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Loan", balance: -250 } }] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("I didn't save $-250 for Loan. A debt is what you owe");
-    modelSays(JSON.stringify({ actions: [{ action: "add_account", payload: { name: "Amex", type: "debt", balance: -1200 } }] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("I didn't save $-1200 for Amex. A debt is what you owe, so it can't be below zero.");
-  });
-
-  test("accounts outside the list of actions are not dropped without a word", async () => {
-    const { owner } = setup();
-    modelSays(JSON.stringify({ actions: [{ action: "add_book", payload: { title: "B", author: "A", status: "reading" } }], accounts: [{ name: "Bank", type: "debt", balance: 1200 }] }));
-    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    expect(text).toContain("Added book: B");
-    expect(text).toContain("so I saved none of the accounts");
-    // Every action the prompt describes, with optional fields left out or empty, is accepted.
-    modelSays(JSON.stringify({ actions: [
-      { action: "add_workout", payload: { exerciseType: "Run", duration: 30, notes: null } },
-      { action: "add_book", payload: { title: "C", author: "D", status: "completed" } },
-      { action: "add_project", payload: { name: "F", status: "active", revenue: 120, description: null } },
-      { action: "set_school_progress", payload: { totalCU: 120, earnedCU: 30, activeCount: 2, termsCompleted: 2, termsTotal: 8 } },
-      { action: "add_missed_day", payload: { date: 1_800_000_000_000 } },
-      { action: "remove_missed_day", payload: { date: 1_800_000_000_000 } },
-      { action: "add_account", payload: { name: "Ally", type: "savings", balance: 10, investmentType: null } },
-      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Fidelity", type: "investment", investmentType: "ira", balance: 5 }] } },
-    ] }));
-    const all = (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    expect(all).not.toMatch(/couldn't|didn't/);
-    expect(all).toContain("Added Ally (savings): $10");
-    expect(all).toContain("Added Fidelity (ira): $5");
-  });
-
-  test("content posts are gone from what it can add", async () => {
-    const { owner } = setup();
-    modelSays(JSON.stringify({ actions: [{ action: "add_content", payload: { title: "E", platform: "YouTube", type: "video", status: "idea" } }] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Added content");
-    expect(await owner.query(api.dashboard.getContentPosts, {})).toEqual([]);
-  });
-
-  test("an investment with no kind asks when another investment could be it", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", balance: 4500 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "ira", balance: 7500 });
-    for (const reply of [
-      '{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"investment","balance":8000}}]}',
-      '{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"investment","investmentType":"ira","balance":1e-999}}]}',
-      '{"actions":[{"action":"add_book","payload":{"title":"B","author":"A","status":"reading"}}],"balances":{"Fidelity":500}}',
-    ]) {
-      modelSays(reply);
-      const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-      expect(text).not.toMatch(/Updated|Added Fidelity/);
-    }
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([4500, 7500]);
-    modelSays(JSON.stringify({ actions: [{ action: "add_book", payload: { title: "B", author: "A", status: "reading" } }], balances: { Chase: 500 } }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
-  });
-
-  test("two kinds at once, money in words, long workout decimals, actions as one object", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "IRA", balance: 50000 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Fidelity", type: "investment", investmentType: "Other", balance: 900 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 5000 });
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"ira","investmentType":"other","balance":950}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toMatch(/couldn't read the details for Fidelity/);
-    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}}],"reply":"Set Chase checking to eight hundred dollars"}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
-    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}}],"reply":"Set Chase to eight hundred USD"}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
-    modelSays('{"actions":{"action":"add_account","payload":{"name":"Chase","balance":880}}}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
-    expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => a.balance)).toEqual([50000, 900, 5000]);
-    modelSays('{"actions":[{"action":"add_workout","payload":{"exerciseType":"Run","duration":1.66666667}},{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":500}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Chase (checking): $5000 to $500");
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"ira","balance":51000}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Fidelity (ira): $50000 to $51000");
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Fidelity","type":"IRA","investmentType":"ira","balance":52000}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Fidelity (ira): $51000 to $52000");
-    for (const small of ['{"actions":null}', '{"actions":{}}']) {
-      modelSays(small);
-      expect((await owner.action(api.aiAssistant.chat, { message: "hi" })).text).not.toContain("accounts");
-    }
-  });
-
-  test("tiny twins, loose text and a stated other kind beside an IRA", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });
-    const z = "0." + "0".repeat(323);
-    modelSays(`{"actions":[{"action":"add_accounts_bulk","payload":{"accounts":[{"name":"Bank","type":"checking","balance":${z}3},{"name":"Bank","type":"checking","balance":${z}6}]}}]}`);
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Updated");
-    modelSays('{"actions":[{"action":"add_book","payload":{"title":"Dune","author":"Herbert","status":"reading"}},"Bank checking $880"]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("saved none of the accounts");
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "Other", balance: 1 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "IRA", balance: 2 });
-    modelSays('{"actions":[{"action":"add_accounts_bulk","payload":{"accounts":[{"name":"Chase","type":"investment","investmentType":"other","balance":9},{"name":"Chase","type":"investment","investmentType":"ira","balance":10}]}}]}');
-    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    expect(text).toContain("Updated Chase (other): $1 to $9");
-    expect(text).toContain("Updated Chase (ira): $2 to $10");
-    expect((await owner.query(api.dashboard.getAccounts, {})).find((a) => a.name === "Bank")?.balance).toBe(5000);
-  });
-
-  test("small talk gets no accounts note, and an investment of kind other is found", async () => {
-    const { owner } = setup();
-    modelSays('{"actions":[],"reply":"Hi there!"}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "hello" })).text).not.toContain("accounts");
-    modelSays('"Hello!"');
-    expect((await owner.action(api.aiAssistant.chat, { message: "hello" })).text).not.toContain("accounts");
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "Other", balance: 1 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "investment", investmentType: "IRA", balance: 2 });
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"investment","investmentType":"other","balance":9}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Chase (other): $1 to $9");
-  });
-
-  test("numbers are read as written: tiny ones refused, text with E in it is fine", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "checking", balance: 5000 });
-    const tiny = "0." + "0".repeat(324) + "1";
-    for (const reply of [
-      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":${tiny}}}]}`,
-      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":"${tiny}"}}]}`,
-      `{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":1234567890123456789}}]}`,
-    ]) {
-      modelSays(reply);
-      expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).not.toContain("Updated");
-    }
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Bank","type":"checking","balance":200}},{"action":"add_project","payload":{"name":"S1E2","status":"active"}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("Updated Bank (checking): $5000 to $200");
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Acct 12E34","type":"savings","balance":10.5}}]}');
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toBe("Added Acct 12E34 (savings): $10.5");
+  test("a kind is one kind however it was spelled, and two that could be meant are asked about", async () => {
+    const old: Said = { name: "Bank", type: "investment", investmentType: "401(k)", balance: 5000 };
+    expect((await say([old], { name: "Bank", type: "investment", investmentType: "401k", balance: 1200 })).lines).toEqual(["Updated Bank (401k): $5,000 to $1,200"]);
+    expect((await say([old, { ...old, investmentType: "401k", balance: 3000 }], { name: "Bank", type: "investment", investmentType: "401k", balance: 7 })).lines[0]).toContain("I didn't save $7 for Bank");
+    const pal: Said[] = [{ name: "Pal", type: "investment", investmentType: "Other", balance: 1 }, { name: "Pal", type: "investment", investmentType: "IRA", balance: 2 }];
+    expect((await say(pal, { name: "Pal", type: "investment", balance: 8000 })).now).toEqual(["Pal Other 1", "Pal IRA 2"]);
+    expect((await say(pal, { name: "Pal", type: "investment", investmentType: "other", balance: 9 }, { name: "Pal", type: "investment", investmentType: "ira", balance: 10 })).lines).toEqual(["Updated Pal (other): $1 to $9", "Updated Pal (ira): $2 to $10"]);
   });
 
   test("an account edit that leaves the balance out keeps the one saved now", async () => {
-    const { owner } = setup();
+    const { t, owner } = setup();
     await owner.mutation(api.dashboard.upsertAccount, { name: "Chase", type: "checking", balance: 500 });
     const [row] = await owner.query(api.dashboard.getAccounts, {});
-    modelSays('{"actions":[{"action":"add_account","payload":{"name":"Chase","type":"checking","balance":800}}]}');
-    await owner.action(api.aiAssistant.chat, { message: "x" });
+    await t.mutation(internal.dashboard.upsertAccountsFromDump, { accounts: [{ name: "Chase", type: "checking", balance: 800 }] });
     await owner.mutation(api.dashboard.upsertAccount, { id: row._id, name: "Chase Main", type: "checking" });
     expect((await owner.query(api.dashboard.getAccounts, {})).map((a) => [a.name, a.balance])).toEqual([["Chase Main", 800]]);
     await expect(owner.mutation(api.dashboard.upsertAccount, { name: "New", type: "savings" })).rejects.toThrow(/needs a balance/);
@@ -617,87 +388,6 @@ describe("the assistant", () => {
     await expect(owner.mutation(api.dashboard.upsertAccount, { id: main._id, name: "Chase Main", type: "checking", balance: 1 })).rejects.toThrow(/which balance/);
     const [after] = await owner.query(api.dashboard.getAccounts, {});
     expect([after.type, after.balance, "investmentType" in after]).toEqual(["checking", 600, false]);
-  });
-
-  test("401(k) however it was saved is one kind", async () => {
-    const { owner } = setup();
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "investment", investmentType: "401(k)", balance: 5000 });
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Pal", type: "investment", investmentType: "Other", balance: 10 });
-    const say = async (payload: unknown) => {
-      modelSays(JSON.stringify({ actions: [{ action: "add_account", payload }] }));
-      return (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    };
-    expect(await say({ name: "Bank", investmentType: "401k", balance: 1200 })).toBe("Updated Bank (401k): $5000 to $1200");
-    expect(await say({ name: "Pal", investmentType: "ira", balance: 20 })).toContain("I didn't save $20 for Pal");
-    await owner.mutation(api.dashboard.upsertAccount, { name: "Bank", type: "investment", investmentType: "401k", balance: 3000 });
-    expect(await say({ name: "Bank", investmentType: "401(k)", balance: 7 })).toContain("I didn't save $7 for Bank");
-  });
-
-  test("one reply is one save: repeats and the limit count across its actions", async () => {
-    const { owner } = setup();
-    const one = (name: string, balance: number) => ({ action: "add_account", payload: { name, type: "debt", balance } });
-    const many = (from: number) => ({ action: "add_accounts_bulk", payload: { accounts: Array.from({ length: 20 }, (_, i) => ({ name: `A${from + i}`, balance: 1 })) } });
-    modelSays(JSON.stringify({ actions: [one("Amex", 5), { action: "add_workout", payload: { exerciseType: "Run", duration: 30 } }, one("Amex", 9)] }));
-    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    expect(text).toContain("I didn't save $5 or $9 for Amex.");
-    expect(text).toContain("Logged workout: Run 30 min");
-    expect(await owner.query(api.dashboard.getAccounts, {})).toEqual([]);
-    modelSays(JSON.stringify({ actions: [many(0), many(20)] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("That's more than 25 accounts at once, so I saved none of the accounts.");
-    expect(await owner.query(api.dashboard.getAccounts, {})).toEqual([]);
-    // Ten actions, then an account: the accounts that were read are not saved without it either.
-    const book = { action: "add_book", payload: { title: "B", author: "A", status: "reading" } };
-    modelSays(JSON.stringify({ actions: [one("Visa", 1), ...Array(9).fill(book), one("Visa", 2)] }));
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toContain("so I saved none of the accounts");
-    expect(await owner.query(api.dashboard.getAccounts, {})).toEqual([]);
-  });
-
-  test("says what it could not do, and saves the rest", async () => {
-    const { owner } = setup();
-    modelSays(JSON.stringify({ actions: [
-      { action: "add_book", payload: { title: "B", author: "A", status: "reading" } },
-      { action: "delete_everything", payload: {} },
-      { action: "add_workout" },
-      { action: "add_missed_day", payload: { date: "soon" } },
-      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
-    ] }));
-    const { text } = await owner.action(api.aiAssistant.chat, { message: "x" });
-    for (const line of ["Added book: B", '"delete everything"', '"add workout"', '"add missed day"', "wasn't in a shape I know, so I saved none of the accounts"]) {
-      expect(text).toContain(line);
-    }
-    expect(await owner.query(api.dashboard.getAccounts, {})).toEqual([]);
-    // Without the unknown action, the accounts that can be read are saved.
-    modelSays(JSON.stringify({ actions: [
-      { action: "add_accounts_bulk", payload: { accounts: [{ name: "Good", type: "debt", balance: 5 }, { name: "Odd", balance: "lots" }, null] } },
-    ] }));
-    const second = (await owner.action(api.aiAssistant.chat, { message: "x" })).text;
-    for (const line of ["details for Odd", "one empty entry", "Added Good (debt): $5"]) expect(second).toContain(line);
-  });
-
-  test("asks for providers that do not keep the text, and refuses a huge message", async () => {
-    const { owner } = setup();
-    modelSays("ok");
-    await owner.action(api.aiAssistant.polishJournal, { journal: "x" });
-    const sent = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
-    expect(sent).toMatchObject({ provider: { data_collection: "deny" }, max_tokens: expect.any(Number) });
-    expect((await owner.action(api.aiAssistant.chat, { message: "x".repeat(4_001) })).success).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  test("stops for the day at the daily allowance", async () => {
-    const { t } = setup();
-    const now = Date.now();
-    await t.run((ctx) => ctx.db.insert("aiUsage", { minuteStart: 0, minuteCount: 0, dayStart: now, dayCount: 299 }));
-    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
-    expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(false);
-  });
-
-  test("stops when the allowance is used up", async () => {
-    const { t, owner } = setup();
-    modelSays("ok");
-    for (let i = 0; i < 15; i++) expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
-    expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

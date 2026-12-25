@@ -2,7 +2,7 @@ import { internalMutation } from "./_generated/server";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const PER_MINUTE = 15;
+const PER_MINUTE = 30;
 const PER_DAY = 300;
 
 /** Take one AI call from the allowance, before any money is spent. False means it is used up. */

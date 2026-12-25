@@ -3,7 +3,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { ownerMutation, ownerQuery } from "./lib/owner";
 import { checkDay, checkLink, checkText, checkWeekdays, NOTES } from "./lib/validate";
 import { isOpen, onBreak } from "./calendarLogic";
-import { computeStreak, occurrencesWithin, todoSummary, toDayKey, type CheckInLike, type TodoLike } from "./memberLogic";
+import { addDays, computeStreak, occurrencesWithin, todoSummary, toDayKey, type CheckInLike, type TodoLike } from "./memberLogic";
 
 /**
  * Data + mutations for the three dashboard assistant members.
@@ -196,17 +196,22 @@ export const addRecurringEvent = internalMutation({
  * if you delete an occurrence by hand, re-running will bring it back.
  */
 export const materializeRecurring = ownerMutation({
-  args: { from: v.string(), to: v.string() },
-  handler: async (ctx, { from, to }) => {
+  args: {
+    from: v.string(),
+    to: v.string(),
+    // Only this one, which is back from a break: it gets days after the last one it has, so any he took off stay off.
+    id: v.optional(v.id("recurringEvents")),
+  },
+  handler: async (ctx, { from, to, id }) => {
     if (!from || !to) throw new Error("`from` and `to` are required");
     checkDay(from, "from");
     checkDay(to, "to");
     if (to < from) throw new Error("`to` must not be before `from`");
     if (Date.parse(to) - Date.parse(from) > 370 * 86_400_000) throw new Error("A year at a time is the most this adds");
-    const rules = await ctx.db
+    const rules = (await ctx.db
       .query("recurringEvents")
       .withIndex("by_active", (q) => q.eq("active", true))
-      .collect();
+      .collect()).filter((rule) => !id || rule._id === id);
 
     // Read the calendar once and index existing occurrences by title, rather than
     // re-scanning the table for every rule.
@@ -221,17 +226,19 @@ export const materializeRecurring = ownerMutation({
     let created = 0;
     let skipped = 0;
     for (const rule of rules) {
-      const dates = occurrencesWithin(rule.startDate, rule.recurDays[0], from, to);
+      const taken = takenByTitle.get(rule.title) ?? new Set<string>();
+      takenByTitle.set(rule.title, taken);
+      const last = id && [...taken].sort().at(-1);
+      const start = last && last >= from ? addDays(last, 1) : from;
+
+      const dates = occurrencesWithin(rule.startDate, rule.recurDays[0], start, to);
       // Rules with several days are intersected with the full day list.
       const allDates =
         rule.recurDays.length > 1
           ? rule.recurDays
-              .flatMap((d) => occurrencesWithin(rule.startDate, d, from, to))
+              .flatMap((d) => occurrencesWithin(rule.startDate, d, start, to))
               .sort()
           : dates;
-
-      const taken = takenByTitle.get(rule.title) ?? new Set<string>();
-      takenByTitle.set(rule.title, taken);
 
       for (const date of [...new Set(allDates)]) {
         if (taken.has(date)) {

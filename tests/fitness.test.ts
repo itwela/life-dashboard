@@ -11,6 +11,12 @@ describe("what kind of workout it was", () => {
     expect(["strength", "Full Body", "Chest / Triceps + Core", "Barbell rows", "Monday", "other"].map(kindOf)).toEqual(Array(6).fill("strength"));
     expect(kindOf("yoga")).toBe("stretch");
   });
+
+  test("sports and anything else that gets you moving count as cardio", () => {
+    for (const name of ["Ice skating", "skated", "Soccer", "pickup football", "Tennis", "Dance class", "Skiing", "Jump rope", "Stairs", "Elliptical"]) {
+      expect([name, kindOf(name)]).toEqual([name, "cardio"]);
+    }
+  });
 });
 
 describe("one list of sessions", () => {
@@ -22,6 +28,16 @@ describe("one list of sessions", () => {
       { day: "2026-12-22", name: "Running", detail: "30 min, Easy", kind: "cardio" },
       { day: "2026-12-01", name: "Legs", detail: "1 exercise, 45 min", kind: "strength" },
     ]);
+  });
+});
+
+describe("a workout with no minutes written down", () => {
+  test("says nothing about minutes, and its name starts with a capital", () => {
+    const at = new Date("2026-12-22T18:00:00").getTime();
+    expect(sessionsOf([{ date: at, exerciseType: "pickleball", duration: 0, notes: "Two sets" }], [])).toEqual([
+      { day: "2026-12-22", name: "Pickleball", detail: "Two sets", kind: "cardio" },
+    ]);
+    expect(sessionsOf([{ date: at, exerciseType: "strength", duration: 0 }], [])[0].detail).toBe("");
   });
 });
 

@@ -17,6 +17,7 @@ import TodosSection from "./components/TodosSection";
 import RecordsSection from "./components/RecordsSection";
 import AvatarEditor from "./components/AvatarEditor";
 import AIAssistant, { useSayLess } from "./components/AIAssistant";
+import { lastWords } from "./components/sayless/logic";
 import CheckInView from "./components/CheckInView";
 import CalendarView from "@/components/CalendarView";
 import DailyBriefingPanel from "./components/DailyBriefingPanel";
@@ -33,7 +34,7 @@ import { useLock } from "./os/useLock";
 import Phone from "./os/Phone";
 import { ReminderRow } from "./os/widgets";
 import AppWindow from "./os/Window";
-import { MoneyShown } from "@/components/money/Money";
+import { MoneyShown, useMoneyEye } from "@/components/money/Money";
 import { Avatar } from "./os/ui";
 import type { GaugeStat, HomeData, Reminder, TodayEvent } from "./os/types";
 import "./os/os.css";
@@ -120,10 +121,9 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const isLaptop = useIsLaptop();
   const now = useClock();
   const searchRef = useRef<HTMLInputElement>(null);
-  const sayLess = useSayLess();
+  const sayLess = useSayLess(now.getTime());
   const { leave, failed: signOutFailed } = useSignOut();
-  const [moneyShown, setMoneyShown] = useState(false);
-  const money = useMemo(() => ({ shown: moneyShown, toggle: () => setMoneyShown((shown) => !shown) }), [moneyShown]);
+  const money = useMoneyEye();
   const [cashOpen, setCashOpen] = useState(false);
   /**
    * Id of the to-do currently showing its completion tick. The row leaves the
@@ -220,7 +220,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const getFuelWorkoutDays = useAction(api.fuel.getWorkoutDays);
   const [fuelSessions, setFuelSessions] = useState<FuelSession[]>([]);
   useEffect(() => {
-    getFuelWorkoutDays({})
+    getFuelWorkoutDays({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       .then((r) => setFuelSessions(r.sessions))
       .catch(() => setFuelSessions([]));
   }, [getFuelWorkoutDays]);
@@ -310,7 +310,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       reading: `${booksReading} open, ${booksQueued} queued, ${booksRead} read`,
       projects: `${activeProjects} active, ${shippedProjects} shipped`,
       records: `${documents.length} on file`,
-      sayless: sayLess.messages.at(-1)?.text ?? "Log it in plain words",
+      sayless: lastWords(sayLess.turns, money.shown) ?? "Tell it anything",
       reminders: reminders.length ? plural(reminders.length, "notification") : "Nothing waiting",
       settings: isDark ? "Night" : "Day",
     },
@@ -367,7 +367,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}
       {shownApp === "checkin"  && <CheckInView />}
       {shownApp === "calendar" && <CalendarView rules={moneyRules} openBank={() => open("finances")} onCheckIn={() => open("checkin")} />}
-      {shownApp === "sayless"  && <AIAssistant log={sayLess} />}
+      {shownApp === "sayless"  && <AIAssistant log={sayLess} open={open} />}
       {shownApp === "reminders" && (
         <div className="os-rem-app">
           <div>

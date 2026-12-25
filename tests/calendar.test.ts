@@ -286,6 +286,18 @@ describe("a weekly series that stops", () => {
     expect(await owner.mutation(api.memberData.materializeRecurring, { from: "2027-01-11", to: "2027-02-01" })).toMatchObject({ created: 0 });
   });
 
+  test("one that is back gets new days after the ones it has, and what was taken off stays off, there and in the others", async () => {
+    const { owner, id } = await weekly();
+    await owner.mutation(internal.memberData.addRecurringEvent, { title: "Other show", recurDays: [0], startDate: "2026-12-01" });
+    await owner.mutation(api.memberData.materializeRecurring, range);
+    const gone = (await owner.query(api.dashboard.getCalendarEvents, {})).filter((e) => e.date === "2026-12-27");
+    for (const e of gone) await owner.mutation(api.dashboard.deleteCalendarEvent, { id: e._id });
+    expect(await owner.mutation(api.memberData.materializeRecurring, { from: "2026-12-12", to: "2027-01-24", id })).toEqual({ rules: 1, created: 2, skipped: 0 });
+    const days = async (title: string) => (await owner.query(api.dashboard.getCalendarEvents, {})).filter((e) => e.title === title).map((e) => e.date);
+    expect(await days("Show")).toEqual(["2026-12-06", "2026-12-13", "2026-12-20", "2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24"]);
+    expect(await days("Other show")).toEqual(["2026-12-06", "2026-12-13", "2026-12-20", "2027-01-03", "2027-01-10"]);
+  });
+
   test("back on, it returns from that day, and the weeks it was off stay clear", async () => {
     const { owner, id } = await weekly();
     await owner.mutation(api.memberData.setRecurringActive, { id, active: false, today: "2026-12-12" });
@@ -335,6 +347,14 @@ describe("body and food from FuelLog", () => {
       goal: { calories: 2500, protein: 120 },
       eaten: { meals: 3, calories: 1200, protein: 61 },
     });
+  });
+
+  test("an evening workout counts for that evening's day, where he is", async () => {
+    const startedAt = Date.parse("2030-05-21T00:30:00Z"); // half past eight on the 20th in New York
+    fuel(() => Response.json({ data: [{ name: "Upper body", startedAt, completedAt: startedAt + 45 * 60_000 }] }));
+    expect((await setup().action(api.fuel.getWorkoutDays, {})).days).toEqual(["2030-05-20"]);
+    expect((await setup().action(api.fuel.getWorkoutDays, { zone: "America/New_York" })).sessions).toMatchObject([{ day: "2030-05-20" }]);
+    expect((await setup().action(api.fuel.getWorkoutDays, { zone: "Europe/London" })).days).toEqual(["2030-05-21"]);
   });
 
   test("lists each finished workout once, newest first", async () => {

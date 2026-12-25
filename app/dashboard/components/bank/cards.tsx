@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from "react";
 import { CreditCard, Landmark, PiggyBank, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
-import { Amount, BankMark, MoneyShown, WalletMark } from "@/components/money/Money";
+import { Amount, BankMark, MoneyEye, MoneyShown, OwnEye, WalletMark } from "@/components/money/Money";
 import GoalArt from "./GoalArt";
 import { asOf, cardAmount, cardName, coverAmounts, formatDollars, isInHand, savingsProgress, type Shown } from "./logic";
 import "./bank.css";
@@ -29,17 +29,22 @@ export function BankCardFace({ name, inHand, children }: { name: string; inHand?
   );
 }
 
+/** A card in its place, with its own eye in the corner. */
+export function CardSlot({ id, name, children }: { id: string; name: string; children: ReactNode }) {
+  return <OwnEye id={id}><div className="bk-slot">{children}<MoneyEye of={name} /></div></OwnEye>;
+}
+
 /** An account, with the day its balance is from. */
-export function AccountCard({ account, now, onClick }: { account: Pick<Shown, "name" | "balance" | "updatedAt" | "live"> & { type: Kept; investmentType?: string }; now: number; onClick: () => void }) {
+export function AccountCard({ account, now, onClick }: { account: Pick<Shown, "_id" | "name" | "balance" | "updatedAt" | "live"> & { type: Kept; investmentType?: string }; now: number; onClick: () => void }) {
   const inHand = isInHand(account);
   const { label, Icon } = inHand ? IN_HAND : KIND[account.type];
   return (
-    <div className="bk-slot">
+    <CardSlot id={account._id} name={account.name}>
       <button type="button" className="bk-card" data-cash={inHand || undefined} onClick={onClick} title={`Edit ${account.name}`}>
         <BankCardFace name={cardName(account).toLowerCase()} inHand={inHand}><span className="bk-amt"><Amount>{cardAmount(account.balance)}</Amount></span></BankCardFace>
         <span className="bk-pill"><Icon aria-hidden /><b>{(account.type === "investment" && INVESTMENT_LABEL[account.investmentType ?? ""]) || label}{!inHand && (account.type === "checking" || account.type === "savings") && <span> Account</span>}</b><em>{asOf(account.updatedAt, now)}</em></span>
       </button>
-    </div>
+    </CardSlot>
   );
 }
 

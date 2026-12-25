@@ -1,5 +1,5 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { Eye as EyeOn, EyeOff } from "lucide-react";
 import type { MoneyKind } from "@/convex/calendarLogic";
 import "./money.css";
 
@@ -55,8 +55,38 @@ export function MoneyDisc({ of, full }: { of: Purse | MoneyKind; full?: number }
   );
 }
 
-/** Whether the bank's amounts show. They never do until he asks, and nothing remembers that he did. */
-export const MoneyShown = createContext({ shown: false, toggle: () => {} });
+/** Whether amounts show, and the way to change that. `of` is the same for one card, box or row inside. */
+export interface Eye { shown: boolean; toggle: () => void; of: (id: string) => Eye }
+
+/** The eyes that turned what the ones above them say. The big one is "", a card's is "visa/", a row's in a box is "owe/visa/". */
+type Pressed = readonly string[];
+
+/** Pressing an eye takes everything under it along, so the big one always shows or hides the lot. */
+function press(pressed: Pressed, eye: string): Pressed {
+  const rest = pressed.filter((p) => !p.startsWith(eye));
+  return pressed.includes(eye) ? rest : [...rest, eye];
+}
+
+export function eyeFor(pressed: Pressed, change: (how: (now: Pressed) => Pressed) => void, path = ""): Eye {
+  return {
+    shown: pressed.filter((p) => path.startsWith(p)).length % 2 === 1,
+    toggle: () => change((now) => press(now, path)),
+    of: (id) => eyeFor(pressed, change, `${path}${id}/`),
+  };
+}
+
+/** The bank's amounts never show until he asks, and nothing remembers that he did. */
+export const MoneyShown = createContext(eyeFor([], () => {}));
+
+export function useMoneyEye(): Eye {
+  const [pressed, change] = useState<Pressed>([]);
+  return useMemo(() => eyeFor(pressed, change), [pressed]);
+}
+
+/** One card with an eye of its own, so it can show without the rest. */
+export function OwnEye({ id, children }: { id: string; children: ReactNode }) {
+  return <MoneyShown.Provider value={useContext(MoneyShown).of(id)}>{children}</MoneyShown.Provider>;
+}
 
 /** One of the bank's amounts: dots until he asks to see them. */
 export function Amount({ children }: { children: ReactNode }) {
@@ -64,11 +94,11 @@ export function Amount({ children }: { children: ReactNode }) {
   return <span className="money-dots"><span className="sr-only">hidden</span><i aria-hidden>••••</i></span>;
 }
 
-/** The eye that shows every amount, or hides them all again. */
-export function MoneyEye() {
+/** The eye that shows the amounts around it, or hides them again. */
+export function MoneyEye({ of = "your money" }: { of?: string }) {
   const { shown, toggle } = useContext(MoneyShown);
-  const does = shown ? "Hide your money" : "Show your money";
-  return <button type="button" className="money-eye" onClick={toggle} aria-label={does} title={does}>{shown ? <Eye /> : <EyeOff />}</button>;
+  const does = `${shown ? "Hide" : "Show"} ${of}`;
+  return <button type="button" className="money-eye" onClick={toggle} aria-label={does} title={does}>{shown ? <EyeOn /> : <EyeOff />}</button>;
 }
 
 /** An amount in the money lettering: white with a black edge. For 18px and up, where its thin cuts can be read. */

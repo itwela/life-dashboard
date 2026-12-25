@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import AddModal, { FormField, FormInput, FormTextarea } from "../AddModal";
-import { GoalCard } from "./cards";
+import { CardSlot, GoalCard } from "./cards";
 import { parseAmount } from "./logic";
 
 interface Props {
@@ -116,7 +116,7 @@ export default function Goals({ goals, addSavingsGoal, updateSavingsGoal, delete
         <p className="bk-none">Nothing to save for yet.</p>
       ) : (
         <div className="bk-goals">
-          {goals.map((goal) => <div key={goal._id} className="bk-slot"><GoalCard goal={goal} note onClick={() => openEdit(goal)} /></div>)}
+          {goals.map((goal) => <CardSlot key={goal._id} id={goal._id} name={goal.name}><GoalCard goal={goal} note onClick={() => openEdit(goal)} /></CardSlot>)}
         </div>
       )}
 

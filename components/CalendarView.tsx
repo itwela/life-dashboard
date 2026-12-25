@@ -512,7 +512,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                 <span>{s.title} is on a break.</span>
                 <button type="button" onClick={() => void keep(async () => {
                   await setSeriesActive({ id: s._id, active: true, today: todayStr });
-                  await fillSeries({ from: todayStr, to: addDaysStr(todayStr, 364) });
+                  await fillSeries({ from: todayStr, to: addDaysStr(todayStr, 364), id: s._id });
                 })}>Bring it back</button>
               </p>
             ))}

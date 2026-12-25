@@ -3,10 +3,11 @@
 import { useState, useRef, type ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
+import { kindOf, type LiveAccount } from "@/convex/bankLogic";
 import type { SaveResult } from "@/convex/lib/files";
 import { uploadFile } from "@/app/dashboard/uploadFile";
 import AddModal, { FormField, FormInput, FormSelect } from "./AddModal";
-import { Amount, MoneyEye, MoneyHud } from "@/components/money/Money";
+import { Amount, MoneyEye, MoneyHud, OwnEye } from "@/components/money/Money";
 import { AskFirst, BanksDialog, BlankCard, KIND_OPTIONS, LiveForm, type Banks, type TakenOff } from "./bank/Banks";
 import { AccountCard } from "./bank/cards";
 import { addUp, asOf, bankTrouble, isInHand, splitEmpty, waitingText, type Shown } from "./bank/logic";
@@ -47,6 +48,12 @@ interface Props {
   deleteFinanceFile: (args: { id: Id<"financeFiles"> }) => Promise<unknown>;
   goals: ReactNode;
   money: ReactNode;
+}
+
+/** The eye a connected account's card is under. What he owes is a row in a box, so its eye is inside the box's. */
+function LiveEye({ account, children }: { account: LiveAccount; children: ReactNode }) {
+  const own = <OwnEye id={account.key}>{children}</OwnEye>;
+  return kindOf(account) === "debt" ? <OwnEye id="owe">{own}</OwnEye> : own;
 }
 
 const fmt = (n: number) =>
@@ -260,23 +267,28 @@ export default function FinancesSection({
         {goals}
 
         {debts.length > 0 && (
-          <section className="bk-box bk-owe">
-            <header className="bk-head"><h2>What you owe</h2><b>{fmt(sums.owed)}</b></header>
-            <ul>
-              {debts.map((a) => (
-                <li key={a._id}>
-                  <button type="button" onClick={() => openAccount(a)} title={`Edit ${a.name}`}>
-                    <span>{a.name}</span><b>{fmt(a.balance)}</b>
-                    <i style={{ transform: `scaleX(${debts[0].balance > 0 ? Math.max(0, a.balance) / debts[0].balance : 0})` }} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <OwnEye id="owe">
+            <section className="bk-box bk-owe">
+              <header className="bk-head"><h2>What you owe <MoneyEye of="what you owe" /></h2><b>{fmt(sums.owed)}</b></header>
+              <ul>
+                {debts.map((a) => (
+                  <li key={a._id}>
+                    <OwnEye id={a._id}>
+                      <button type="button" onClick={() => openAccount(a)} title={`Edit ${a.name}`}>
+                        <span>{a.name}</span><b>{fmt(a.balance)}</b>
+                        <i style={{ transform: `scaleX(${debts[0].balance > 0 ? Math.max(0, a.balance) / debts[0].balance : 0})` }} />
+                      </button>
+                      <MoneyEye of={a.name} />
+                    </OwnEye>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </OwnEye>
         )}
 
         <div className="bk-rail">
-          {money}
+          <OwnEye id="flow">{money}</OwnEye>
           <section className="bk-box bk-files">
             <header className="bk-head"><h2>Files</h2></header>
             <p>Credit reports and other papers. The date tells you when you can get a new free one.</p>
@@ -331,7 +343,10 @@ export default function FinancesSection({
       </div>
 
       {banksOpen && <BanksDialog banks={banks} typed={typed} now={now} close={() => setBanksOpen(false)} />}
-      {live && <LiveForm key={live.key} account={live} now={now} close={() => setLiveKey(null)} takenOff={takenOff} />}
+      {live && (
+        // Under the same eye as its card, so an amount he is looking at stays when he opens it.
+        <LiveEye account={live}><LiveForm key={live.key} account={live} now={now} close={() => setLiveKey(null)} takenOff={takenOff} /></LiveEye>
+      )}
       <AddModal
         title={editingAccount ? "Edit Account" : "Add Account"}
         open={accountModal}

@@ -1,7 +1,7 @@
 import type { Doc } from "@/convex/_generated/dataModel";
-import { isInHand, kindOf, liveName, standsInFor, type Kind, type LiveAccount } from "@/convex/bankLogic";
+import { addUp, formatDollars, isInHand, withLive, type Kept, type Kind } from "@/convex/bankLogic";
 
-export { isInHand };
+export { addUp, formatDollars, isInHand, withLive };
 
 export type GoalKind = "coupe" | "car" | "home" | "bill" | "coin";
 
@@ -26,23 +26,6 @@ export type Mood = 0 | 1 | 2 | 3 | 4;
 export function goalMood(pct: number | null): Mood {
   if (pct === null) return 2;
   return pct >= 100 ? 4 : pct >= 70 ? 3 : pct >= 35 ? 2 : pct >= 10 ? 1 : 0;
-}
-
-type Kept = { name: string; type: Kind; balance: number };
-
-/**
- * Every account to show. A connected bank comes first and takes over from the card he typed
- * for it. What is owed counts up from zero, however the bank writes it.
- */
-export function withLive<T extends Kept>(typed: readonly T[], live: readonly LiveAccount[]) {
-  const shown = live.filter((a) => !a.off);
-  return [
-    ...shown.map((a) => {
-      const type = kindOf(a);
-      return { _id: a.key, name: liveName(a), type, balance: type === "debt" ? Math.abs(a.balance) : a.balance, updatedAt: a.at, live: a };
-    }),
-    ...typed.filter((t) => !standsInFor(t, shown)).map((t): T & { live?: undefined } => t),
-  ];
 }
 
 /** An account on the page: one he typed, or a connected one with `live` on it. */
@@ -90,19 +73,6 @@ export function asOf(at: number, now: number): string {
   return day.toLocaleDateString("en-US", day.getFullYear() === today.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
 }
 
-/** What he has, by where it is, what he owes, and what that leaves. */
-export function addUp(accounts: readonly Kept[]) {
-  const sums = { bank: 0, inHand: 0, invested: 0, other: 0, owed: 0 };
-  for (const a of accounts) {
-    if (a.type === "debt") sums.owed += a.balance;
-    else if (isInHand(a)) sums.inHand += a.balance;
-    else if (a.type === "investment") sums.invested += a.balance;
-    else if (a.type === "other") sums.other += a.balance;
-    else sums.bank += a.balance;
-  }
-  return { ...sums, worth: sums.bank + sums.inHand + sums.invested + sums.other - sums.owed };
-}
-
 /** How full to draw a ring: 0 to 1, and empty when there is nothing to be a part of. */
 export const share = (part: number, whole: number) => (whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0);
 
@@ -111,10 +81,6 @@ export function savingsProgress(current: number, target: number | undefined): nu
   if (target == null || !(target > 0)) return null;
   const raw = (current / target) * 100;
   return Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : null;
-}
-
-export function formatDollars(amount: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", trailingZeroDisplay: "stripIfInteger" }).format(amount);
 }
 
 /** Something he wrote, with any dollar amounts in it covered. */

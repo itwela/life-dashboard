@@ -155,3 +155,37 @@ export function standsInFor(typed: { name: string; type?: Kind }, live: LiveAcco
     return said.every((word, i) => bank[i] === word) || same(a.name) || same(liveName(a));
   });
 }
+
+export type Kept = { name: string; type: Kind; balance: number };
+
+/**
+ * Every account to show. A connected bank comes first and takes over from the card he typed
+ * for it. What is owed counts up from zero, however the bank writes it.
+ */
+export function withLive<T extends Kept>(typed: readonly T[], live: readonly LiveAccount[]) {
+  const shown = live.filter((a) => !a.off);
+  return [
+    ...shown.map((a) => {
+      const type = kindOf(a);
+      return { _id: a.key, name: liveName(a), type, balance: type === "debt" ? Math.abs(a.balance) : a.balance, updatedAt: a.at, live: a };
+    }),
+    ...typed.filter((t) => !standsInFor(t, shown)).map((t): T & { live?: undefined } => t),
+  ];
+}
+
+/** What he has, by where it is, what he owes, and what that leaves. */
+export function addUp(accounts: readonly Kept[]) {
+  const sums = { bank: 0, inHand: 0, invested: 0, other: 0, owed: 0 };
+  for (const a of accounts) {
+    if (a.type === "debt") sums.owed += a.balance;
+    else if (isInHand(a)) sums.inHand += a.balance;
+    else if (a.type === "investment") sums.invested += a.balance;
+    else if (a.type === "other") sums.other += a.balance;
+    else sums.bank += a.balance;
+  }
+  return { ...sums, worth: sums.bank + sums.inHand + sums.invested + sums.other - sums.owed };
+}
+
+export function formatDollars(amount: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", trailingZeroDisplay: "stripIfInteger" }).format(amount);
+}

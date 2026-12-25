@@ -16,7 +16,7 @@ export const TYPES = [
 
 export type Kind = "strength" | "cardio" | "stretch";
 
-const CARDIO = /\b(cardio|hiit|basketball|hoops|run|running|jog\w*|swim\w*|bik(e|ing)|cycling|boxing|walk\w*|hik(e|ing)|treadmill|rowing)\b/i;
+const CARDIO = /\b(cardio|hiit|basketball|hoops|run|running|jog\w*|swim\w*|bik(e|ing)|cycling|\w*boxing|walk\w*|hik(e|ing)|treadmill|rowing|skat(e|ed|ing)|ski(ing)?|snowboard\w*|soccer|football|tennis|pickleball|volleyball|danc(e|ed|ing)|jump(ing)? rope|stairs|stairmaster|elliptical)\b/i;
 const STRETCH = /\b(yoga|stretch\w*|mobility)\b/i;
 
 /** FuelLog only keeps a name, so the name decides. Anything unknown is lifting, which is what he logs there. */
@@ -26,13 +26,15 @@ export interface Session { day: string; name: string; detail: string; kind: Kind
 export interface FuelSession { day: string; name: string; exercises: number; minutes: number | null }
 export interface LocalWorkout { date: number; exerciseType: string; duration: number; notes?: string }
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const list = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /** What was logged here and in FuelLog as one list, newest first. */
 export function sessionsOf(here: LocalWorkout[], fuel: FuelSession[]): Session[] {
   return [
     ...fuel.map((s) => ({ day: s.day, name: s.name, detail: list(s.exercises > 0 && `${s.exercises} exercise${s.exercises === 1 ? "" : "s"}`, !!s.minutes && `${s.minutes} min`), kind: kindOf(s.name) })),
-    ...here.map((w) => ({ day: toDayKey(new Date(w.date)), name: TYPES.find((t) => t.value === w.exerciseType)?.label ?? w.exerciseType, detail: list(`${w.duration} min`, w.notes), kind: kindOf(w.exerciseType) })),
+    // 0 minutes is how "he didn't say how long" is saved.
+    ...here.map((w) => ({ day: toDayKey(new Date(w.date)), name: TYPES.find((t) => t.value === w.exerciseType)?.label ?? capital(w.exerciseType), detail: list(w.duration > 0 && `${w.duration} min`, w.notes), kind: kindOf(w.exerciseType) })),
   ].sort((a, b) => b.day.localeCompare(a.day));
 }
 

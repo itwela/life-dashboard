@@ -10,6 +10,8 @@
 
 import type * as aiAssistant from "../aiAssistant.js";
 import type * as aiUsage from "../aiUsage.js";
+import type * as assistant from "../assistant.js";
+import type * as assistantLogic from "../assistantLogic.js";
 import type * as bankLogic from "../bankLogic.js";
 import type * as banks from "../banks.js";
 import type * as calendarLogic from "../calendarLogic.js";
@@ -20,11 +22,19 @@ import type * as fileRotation from "../fileRotation.js";
 import type * as fuel from "../fuel.js";
 import type * as http from "../http.js";
 import type * as jobLeads from "../jobLeads.js";
+import type * as lib_agent_apart from "../lib/agent/apart.js";
+import type * as lib_agent_look from "../lib/agent/look.js";
+import type * as lib_agent_prompt from "../lib/agent/prompt.js";
+import type * as lib_agent_session from "../lib/agent/session.js";
+import type * as lib_agent_things from "../lib/agent/things.js";
+import type * as lib_agent_tools from "../lib/agent/tools.js";
 import type * as lib_files from "../lib/files.js";
 import type * as lib_openrouter from "../lib/openrouter.js";
 import type * as lib_owner from "../lib/owner.js";
 import type * as lib_ownerId from "../lib/ownerId.js";
+import type * as lib_shape from "../lib/shape.js";
 import type * as lib_validate from "../lib/validate.js";
+import type * as lib_when from "../lib/when.js";
 import type * as lock from "../lock.js";
 import type * as lockLogic from "../lockLogic.js";
 import type * as memberData from "../memberData.js";
@@ -41,6 +51,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   aiAssistant: typeof aiAssistant;
   aiUsage: typeof aiUsage;
+  assistant: typeof assistant;
+  assistantLogic: typeof assistantLogic;
   bankLogic: typeof bankLogic;
   banks: typeof banks;
   calendarLogic: typeof calendarLogic;
@@ -51,11 +63,19 @@ declare const fullApi: ApiFromModules<{
   fuel: typeof fuel;
   http: typeof http;
   jobLeads: typeof jobLeads;
+  "lib/agent/apart": typeof lib_agent_apart;
+  "lib/agent/look": typeof lib_agent_look;
+  "lib/agent/prompt": typeof lib_agent_prompt;
+  "lib/agent/session": typeof lib_agent_session;
+  "lib/agent/things": typeof lib_agent_things;
+  "lib/agent/tools": typeof lib_agent_tools;
   "lib/files": typeof lib_files;
   "lib/openrouter": typeof lib_openrouter;
   "lib/owner": typeof lib_owner;
   "lib/ownerId": typeof lib_ownerId;
+  "lib/shape": typeof lib_shape;
   "lib/validate": typeof lib_validate;
+  "lib/when": typeof lib_when;
   lock: typeof lock;
   lockLogic: typeof lockLogic;
   memberData: typeof memberData;

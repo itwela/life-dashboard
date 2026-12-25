@@ -7,7 +7,7 @@ import { ExternalLink, Landmark, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { kindOf, lastDigits, liveName, standsInFor, type Kind, type LiveAccount } from "@/convex/bankLogic";
-import { Amount, BankMark } from "@/components/money/Money";
+import { Amount, BankMark, MoneyEye } from "@/components/money/Money";
 import AddModal, { FormField, FormInput, FormSelect } from "../AddModal";
 import { asOf, formatDollars, waitingText } from "./logic";
 
@@ -205,7 +205,7 @@ export function LiveForm({ account, now, close, takenOff }: { account: LiveAccou
   return (
     <AddModal title={liveName(account)} open onClose={close} accentColor=""
       onSubmit={() => void save({ label: name.trim() === own ? "" : name.trim(), ...(kind !== kindOf(account) && { as: kind }) })}>
-      <p className="bk-real"><strong><Amount>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</Amount></strong> straight from {account.bank}, {day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`}</p>
+      <p className="bk-real"><strong><Amount>{formatDollars(kindOf(account) === "debt" ? Math.abs(account.balance) : account.balance)}</Amount></strong> <MoneyEye of={liveName(account)} /> straight from {account.bank}, {day === "Today" || day === "Yesterday" ? day.toLowerCase() : `as of ${day}`}</p>
       <FormField label="Name"><FormInput value={name} onChange={setName} placeholder={own} /></FormField>
       <FormField label="Type"><FormSelect value={kind} onChange={(v) => setKind(v as Kind)} options={KIND_OPTIONS} /></FormField>
       {error && <p role="alert" className="bk-trouble">{error}</p>}

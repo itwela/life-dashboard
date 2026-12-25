@@ -1,8 +1,8 @@
 import { internalMutation, internalQuery } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { acceptUpload, releaseFile, type SaveResult } from "./lib/files";
-import { standsInFor } from "./bankLogic";
-import { onBreak } from "./calendarLogic";
+import { standsInFor, formatDollars } from "./bankLogic";
+import { asStatus, onBreak } from "./calendarLogic";
 import { lockScreenQuery, ownerMutation, ownerQuery, requireOpen } from "./lib/owner";
 import { checkCount, checkDay, checkLink, checkNumber, checkText, checkWeekdays, NOTES } from "./lib/validate";
 
@@ -71,6 +71,12 @@ export const getWorkouts = ownerQuery({
       .order("desc")
       .take(30);
   },
+});
+
+/** All of them, for Say Less. The page only shows the newest. */
+export const getAllWorkouts = internalQuery({
+  args: {},
+  handler: async (ctx) => await ctx.db.query("workouts").withIndex("by_date").order("desc").collect(),
 });
 
 export const getWorkoutSchedule = ownerQuery({
@@ -164,7 +170,7 @@ export const upsertAccountsFromDump = internalMutation({
     for (const { said, amounts } of groups) {
       const { name, type, balance, investmentType } = said;
       const all = [...new Set(amounts)];
-      const skip = (why: string) => changes.push(`I didn't save ${all.map((n) => `$${n}`).join(" or ")} for ${name.trim()}. ${why}`);
+      const skip = (why: string) => changes.push(`I didn't save ${all.map(formatDollars).join(" or ")} for ${name.trim()}. ${why}`);
       if (all.length > 1) {
         skip("You gave both. Say which is right.");
         continue;
@@ -195,11 +201,11 @@ export const upsertAccountsFromDump = internalMutation({
       }
       if (existing) {
         await ctx.db.patch(existing._id, { balance, updatedAt: now });
-        changes.push(`Updated ${existing.name} (${label(existing)}): $${existing.balance} to $${balance}`);
+        changes.push(`Updated ${existing.name} (${label(existing)}): ${formatDollars(existing.balance)} to ${formatDollars(balance)}`);
       } else {
         const row = { name: name.trim(), type: type ?? ("other" as const), balance, ...(investmentType != null && { investmentType }) };
         await ctx.db.insert("accounts", { ...row, updatedAt: now });
-        changes.push(`Added ${row.name} (${label(row)}): $${balance}`);
+        changes.push(`Added ${row.name} (${label(row)}): ${formatDollars(balance)}`);
       }
     }
     return changes;
@@ -446,6 +452,13 @@ export const addTransaction = ownerMutation({
   },
 });
 
+/** The day something was started or finished. It follows the status, unless it is given: Say Less puts the old one back that way, and null means there was none. */
+const dateArg = v.optional(v.union(v.null(), v.number()));
+const dateOr = (given: number | null | undefined, otherwise: number | undefined) => (given === undefined ? otherwise : given ?? undefined);
+const checkDates = (dates: Record<string, number | null | undefined>) => {
+  for (const at of Object.values(dates)) checkNumber(at ?? undefined, "Date", 0, 8.64e15);
+};
+
 export const upsertCourse = ownerMutation({
   args: {
     id: v.optional(v.id("courses")),
@@ -457,27 +470,31 @@ export const upsertCourse = ownerMutation({
       v.literal("completed")
     ),
     notes: v.optional(v.string()),
+    startDate: dateArg,
+    completedDate: dateArg,
   },
-  handler: async (ctx, { id, name, creditUnits, status, notes }) => {
+  handler: async (ctx, { id, name, creditUnits, status, notes, ...dates }) => {
     checkText(name, "Course name");
     checkText(notes, "Notes", NOTES);
+    checkDates(dates);
     checkNumber(creditUnits, "Credit units", 0, 1000);
     const now = Date.now();
     if (id) {
       const existing = await ctx.db.get(id);
       const completedDate =
-        status === "completed" && existing?.status !== "completed" ? now : existing?.completedDate;
+        dateOr(dates.completedDate, status === "completed" && existing?.status !== "completed" ? now : existing?.completedDate);
       const startDate =
-        status === "in_progress" && existing?.status === "not_started" ? now : existing?.startDate;
+        dateOr(dates.startDate, status === "in_progress" && existing?.status === "not_started" ? now : existing?.startDate);
       await ctx.db.patch(id, { name, creditUnits, status, notes, completedDate, startDate });
+      return id;
     } else {
-      await ctx.db.insert("courses", {
+      return await ctx.db.insert("courses", {
         name,
         creditUnits,
         status,
         notes,
-        startDate: status === "in_progress" ? now : undefined,
-        completedDate: status === "completed" ? now : undefined,
+        startDate: dateOr(dates.startDate, status === "in_progress" ? now : undefined),
+        completedDate: dateOr(dates.completedDate, status === "completed" ? now : undefined),
       });
     }
   },
@@ -515,27 +532,31 @@ export const upsertBook = ownerMutation({
       v.literal("completed")
     ),
     notes: v.optional(v.string()),
+    startDate: dateArg,
+    completedDate: dateArg,
   },
-  handler: async (ctx, { id, title, author, status, notes }) => {
+  handler: async (ctx, { id, title, author, status, notes, ...dates }) => {
     checkText(title, "Title");
     checkText(author, "Author");
     checkText(notes, "Notes", NOTES);
+    checkDates(dates);
     const now = Date.now();
     if (id) {
       const existing = await ctx.db.get(id);
       const completedDate =
-        status === "completed" && existing?.status !== "completed" ? now : existing?.completedDate;
+        dateOr(dates.completedDate, status === "completed" && existing?.status !== "completed" ? now : existing?.completedDate);
       const startDate =
-        status === "reading" && existing?.status === "want_to_read" ? now : existing?.startDate;
+        dateOr(dates.startDate, status === "reading" && existing?.status === "want_to_read" ? now : existing?.startDate);
       await ctx.db.patch(id, { title, author, status, notes, completedDate, startDate });
+      return id;
     } else {
-      await ctx.db.insert("books", {
+      return await ctx.db.insert("books", {
         title,
         author,
         status,
         notes,
-        startDate: status === "reading" ? now : undefined,
-        completedDate: status === "completed" ? now : undefined,
+        startDate: dateOr(dates.startDate, status === "reading" ? now : undefined),
+        completedDate: dateOr(dates.completedDate, status === "completed" ? now : undefined),
       });
     }
   },
@@ -578,10 +599,12 @@ export const updateTodo = ownerMutation({
     text: v.optional(v.string()),
     category: v.optional(v.string()),
     done: v.optional(v.boolean()),
+    completedAt: dateArg,
   },
-  handler: async (ctx, { id, text, category, done }) => {
+  handler: async (ctx, { id, text, category, done, completedAt }) => {
     checkText(text, "To-do", NOTES);
     checkText(category, "Category");
+    checkDates({ completedAt });
     const patch: { text?: string; category?: string; done?: boolean; completedAt?: number } = {};
     if (text !== undefined) {
       const trimmed = text.trim();
@@ -595,7 +618,7 @@ export const updateTodo = ownerMutation({
     }
     if (done !== undefined) {
       patch.done = done;
-      patch.completedAt = done ? Date.now() : undefined;
+      patch.completedAt = done ? dateOr(completedAt, Date.now()) : undefined;
     }
     if (Object.keys(patch).length === 0) return;
     await ctx.db.patch(id, patch);
@@ -638,11 +661,39 @@ export const logWorkout = ownerMutation({
     checkNumber(duration, "Duration", 0, 10_000);
     checkNumber(date, "Date", 0, 8.64e15);
     const ts = date ?? Date.now();
-    await ctx.db.insert("workouts", {
+    return await ctx.db.insert("workouts", {
       date: ts,
       exerciseType,
       duration,
       notes,
+    });
+  },
+});
+
+/**
+ * Puts one saved workout right. Anything left out stays as it is, and empty notes clear them.
+ * CLI: npx convex run dashboard:updateWorkout '{"id":"<workouts id>","date":1767200400000}'
+ */
+export const updateWorkout = internalMutation({
+  args: {
+    id: v.id("workouts"),
+    exerciseType: v.optional(v.string()),
+    duration: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    date: v.optional(v.number()),
+  },
+  handler: async (ctx, { id, exerciseType, duration, notes, date }) => {
+    checkText(exerciseType, "Workout");
+    checkText(notes, "Notes", NOTES);
+    checkNumber(duration, "Duration", 0, 10_000);
+    checkNumber(date, "Date", 0, 8.64e15);
+    if (exerciseType !== undefined && !exerciseType.trim()) throw new Error("A workout needs a name");
+    if (!(await ctx.db.get(id))) throw new Error("That workout is gone");
+    await ctx.db.patch(id, {
+      ...(exerciseType !== undefined && { exerciseType: exerciseType.trim() }),
+      ...(duration !== undefined && { duration }),
+      ...(notes !== undefined && { notes: notes.trim() || undefined }),
+      ...(date !== undefined && { date }),
     });
   },
 });
@@ -760,8 +811,9 @@ export const upsertProject = ownerMutation({
     checkNumber(revenue, "Revenue");
     if (id) {
       await ctx.db.patch(id, { name, description, status, notes, ...(revenue !== undefined && { revenue }) });
+      return id;
     } else {
-      await ctx.db.insert("projects", { name, description, status, revenue: revenue ?? 0, notes });
+      return await ctx.db.insert("projects", { name, description, status, revenue: revenue ?? 0, notes });
     }
   },
 });
@@ -805,6 +857,11 @@ const moneyArg = v.object({
   amount: v.optional(v.number()),
 });
 
+const statusArg = v.union(
+  v.literal("todo"), v.literal("in_progress"), v.literal("done"),
+  v.literal("didnt_hit"), v.literal("skipped"), v.literal("cancelled"),
+);
+
 export const addCalendarEvent = ownerMutation({
   args: { date: v.string(), endDate: v.optional(v.string()), title: v.string(), note: v.optional(v.string()), link: v.optional(v.string()), money: v.optional(moneyArg) },
   handler: async (ctx, { date, endDate, title, note, link, money }) => {
@@ -827,14 +884,17 @@ export const addCalendarEvent = ownerMutation({
   },
 });
 
-// Bulk insert (recurring events / habits) — one call instead of N.
+// Bulk insert (recurring events / habits, and the assistant) — one call instead of N, all of them or none.
 export const addCalendarEventsBulk = internalMutation({
   args: {
     events: v.array(v.object({
       date: v.string(),
+      endDate: v.optional(v.string()),
       title: v.string(),
       note: v.optional(v.string()),
       link: v.optional(v.string()),
+      money: v.optional(moneyArg),
+      status: v.optional(statusArg),
     })),
   },
   handler: async (ctx, { events }) => {
@@ -842,14 +902,17 @@ export const addCalendarEventsBulk = internalMutation({
     for (const e of events) {
       if (!e.date) throw new Error("An event needs a date");
       checkDay(e.date, "Date");
+      checkDay(e.endDate, "End date");
       checkText(e.title, "Title", NOTES);
       checkText(e.note, "Note", NOTES);
       checkLink(e.link);
+      checkNumber(e.money?.amount, "Amount", 0);
     }
-    for (const e of events) {
-      await ctx.db.insert("calendarEvents", { ...e, source: "manual" });
+    const ids = [];
+    for (const { status, endDate, ...e } of events) {
+      ids.push(await ctx.db.insert("calendarEvents", { ...e, endDate: normalizeEventEnd(e.date, endDate || undefined), source: "manual", ...(status && asStatus(status)) }));
     }
-    return { inserted: events.length };
+    return { inserted: events.length, ids };
   },
 });
 
@@ -869,21 +932,9 @@ export const setCalendarEventDone = internalMutation({
 });
 
 export const setCalendarEventStatus = ownerMutation({
-  args: {
-    id: v.id("calendarEvents"),
-    status: v.union(
-      v.literal("todo"), v.literal("in_progress"), v.literal("done"),
-      v.literal("didnt_hit"), v.literal("skipped"), v.literal("cancelled"),
-    ),
-  },
+  args: { id: v.id("calendarEvents"), status: statusArg },
   handler: async (ctx, { id, status }) => {
-    if (status === "didnt_hit" || status === "skipped" || status === "cancelled") {
-      // Kept beside a status every version of the page can read.
-      await ctx.db.patch(id, { outcome: status, status: status === "didnt_hit" ? "in_progress" : "todo", done: false });
-    } else {
-      // keep `done` in sync so legacy views (grid dots, strikethrough) still work
-      await ctx.db.patch(id, { status, done: status === "done", outcome: undefined });
-    }
+    await ctx.db.patch(id, asStatus(status));
   },
 });
 

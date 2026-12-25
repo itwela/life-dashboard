@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { ownerAction } from "./lib/owner";
 import { checkDay } from "./lib/validate";
+import { nowIn } from "./lib/when";
 
 // FuelLog is the source of truth for training, weight and food: Itwela logs them there and
 // the dashboard only reads. Everything goes through the server so the key never reaches a browser.
@@ -41,8 +42,8 @@ export interface Session {
 
 /** The distinct days (YYYY-MM-DD) with a finished workout, and the workouts, newest first. */
 export const getWorkoutDays = ownerAction({
-  args: {},
-  handler: async (): Promise<{ days: string[]; sessions: Session[] }> => {
+  args: { zone: v.optional(v.string()) }, // his time zone, like "America/New_York"
+  handler: async (_ctx, { zone }): Promise<{ days: string[]; sessions: Session[] }> => {
     const all = await read<{ name?: string; startedAt?: number; completedAt?: number; exerciseIds?: string[] }[]>("/agent/workouts");
     const days = new Set<string>();
     const sessions: (Session & { at: number })[] = [];
@@ -50,8 +51,7 @@ export const getWorkoutDays = ownerAction({
       // Count a session as a worked-out day only if it was completed.
       if (!s.completedAt) continue;
       const at = s.startedAt ?? s.completedAt;
-      const d = new Date(at);
-      const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const { day } = nowIn(zone, at);
       const minutes = Math.round((s.completedAt - at) / 60_000);
       days.add(day);
       sessions.push({ at, day, name: (s.name ?? "").replace(/^\P{L}+/u, "") || "Workout", exercises: s.exerciseIds?.length ?? 0, minutes: minutes >= 5 ? minutes : null });

@@ -23,6 +23,15 @@ export function eventStatus(e: StatusFields): EventStatus {
   return e.done ? "done" : (e.status ?? "todo");
 }
 
+/** The fields that say so. An outcome is kept beside a status every version of the page can read. */
+export function asStatus(status: EventStatus): { status: Progress; done: boolean; outcome: Outcome | undefined } {
+  if (status === "didnt_hit" || status === "skipped" || status === "cancelled") {
+    return { outcome: status, status: status === "didnt_hit" ? "in_progress" : "todo", done: false };
+  }
+  // `done` is kept in step so older views (grid dots, strikethrough) still work.
+  return { status, done: status === "done", outcome: undefined };
+}
+
 /** Still to do. Anything done, not hit, skipped or cancelled is settled. */
 export function isOpen(e: StatusFields): boolean {
   const s = eventStatus(e);
@@ -70,34 +79,111 @@ export function hoursIn(text: string): number | null {
 
 const ONE_TIME = /(?<![\d:$.,/-])(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i;
 const clockMinutes = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+type Time = { start: number; end?: number };
+
+/** The first range in the text that says am or pm, or else the first single time. */
+function timeIn(text: string): Time | null {
+  const range = rangeIn(text);
+  if (range?.sure) return { start: range.start, end: range.end };
+  const one = ONE_TIME.exec(text);
+  return one && { start: minutesAt(one[1], one[2], one[3]), end: undefined };
+}
 
 /**
  * When an item is, in minutes since midnight. Most of the calendar was written by hand
  * with the time in the title, so that is read when no time is set. An end past midnight
  * is over 1440.
  */
-export function timeOf(e: { title: string; note?: string; startTime?: string; endTime?: string }): { start: number; end?: number } | null {
+export function timeOf(e: { title: string; note?: string; startTime?: string; endTime?: string }): Time | null {
   if (e.startTime) return { start: clockMinutes(e.startTime), end: e.endTime ? clockMinutes(e.endTime) : undefined };
+  const own = ownTime(e.title);
+  if (own) return { start: own.start, end: own.end };
   // A note may mention any hours at all, so it only counts when it opens with them.
-  for (const text of [e.title, /^\s*\d/.test(e.note ?? "") ? e.note! : ""]) {
-    const range = rangeIn(text);
-    if (range?.sure) return { start: range.start, end: range.end };
-    const one = ONE_TIME.exec(text);
-    if (one) return { start: minutesAt(one[1], one[2], one[3]), end: undefined };
-  }
-  return null;
+  return timeIn(e.title) ?? (/^\s*\d/.test(e.note ?? "") ? timeIn(e.note!) : null);
 }
 
-const CLOCK = String.raw`\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\b\.?)?`;
-const TIME_AT_END = new RegExp(String.raw`[\s,–—-]*\(?(?:\b(?:at|from|by)\s+)?${CLOCK}(?:\s*(?:-|–|—|to|until)\s*${CLOCK})?\s*(?:E[SD]?T)?\)?\s*$`, "i");
+/** The words in capitals or not. The names of places go by theirs, because "5 PM Mt. Zion" isn't Mountain Time. */
+const either = (words: string) => words.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+const CLOCK = String.raw`\d{1,2}(?::\d{2})?(?:\s*[AaPp]\.?[Mm]\b\.?)?`;
+/** Whose clock it is: every name lib/when.ts gives a place, and his own however he types it. */
+const ZONE = String.raw`(?:[Ee][SsDd]?[Tt]|[CMP][SD]?T|(?:AK?|HA?)[SD]T|UTC|GMT(?:[+-]\d{1,2}(?::\d{2})?)?)\b`;
+/** A time with the words and marks around it: ", 5:00–9:30 PM ET", " (at 5pm)". Never the end of a longer number. */
+const TIME_IN_WORDS = new RegExp(String.raw`([\s,–—-]*\(?)(?:\b(?:${either("at|from|by")})\s+)?(?<![\d:$.,/-])${CLOCK}(?:\s*(?:-|–|—|${either("to|until")})\s*${CLOCK})?(?:\s*(${ZONE}))?\)?`, "g");
 
-/** The title without a time at its end, for places that show the time beside it. */
+/** Where a part of a title begins, like " (break" or ", lands". */
+const PART = /\s*[,(]|\s+[–—-](?=\s)/g;
+
+interface OwnTime extends Time {
+  /** Whose clock it is on, like "ET". Empty when it doesn't say. */
+  zone: string;
+  /** It has a place of its own in the title. The one in "the 7 PM show" is part of the words. */
+  apart: boolean;
+  /** The title before it, and after it. */
+  before: string;
+  after: string;
+}
+
+const timesIn = (title: string): OwnTime[] => [...title.matchAll(TIME_IN_WORDS)].flatMap((m) => {
+  const time = timeIn(m[0]);
+  const [before, after] = [title.slice(0, m.index), title.slice(m.index + m[0].length)];
+  const apart = !before || /\S/.test(m[1]) || (!after.trim() && !before.match(PART));
+  return time ? [{ ...time, zone: m[2] ?? "", apart, before, after }] : [];
+});
+
+/**
+ * When the item itself is, out of all the times in its title: the first that stands apart, or else
+ * the first there is. The one in "(break 6:45–7:00 PM)" belongs to the words it shares the brackets with.
+ */
+export function ownTime(title: string): OwnTime | undefined {
+  const times = timesIn(title).filter(({ before }) => !/\([^)]*$/.test(before));
+  return times.find((t) => t.apart) ?? times[0];
+}
+
+/** The title without its time when that is at the end, for places that show the time beside it. */
 export function bareTitle(title: string): string {
-  const tail = TIME_AT_END.exec(title);
-  if (!tail || tail.index === 0 || !ONE_TIME.test(tail[0])) return title;
-  // "(break 6:45–7:00 PM)" ends in a time that belongs to the words before it.
-  return tail[0].includes(")") && !tail[0].includes("(") ? title : title.slice(0, tail.index);
+  const own = ownTime(title);
+  return own?.before && !own.after.trim() ? own.before : title;
 }
+
+/** "5:00–11:00 PM", from minutes since midnight. An end past midnight is over 1440. */
+export function timeText(start: number, end?: number): string {
+  const half = (n: number) => (n % (2 * HALF_DAY) < HALF_DAY ? "AM" : "PM");
+  const at = (n: number) => `${((Math.floor(n / 60) + 11) % 12) + 1}:${String(n % 60).padStart(2, "0")}`;
+  if (end === undefined) return `${at(start)} ${half(start)}`;
+  const oneHalf = half(start) === half(end) && end - start < HALF_DAY;
+  return `${at(start)}${oneHalf ? "" : ` ${half(start)}`}–${at(end)} ${half(end)}`;
+}
+
+const written = (time: Time | null, label: string) => (time ? `, ${timeText(time.start, time.end)}${label && ` ${label}`}` : "");
+
+/** With a time put at the end, or before the part that has another one in it. */
+function beside(title: string, text: string): string {
+  const [other] = timesIn(title);
+  const at = [...(other?.before.matchAll(PART) ?? [])].at(-1)?.index || title.trimEnd().length;
+  return title.slice(0, at) + text + title.slice(at).trimEnd();
+}
+
+/** The title with its time set, changed, or taken off with null, the way the rest of the calendar is written. */
+export function withTime(title: string, time: Time | null, label: string): string {
+  const own = ownTime(title), text = written(time, label);
+  if (!own) return beside(title, text);
+  // One that opens the title moves to the end, where the rest of them are.
+  return own.before ? own.before + text + own.after.replace(/^(?=\()/, " ") : own.after.replace(/^[\s,–—-]+/, "") + text;
+}
+
+/** A new name for something, with when it is. A time that is part of the name, like "the 7 PM show", stays in it. */
+export function named(name: string, time: Time | null, label: string): string {
+  const own = ownTime(name);
+  return own && !own.apart && own.start !== time?.start ? beside(name, written(time, label)) : withTime(name, time, label);
+}
+
+/** What a title says, without its time, emoji, capitals or marks. */
+export const titleWords = (title: string) => {
+  const own = ownTime(title);
+  return (own?.before && own.apart ? withTime(title, null, "") : bareTitle(title)).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+};
+
+export const sameThing = (a: string, b: string) => titleWords(a) !== "" && titleWords(a) === titleWords(b);
 
 // ── Money ─────────────────────────────────────────────────────────────────────
 
@@ -143,8 +229,12 @@ const priceIn = (text: string): number | null => {
   return m ? Number(m[1].replaceAll(",", "")) : null;
 };
 
-const hoursOf = (e: MoneyFields): number | null =>
-  (e.startTime && e.endTime ? hoursIn(`${e.startTime}–${e.endTime}`) : null) ?? hoursIn(e.title) ?? hoursIn(e.note ?? "");
+function hoursOf(e: MoneyFields): number | null {
+  const own = ownTime(e.title);
+  // A shift that doesn't say when it ends isn't as long as its break.
+  const inTitle = own ? (own.end === undefined ? null : (own.end - own.start) / 60) : hoursIn(e.title);
+  return (e.startTime && e.endTime ? hoursIn(`${e.startTime}–${e.endTime}`) : null) ?? inTitle ?? hoursIn(e.note ?? "");
+}
 
 function ruleFor(e: MoneyFields, rules: MoneyRule[]): MoneyRule | undefined {
   const title = e.title.toLowerCase();

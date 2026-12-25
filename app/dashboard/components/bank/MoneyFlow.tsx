@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { moneyByMonth, type MoneyKind, type MoneyLine, type MoneyMonth } from "@/convex/calendarLogic";
 import AddModal, { FormField, FormInput, FormSelect } from "../AddModal";
-import { Amount, MoneyDisc, MoneyShown } from "@/components/money/Money";
+import { Amount, MoneyDisc, MoneyEye, MoneyShown } from "@/components/money/Money";
 import { formatDollars, monthsShown, parseAmount, roundUp, share } from "./logic";
 
 type Rule = Doc<"moneyRules">;
@@ -55,7 +55,7 @@ export default function MoneyFlow({ events, rules, today, saveRule, deleteRule }
     <section className="bk-box bk-flow">
       <header>
         <button type="button" onClick={() => step(-1)} disabled={month === months[0]} aria-label="Earlier month"><ChevronLeft size={20} /></button>
-        <h2>{monthName(month, "long")} {month.slice(0, 4)}</h2>
+        <h2>{monthName(month, "long")} {month.slice(0, 4)} <MoneyEye of="what comes in and goes out" /></h2>
         <button type="button" onClick={() => step(1)} disabled={month === months.at(-1)} aria-label="Later month"><ChevronRight size={20} /></button>
       </header>
 

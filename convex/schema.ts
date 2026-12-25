@@ -22,6 +22,18 @@ export const liveAccount = v.object({
   off: v.optional(v.boolean()),
 });
 
+/** Something the assistant saved, and what it takes to put it back. See lib/agent/session.ts. */
+export const savedThing = v.object({
+  app: v.string(), // the app it is in, as the page names it
+  text: v.string(), // "Added Buy clay, due Sat May 25"
+  kind: v.string(), // which of KINDS in lib/agent/things.ts
+  ids: v.array(v.string()),
+  how: v.union(v.literal("added"), v.literal("changed"), v.literal("removed")),
+  was: v.optional(v.string()), // JSON: each of them the way it was before
+  oldIds: v.optional(v.array(v.string())), // put back: the ids these had before they were taken off
+  undone: v.optional(v.boolean()),
+});
+
 export default defineSchema({
   accounts: defineTable({
     name: v.string(),
@@ -308,6 +320,21 @@ export default defineSchema({
     misses: v.number(), // wrong tries in a row
     waitUntil: v.number(), // no more tries before this
   }).index("by_sid", ["sid"]),
+
+  // ── Say Less ── a row for every message he sends: what he said, what was saved, and the answer.
+  // Kept here so an answer isn't lost when his phone locks, and the chat is the same everywhere.
+  sayLess: defineTable({
+    said: v.string(),
+    photos: v.number(), // how many came with it; the photos themselves are never kept
+    key: v.optional(v.string()), // made by the page that sent it, so it can tell this one is its own
+    doing: v.optional(v.string()), // what it is busy with, until it answers
+    at: v.optional(v.number()), // when it was last at work on it
+    did: v.array(savedThing),
+    reply: v.optional(v.string()), // absent until it has answered
+    asked: v.optional(v.boolean()), // it asked before taking a lot off, so his next message can say yes
+    cost: v.optional(v.number()), // dollars
+    last: v.optional(v.boolean()), // he started a new chat after this one
+  }).index("by_key", ["key"]),
 
   // One row: how many AI calls were made this minute and today (convex/aiUsage.ts).
   aiUsage: defineTable({
