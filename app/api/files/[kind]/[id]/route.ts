@@ -60,7 +60,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   const headers = new Headers({
     "Content-Type": known ? type : "application/octet-stream",
     "Content-Disposition": `${known?.inline ? "inline" : "attachment"}; filename*=UTF-8''${downloadName(file.name, known?.ext)}`,
-    "Cache-Control": "private, no-store",
+    // Project pictures show on every visit and their address changes with the file, so the browser may keep them a while.
+    "Cache-Control": kind.startsWith("shot-") ? "private, max-age=3600" : "private, no-store",
     "X-Content-Type-Options": "nosniff",
   });
   for (const name of ["Content-Length", "Content-Range", "Accept-Ranges"]) {

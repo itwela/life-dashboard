@@ -2,6 +2,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import { convexToken } from "../app/convexToken";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
@@ -98,6 +99,55 @@ describe("files", () => {
     }
     expect(await owner.query(api.dashboard.getFile, { kind: "finance", id: ids.record })).toBeNull();
     expect(await owner.query(api.dashboard.getFile, { kind: "other", id: "x" })).toBeNull();
+  });
+
+  describe("a project's own picture", () => {
+    const start = async () => {
+      const { t, owner } = setup();
+      const id = await owner.mutation(api.dashboard.upsertProject, { name: "Kiln", status: "active" });
+      const put = (body: string, type = "image/jpeg") => t.run((ctx) => ctx.storage.store(new Blob([body], { type })));
+      const there = (file: Id<"_storage">) => t.run(async (ctx) => !!(await ctx.db.system.get(file)));
+      const first = { wide: await put("w1"), tall: await put("t1") };
+      expect(await t.mutation(internal.dashboard.setProjectShot, { id, ...first })).toEqual({ ok: true });
+      return { t, owner, id, put, there, first };
+    };
+
+    test("is listed by address only, and each cut opens its own file", async () => {
+      const { owner, id } = await start();
+      const [p] = await owner.query(api.dashboard.getProjects, {});
+      expect(p).toMatchObject({ name: "Kiln", picture: { wide: expect.stringContaining(`/api/files/shot-wide/${id}?v=`), tall: expect.stringContaining(`/api/files/shot-tall/${id}?v=`) } });
+      expect(p).not.toHaveProperty("shot");
+      const [wide, tall] = await Promise.all(["shot-wide", "shot-tall"].map((kind) => owner.query(api.dashboard.getFile, { kind, id })));
+      expect(wide).toMatchObject({ name: "Kiln", contentType: "image/jpeg" });
+      expect(wide!.url).not.toBe(tall!.url);
+    });
+
+    test("stays through an edit, and its files go when it is replaced or deleted", async () => {
+      const { t, owner, id, put, there, first } = await start();
+      await owner.mutation(api.dashboard.upsertProject, { id, name: "Kiln 2", status: "paused" });
+      expect((await t.run((ctx) => ctx.db.get(id)))?.shot).toEqual(first);
+      const next = { wide: await put("w2"), tall: await put("t2") };
+      await t.mutation(internal.dashboard.setProjectShot, { id, ...next });
+      expect([await there(first.wide), await there(first.tall), await there(next.wide), await there(next.tall)]).toEqual([false, false, true, true]);
+      await owner.mutation(api.dashboard.deleteProject, { id });
+      expect([await there(next.wide), await there(next.tall)]).toEqual([false, false]);
+    });
+
+    test("a wrong type is refused and the old picture stays", async () => {
+      const { t, id, put, there, first } = await start();
+      const bad = { wide: await put("w2"), tall: await put("<script>", "text/html") };
+      expect((await t.mutation(internal.dashboard.setProjectShot, { id, ...bad })).ok).toBe(false);
+      expect((await t.run((ctx) => ctx.db.get(id)))?.shot).toEqual(first);
+      expect(await there(first.wide)).toBe(true);
+    });
+
+    test("moves with the other files when old links are cut off", async () => {
+      const { t, id, there, first } = await start();
+      expect(await t.action(internal.fileRotation.rotate, { before: Date.now() + 86_400_000, dryRun: false })).toMatchObject({ files: 2, rotated: 2, problems: [], unattached: 0 });
+      const shot = (await t.run((ctx) => ctx.db.get(id)))!.shot!;
+      expect(await t.run(async (ctx) => [await (await ctx.storage.get(shot.wide))!.text(), await (await ctx.storage.get(shot.tall))!.text()])).toEqual(["w1", "t1"]);
+      expect([await there(first.wide), await there(first.tall)]).toEqual([false, false]);
+    });
   });
 
   test("a photo over the limit is refused and deleted", async () => {

@@ -7,8 +7,8 @@ vi.mock("convex/nextjs", () => ({ fetchQuery }));
 const { GET } = await import("../app/api/files/[kind]/[id]/route");
 
 const upstream = vi.fn();
-const get = (headers: Record<string, string> = {}) =>
-  GET(new Request("https://site.example/api/files/record/1", { headers }), { params: Promise.resolve({ kind: "record", id: "1" }) });
+const get = (headers: Record<string, string> = {}, kind = "record") =>
+  GET(new Request(`https://site.example/api/files/${kind}/1`, { headers }), { params: Promise.resolve({ kind, id: "1" }) });
 const file = (name: string, contentType: string | null) => fetchQuery.mockResolvedValue({ url: "https://storage.example/secret", name, contentType });
 
 beforeEach(() => {
@@ -39,6 +39,11 @@ test("passes the sign-in on, and never the storage address", async () => {
   expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   expect(JSON.stringify([...res.headers])).not.toContain("storage.example");
   expect(res.headers.get("Content-Type")).toBe("application/pdf");
+});
+
+test("only a project's picture may be kept by the browser, and never by anyone in between", async () => {
+  for (const kind of ["shot-wide", "shot-tall"]) expect((await get({}, kind)).headers.get("Cache-Control")).toBe("private, max-age=3600");
+  for (const kind of ["record", "finance", "avatar"]) expect((await get({}, kind)).headers.get("Cache-Control")).toBe("private, no-store");
 });
 
 test("only known types open in the page", async () => {

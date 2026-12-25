@@ -12,18 +12,20 @@ const DOCUMENTS = [
 
 const RULES = {
   avatar: { types: IMAGES, max: 10 * MB, hint: "Use a PNG, JPEG, WebP, GIF or HEIC photo under 10 MB." },
+  shot: { types: ["image/jpeg", "image/png", "image/webp"], max: 2 * MB, hint: "Use a PNG, JPEG or WebP picture under 2 MB." },
   record: { types: DOCUMENTS, max: 25 * MB, hint: "Use a PDF, photo or Word file under 25 MB." },
 };
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
 async function inUse(ctx: QueryCtx, storageId: Id<"_storage">): Promise<boolean> {
-  const [doc, file, profile] = await Promise.all([
+  const [doc, file, profile, project] = await Promise.all([
     ctx.db.query("documents").filter((q) => q.eq(q.field("storageId"), storageId)).first(),
     ctx.db.query("financeFiles").filter((q) => q.eq(q.field("storageId"), storageId)).first(),
     ctx.db.query("profile").filter((q) => q.eq(q.field("avatarStorageId"), storageId)).first(),
+    ctx.db.query("projects").filter((q) => q.or(q.eq(q.field("shot.wide"), storageId), q.eq(q.field("shot.tall"), storageId))).first(),
   ]);
-  return !!(doc || file || profile);
+  return !!(doc || file || profile || project);
 }
 
 /**

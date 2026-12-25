@@ -595,6 +595,20 @@ describe("taking things off", () => {
     await say(owner, "put the bank back");
     expect(await left()).toEqual([0, 0, 0, 0, 1, 1]);
   });
+
+  test("a project with its own picture comes back, without the picture", async () => {
+    const { t, owner } = setup();
+    const id = await owner.mutation(api.dashboard.upsertProject, { name: "Kiln", status: "active", notes: "Bricks" });
+    const put = () => t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "image/jpeg" })));
+    await t.mutation(internal.dashboard.setProjectShot, { id, wide: await put(), tall: await put() });
+    model([["look", { at: "projects" }]], (shown) => [["remove", { ids: [nameOf(shown, "Kiln")] }]], "Done.", (shown) => [["undo", { changes: [changeOf(shown, "Kiln")] }]]);
+    await say(owner);
+    expect(await owner.query(api.dashboard.getProjects, {})).toEqual([]);
+    await say(owner, "put it back");
+    const [back] = await owner.query(api.dashboard.getProjects, {});
+    expect(back).toMatchObject({ name: "Kiln", notes: "Bricks" });
+    expect(back).not.toHaveProperty("picture");
+  });
 });
 
 test("a new note goes under the old one, and only takes its place when that is asked for", async () => {

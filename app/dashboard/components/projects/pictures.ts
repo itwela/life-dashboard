@@ -51,6 +51,17 @@ const ANY = PICTURES.filter((p) => !p.words);
 
 interface Project { _id: string; name: string; description?: string; notes?: string }
 
+/** What a tile shows: the project's own picture when it has one, else a stock photo and who took it. */
+export interface Shown { wide: string; tall: string; stock?: Picture }
+
+export function shownFor(projects: (Project & { picture?: { wide: string; tall: string } })[]): Map<string, Shown> {
+  const stock = picturesFor(projects);
+  return new Map(projects.map(({ _id, picture }) => {
+    const p = stock.get(_id)!;
+    return [_id, picture ?? { wide: photo(p, 480, 270), tall: photo(p, 260, 340), stock: p }];
+  }));
+}
+
 /**
  * A picture for every project, by what it is about: its name first, then what is written
  * about it. Nobody gets one that an earlier project already has until they run out.

@@ -1,6 +1,8 @@
-import type { Doc, Id } from "@/convex/_generated/dataModel";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 
-export type Project = Doc<"projects">;
+export type Project = FunctionReturnType<typeof api.dashboard.getProjects>[number] & { picture?: { wide: string; tall: string } };
 export type Status = Project["status"];
 
 const ORDER: Record<Status, number> = { active: 0, paused: 1, shipped: 2 };

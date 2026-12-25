@@ -48,7 +48,7 @@ export interface Things {
   plan: { _id: string; days: number[] };
   checkIn: Doc<"checkIns">;
   book: Doc<"books">;
-  project: Doc<"projects">;
+  project: Omit<Doc<"projects">, "shot"> & { picture?: { wide: string; tall: string } };
   course: Doc<"courses">;
   degree: Doc<"schoolProgress">;
   goal: Doc<"savingsGoals">;
@@ -157,7 +157,8 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
       return ctx.runMutation(api.dashboard.upsertProject, { id, name, description, status, revenue, notes });
     },
     remove: (ctx, { _id: id }) => ctx.runMutation(api.dashboard.deleteProject, { id }),
-    restore: (ctx, p) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "projects", row: row(p) } }),
+    // Its own picture was deleted with it, so it comes back with a stock one.
+    restore: (ctx, { picture: _gone, ...p }) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "projects", row: row(p) } }),
   },
   course: {
     app: "school", letter: "k", many: "classes",

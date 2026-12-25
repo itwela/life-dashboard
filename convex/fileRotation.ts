@@ -59,10 +59,11 @@ export const rotate = internalAction({
 export const inventory = internalQuery({
   args: { before: v.number() },
   handler: async (ctx, { before }) => {
-    const [docs, files, profiles, stored] = await Promise.all([
+    const [docs, files, profiles, projects, stored] = await Promise.all([
       ctx.db.query("documents").collect(),
       ctx.db.query("financeFiles").collect(),
       ctx.db.query("profile").collect(),
+      ctx.db.query("projects").collect(),
       ctx.db.system.query("_storage").collect(),
     ]);
     const meta = new Map(stored.map((s) => [s._id, s]));
@@ -70,6 +71,7 @@ export const inventory = internalQuery({
       ...docs.map((d) => ({ row: d._id as string, storageId: d.storageId })),
       ...files.map((f) => ({ row: f._id as string, storageId: f.storageId })),
       ...profiles.flatMap((p) => (p.avatarStorageId ? [{ row: p._id as string, storageId: p.avatarStorageId }] : [])),
+      ...projects.flatMap(({ _id, shot }) => (shot ? [shot.wide, shot.tall].map((storageId) => ({ row: _id as string, storageId })) : [])),
     ];
     const used = new Set<Id<"_storage">>(all.map((f) => f.storageId));
     return {
@@ -93,13 +95,17 @@ export const swap = internalMutation({
     const doc = ctx.db.normalizeId("documents", row);
     const file = ctx.db.normalizeId("financeFiles", row);
     const profile = ctx.db.normalizeId("profile", row);
+    const project = ctx.db.normalizeId("projects", row);
+    const shot = project ? (await ctx.db.get(project))?.shot : undefined;
+    // A project has two files: this is about the one that is, or already was, moved.
+    const side = shot && (shot.wide === from || shot.wide === to) ? "wide" : "tall";
     const current = doc
       ? (await ctx.db.get(doc))?.storageId
       : file
         ? (await ctx.db.get(file))?.storageId
         : profile
           ? (await ctx.db.get(profile))?.avatarStorageId
-          : undefined;
+          : shot?.[side];
     const [before, after] = await Promise.all([ctx.db.system.get(from), ctx.db.system.get(to)]);
     if (current === to && after) {
       await releaseFile(ctx, from);
@@ -112,6 +118,7 @@ export const swap = internalMutation({
     if (doc) await ctx.db.patch(doc, { storageId: to });
     else if (file) await ctx.db.patch(file, { storageId: to });
     else if (profile) await ctx.db.patch(profile, { avatarStorageId: to });
+    else if (project && shot) await ctx.db.patch(project, { shot: { ...shot, [side]: to } });
     await releaseFile(ctx, from);
     return true;
   },

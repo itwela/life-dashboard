@@ -105,7 +105,12 @@ export const getContentPosts = ownerQuery({
 export const getProjects = ownerQuery({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db.query("projects").collect();
+    const projects = await ctx.db.query("projects").collect();
+    return projects.map(({ shot, ...p }) => {
+      if (!shot) return p;
+      const url = (side: "wide" | "tall") => `/api/files/shot-${side}/${p._id}?v=${shot[side].slice(-8)}`;
+      return { ...p, picture: { wide: url("wide"), tall: url("tall") } };
+    });
   },
 });
 
@@ -252,6 +257,10 @@ export const getFile = lockScreenQuery({
       const key = ctx.db.normalizeId("profile", id);
       const row = key && (await ctx.db.get(key));
       if (row?.avatarStorageId) [storageId, name] = [row.avatarStorageId, "avatar"];
+    } else if (kind === "shot-wide" || kind === "shot-tall") {
+      const key = ctx.db.normalizeId("projects", id);
+      const row = key && (await ctx.db.get(key));
+      if (row?.shot) [storageId, name] = [kind === "shot-wide" ? row.shot.wide : row.shot.tall, row.name];
     }
     if (!storageId) return null;
     const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);
@@ -844,7 +853,25 @@ export const deleteProject = ownerMutation({
   args: { id: v.id("projects") },
   handler: async (ctx, { id }) => {
     const existing = await ctx.db.get(id);
-    if (existing) await ctx.db.delete(id);
+    if (!existing) return;
+    await ctx.db.delete(id);
+    if (existing.shot) for (const file of [existing.shot.wide, existing.shot.tall]) await releaseFile(ctx, file);
+  },
+});
+
+/** Gives a project its own picture, from the terminal. Upload both cuts first; the ones it had are deleted. */
+export const setProjectShot = internalMutation({
+  args: { id: v.id("projects"), wide: v.id("_storage"), tall: v.id("_storage") },
+  handler: async (ctx, { id, wide, tall }): Promise<SaveResult> => {
+    const project = await ctx.db.get(id);
+    if (!project) return { ok: false, error: "No such project." };
+    for (const file of [wide, tall]) {
+      const upload = await acceptUpload(ctx, file, "shot");
+      if (!upload.ok) return upload;
+    }
+    await ctx.db.patch(id, { shot: { wide, tall } });
+    if (project.shot) for (const old of [project.shot.wide, project.shot.tall]) await releaseFile(ctx, old);
+    return { ok: true };
   },
 });
 

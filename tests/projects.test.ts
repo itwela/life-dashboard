@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { step, turn } from "../app/dashboard/components/progress/logic";
 import { ago, moved, ordered } from "../app/dashboard/components/projects/logic";
-import { PICTURES, photo, picturesFor } from "../app/dashboard/components/projects/pictures";
+import { PICTURES, photo, picturesFor, shownFor } from "../app/dashboard/components/projects/pictures";
 
 const project = (_id: string, name: string, description?: string) => ({ _id, name, description });
 const subject = (name: string, description?: string) => picturesFor([project("a", name, description)]).get("a")!.id;
@@ -92,6 +92,15 @@ describe("the picture a project gets", () => {
     const many = Array.from({ length: 60 }, (_, i) => project(String(i), `Thing ${i}`));
     expect(picturesFor(many).size).toBe(60);
     expect([...picturesFor(many).values()].every(Boolean)).toBe(true);
+  });
+
+  it("shows a project's own picture, uncredited, and leaves everyone else's stock photo alone", () => {
+    const list = [project("1", "Song kit"), project("2", "Song shop"), project("3", "Family tree")];
+    const own = { wide: "/w", tall: "/t" };
+    const before = shownFor(list), after = shownFor([{ ...list[0], picture: own }, list[1], list[2]]);
+    expect(after.get("1")).toEqual(own);
+    for (const id of ["2", "3"]) expect(after.get(id)).toEqual(before.get(id));
+    expect(before.get("1")!.stock!.by).not.toBe("");
   });
 
   it("names the photographer of every picture", () => {

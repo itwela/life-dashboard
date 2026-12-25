@@ -7,7 +7,7 @@ import { Cash, MoneyHud } from "@/components/money/Money";
 import AddModal, { FormField, FormInput, FormSelect, FormTextarea } from "./AddModal";
 import Progress, { Choice, DoneMark, Prompt } from "./progress/Progress";
 import { ago, moved, ordered, type Project, type Status } from "./projects/logic";
-import { photo, picturesFor, type Picture } from "./projects/pictures";
+import { shownFor, type Picture, type Shown } from "./projects/pictures";
 
 interface Props {
   projects: Project[];
@@ -23,17 +23,17 @@ const FAILED = "That didn't save. Try again.";
 const dollars = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
 
 /** Wide, but upright on a phone held upright, where the tiles are tall cards. */
-function Shot({ picture, wide }: { picture: Picture; wide?: boolean }) {
+function Shot({ picture, wide }: { picture: Shown; wide?: boolean }) {
   return (
     <picture>
-      {!wide && <source media="(max-width: 1023px) and (orientation: portrait)" srcSet={photo(picture, 260, 340)} />}
+      {!wide && <source media="(max-width: 1023px) and (orientation: portrait)" srcSet={picture.tall} />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo(picture, 480, 270)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+      <img src={picture.wide} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
     </picture>
   );
 }
 
-const Credit = ({ picture }: { picture: Picture }) => (
+const Credit = ({ picture }: { picture?: Picture }) => picture && (
   <p className="prg-credit">Photo by <a href={`https://unsplash.com/photos/${picture.page}`} target="_blank" rel="noopener noreferrer">{picture.by}</a></p>
 );
 
@@ -49,8 +49,8 @@ export default function ProjectsSection({ projects, upsertProject, deleteProject
   const [showMoney, setShowMoney] = useState(false);
 
   const all = useMemo(() => ordered(projects), [projects]);
-  // In the order they were added, so a new project never changes the picture of an old one.
-  const pictures = useMemo(() => picturesFor(projects), [projects]);
+  // Stock photos go out in the order they were added, so a new project never changes the picture of an old one.
+  const pictures = useMemo(() => shownFor(projects), [projects]);
   const of = (status: Status) => all.filter((p) => p.status === status);
   const items = tab === "all" ? all : of(tab);
   const picked = items.find((p) => p._id === at) ?? items[0];
@@ -121,12 +121,12 @@ export default function ProjectsSection({ projects, upsertProject, deleteProject
             <Prompt label="New project" keyText="N" icon={<Plus />} onClick={() => openEdit("new")} />
           </>
         }
-        foot={picked && <Credit picture={pictures.get(picked._id)!} />}
+        foot={picked && <Credit picture={pictures.get(picked._id)!.stock} />}
         empty={projects.length === 0 ? "No projects yet. Every empire started as an idea." : `Nothing ${tab} right now.`}
       >
         {picked && (
           <div className="prg-about" key={picked._id}>
-            <div className="prg-cover"><Shot picture={pictures.get(picked._id)!} wide /><Credit picture={pictures.get(picked._id)!} /></div>
+            <div className="prg-cover"><Shot picture={pictures.get(picked._id)!} wide /><Credit picture={pictures.get(picked._id)!.stock} /></div>
             <h2>{picked.name}</h2>
             <hr />
             <div className="prg-words">

@@ -174,6 +174,8 @@ export default defineSchema({
     ),
     revenue: v.number(),
     notes: v.optional(v.string()),
+    // Its own picture, cut for a laptop tile and for a phone card. None: a stock photo.
+    shot: v.optional(v.object({ wide: v.id("_storage"), tall: v.id("_storage") })),
   }),
 
   todos: defineTable({
