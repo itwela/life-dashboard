@@ -143,6 +143,11 @@
 .os-col-mid { justify-content: flex-end; }
 .os-side { display: flex; flex-direction: column; gap: 0.85em; width: 20em; min-height: 0; }
 .os-side > .os-col { flex: none; }
+/* In one column the bank keeps the top corner and the rest sits on the bottom, level with the other columns. */
+@media (max-width: 2199.98px) {
+  .os-side > .os-col:first-child { flex: 1 0 auto; }
+  .os-side > .os-col:first-child > :last-child { margin-top: auto; }
+}
 /* Wide enough for a fourth column, so the widgets spread out instead of the wallpaper alone. */
 @media (min-width: 2200px) {
   .os-side { flex-direction: row; align-items: flex-start; gap: 1em; width: 41em; }

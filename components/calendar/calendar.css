@@ -37,9 +37,11 @@
 .cal-todos h3 { font-size: 15px; font-weight: 600; }
 .cal-todos > p { margin: 1px 0 10px; font-size: 12.5px; color: var(--os-ink-2); }
 .cal-todos ul { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 7px; overflow-y: auto; padding-right: 4px; }
-.cal-todos li { padding: 9px 11px; border-radius: 10px; background: var(--os-card); border: 1px solid var(--os-line); font-size: 13px; line-height: 1.4; cursor: grab; }
+.cal-todos li { padding: 9px 11px; border-radius: 10px; background: var(--os-card); border: 1px solid var(--os-line); font-size: 13px; line-height: 1.4; cursor: grab; user-select: none; overflow-wrap: anywhere; }
 .cal-todos li:active { cursor: grabbing; }
 .cal-todos li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cal-todos li[data-full] { border-color: color-mix(in srgb, var(--os-ink) 34%, transparent); background: var(--os-card-2); }
+.cal-todos li[data-full] > span { display: block; }
 
 /* ── Month ─────────────────────────────────────────────────────────────────── */
 .cal-month { flex: none; height: max(46vh, 340px); min-width: 0; display: flex; flex-direction: column; }
@@ -56,6 +58,15 @@
 .cal-day > button small { font-size: 11px; font-weight: 500; color: var(--os-ink-2); }
 .cal-day[data-today] > button b { background: #d8323d; color: #fff; }
 
+/* A holiday's day is its painting, dark behind the number and the name. */
+.cal-day[data-holiday] { position: relative; isolation: isolate; border-color: color-mix(in srgb, #fff 30%, transparent); background: #241a3a; }
+.cal-day > .cal-art { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+.cal-day[data-holiday]::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(12, 8, 28, 0.62), transparent 30px); }
+.cal-day[data-holiday] > button { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+.cal-day[data-holiday] > button small { color: #fff; }
+.cal-day[data-holiday][data-picked] { border-color: var(--cal); }
+.cal-day > button em { display: none; }
+
 /* A phone's day is too small for words: a dot for each item, and the money. */
 .cal-chips, .cal-spans { display: none; }
 .cal-dots { display: flex; flex-wrap: wrap; gap: 3px; margin: auto 3px 3px; }
@@ -67,9 +78,19 @@
 @container cal (min-width: 720px) { .cal-month { height: auto; min-height: 0; } }
 @container cal (min-width: 900px) {
   .cal-dots, .cal-cash { display: none; }
+  .cal-day[data-holiday]::after { background: linear-gradient(rgba(12, 8, 28, 0.8), rgba(12, 8, 28, 0.6) 38px, transparent 64px); }
+  /* The name gets a line of its own under the number. */
+  .cal-day[data-holiday] > button { flex-wrap: wrap; height: auto; padding-right: 0; }
+  .cal-day[data-holiday] > button small { padding-right: 3px; }
+  .cal-day > button em { order: 1; display: block; flex: 0 0 100%; height: 17px; padding-left: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-style: normal; font-weight: 600; line-height: 17px; text-align: left; }
+  /* A bar across the week starts below that name, on every day it crosses. */
+  .cal-week:has(> [data-holiday]):has(> .cal-spans) { --name: 17px; }
+  .cal-day[data-holiday] { --name: 0px; }
+  /* The words need a ground of their own over a picture. */
+  .cal-day[data-holiday] .cal-chip { background: color-mix(in srgb, var(--os-card) 88%, transparent); color: var(--os-ink); }
   .cal-day { padding: var(--pad); }
   /* Whatever doesn't fit wraps into a column off to the side, so no line is ever cut in half. */
-  .cal-chips { flex: 1; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; gap: 2px; margin-top: calc(3px + var(--lanes) * (var(--chip) + 2px)); overflow: hidden; }
+  .cal-chips { flex: 1; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; gap: 2px; margin-top: calc(3px + var(--name, 0px) + var(--lanes) * (var(--chip) + 2px)); overflow: hidden; }
   .cal-spans { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; pointer-events: none; }
 }
 
@@ -85,12 +106,19 @@
 .cal-chip[data-status="in_progress"] > svg { color: var(--os-warn); }
 .cal-chip[data-status="cancelled"] > span, .cal-chip[data-off] > b { text-decoration: line-through; }
 .cal-chip[data-off] > b { color: var(--os-ink-2); }
-.cal-spans .cal-chip { align-self: start; width: auto; margin: calc(var(--pad) + 26px + var(--lane) * (var(--chip) + 2px)) var(--pad) 0; box-shadow: inset 0 0 0 1px var(--os-line); }
+.cal-spans .cal-chip { align-self: start; width: auto; margin: calc(var(--pad) + 26px + var(--name, 0px) + var(--lane) * (var(--chip) + 2px)) var(--pad) 0; box-shadow: inset 0 0 0 1px var(--os-line); }
 @container cal (min-width: 1500px) {
   .cal-weeks { --chip: 21px; --pad: 6px; }
   .cal-chip { padding: 0 7px; gap: 6px; font-size: 13px; }
   .cal-day > button { font-size: 14px; }
 }
+
+.cal-holiday { position: relative; flex: none; aspect-ratio: 16 / 9; max-height: max(22vh, 206px); margin-bottom: 14px; border-radius: 16px; overflow: hidden; background: #241a3a; animation: cal-holiday 0.5s ease-out both; }
+.cal-holiday .cal-art { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.cal-holiday::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(12, 8, 28, 0.82)); }
+.cal-holiday p { position: absolute; z-index: 1; inset: auto 16px 11px; font-size: 23px; font-weight: 600; line-height: 1.15; color: #fff; }
+@keyframes cal-holiday { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cal-holiday { animation: none; } }
 
 /* ── The day picked ────────────────────────────────────────────────────────── */
 .cal-panel { container: day / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; }

@@ -5,6 +5,7 @@ import { BankCardFace, GoalCard } from "../components/bank/cards";
 import { APP, AppIcon, type AppId } from "./apps";
 import { GLYPH, Ring } from "./ui";
 import { signedAmount } from "@/components/calendar/logic";
+import { holidayOn } from "@/convex/holidays";
 import { Amount, Cash, MoneyDisc, MoneyEye } from "@/components/money/Money";
 import type { HomeData, OpenApp, Reminder, TodayEvent } from "./types";
 
@@ -98,12 +99,13 @@ export function TodayWidget({ data, open, limit = 3 }: WidgetProps & { limit?: n
   // What is on now or still ahead comes first; once the day is done, show the whole list.
   const ahead = events.filter((e) => e.start === undefined || endOf(e) >= mins);
   const shown = (ahead.length ? ahead : events).slice(0, limit);
+  const holiday = holidayOn(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`)?.name;
   return (
     <section className="os-w os-w-today">
       <WidgetHead
         app="calendar"
         title={now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
-        detail={events.length === 0 ? "Nothing planned" : `${events.length} today`}
+        detail={[holiday, events.length === 0 ? "Nothing planned" : `${events.length} today`].filter(Boolean).join(", ")}
         open={open}
       />
       {timed.length > 0 && (

@@ -9,6 +9,7 @@ import { formatDollars, share } from "@/app/dashboard/components/bank/logic";
 import { api } from "@/convex/_generated/api";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 import { bareTitle, eventStatus, isOpen, moneyByMonth, moneyOf } from "@/convex/calendarLogic";
+import { holidayOn, type Holiday } from "@/convex/holidays";
 import { byClock, dayTotals, openFirst, linkName, signedAmount, splitPrice, timeBeside } from "./calendar/logic";
 import { ItemDetails, KindPicker, Outcomes, StatusBox, StatusIcon, type Kind } from "./calendar/parts";
 import { Cash, MoneyDisc, MoneyHud } from "./money/Money";
@@ -82,6 +83,8 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
   const [editText, setEditText] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<Id<"calendarEvents"> | null>(null);
   const [noteText, setNoteText] = useState("");
+  /** The to-do shown in full. One at a time. */
+  const [fullTodo, setFullTodo] = useState<string | null>(null);
   /** The item with its details open. */
   const [opened, setOpened] = useState<Id<"calendarEvents"> | null>(null);
   /** What a button on an item could not save. */
@@ -163,6 +166,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
     setMonth(d.getMonth());
   };
 
+  const toggleTodo = (id: string) => setFullTodo((now) => (now === id ? null : id));
   const openTodos = [...todos].filter((t) => !t.done).slice(0, 40);
 
   const selectedEvents = byClock(eventsOn(selected));
@@ -174,6 +178,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
     const amount = soFar + ahead;
     return { of: kind, worth: amount, amount: signedAmount({ kind, amount }, true), full: share(soFar, amount), says: `${kind === "income" ? "In" : "Out"} this month${ahead > 0 ? `, ${formatDollars(Math.round(soFar))} so far` : ""}` };
   }).filter((t) => t.worth > 0);
+  const selectedHoliday = holidayOn(selected);
   const selectedLabel = new Date(selected + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -335,10 +340,10 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
       <div className="cal-body">
         <section className="cal-todos">
           <h3>To-do</h3>
-          <p>{openTodos.length === 0 ? "Nothing open." : "Drag one onto a day."}</p>
+          <p>{openTodos.length === 0 ? "Nothing open." : "Drag onto a day. Double-click to read."}</p>
           <ul>
             {openTodos.map((t) => (
-              <li key={t._id} draggable onDragStart={() => setDrag({ kind: "todo", title: t.text })} onDragEnd={() => { setDrag(null); setDragOver(null); }} title={t.text}><span>{t.text}</span></li>
+              <li key={t._id} draggable onDragStart={() => setDrag({ kind: "todo", title: t.text })} onDragEnd={() => { setDrag(null); setDragOver(null); }} title={fullTodo === t._id ? undefined : t.text} tabIndex={0} data-full={fullTodo === t._id || undefined} onDoubleClick={() => toggleTodo(t._id)} onKeyDown={(e) => { if (e.key === "Enter") toggleTodo(t._id); }}><span>{t.text}</span></li>
             ))}
           </ul>
         </section>
@@ -354,6 +359,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                   const date = fmt(year, month, day);
                   const all = openFirst(eventsOn(date));
                   const money = dayTotals(all.map(worth));
+                  const holiday = holidayOn(date);
                   return (
                     <div
                       key={di}
@@ -361,13 +367,16 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                       data-today={date === todayStr || undefined}
                       data-picked={date === selected || undefined}
                       data-over={dragOver === date || undefined}
+                      data-holiday={!!holiday || undefined}
                       onClick={() => setSelected(date)}
                       onDragOver={(e) => { e.preventDefault(); if (dragOver !== date) setDragOver(date); }}
                       onDragLeave={() => setDragOver((prev) => (prev === date ? null : prev))}
                       onDrop={() => dropOnDay(date)}
                     >
-                      <button type="button" aria-pressed={date === selected} aria-label={`${new Date(year, month, day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${all.length === 1 ? "1 item" : `${all.length} items`}`}>
+                      {holiday && <Painting of={holiday} />}
+                      <button type="button" aria-pressed={date === selected} aria-label={`${new Date(year, month, day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}, ${holiday ? `${holiday.name}, ` : ""}${all.length === 1 ? "1 item" : `${all.length} items`}`}>
                         <b>{day}</b>
+                        {holiday && <em>{holiday.name}</em>}
                         {/* The whole day's count, so a short day never hides that there is more. */}
                         {all.length > 2 && <small>{all.length}</small>}
                       </button>
@@ -394,6 +403,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
         </section>
 
         <section className="cal-panel">
+          {selectedHoliday && <div className="cal-holiday" key={selected}><Painting of={selectedHoliday} /><p>{selectedHoliday.name}</p></div>}
           <header>
             <h3>{selectedLabel}</h3>
             {/* With one amount the total would only say it twice. */}
@@ -563,6 +573,12 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
     </div>
   );
 }
+
+/** A holiday's picture. Its name is always written beside it. */
+const Painting = ({ of }: { of: Holiday }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img className="cal-art" src={`/holidays/${of.id}.webp`} alt="" decoding="async" draggable={false} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+);
 
 /** One line in a day of the month: how it ended, what it is, and what it is worth. */
 function Chip({ event, money, style, onDragStart, onDragEnd }: { event: Doc<"calendarEvents">; money: ReturnType<typeof moneyOf>; style?: CSSProperties; onDragStart?: () => void; onDragEnd?: () => void }) {

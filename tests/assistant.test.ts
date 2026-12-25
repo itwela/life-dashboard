@@ -973,6 +973,16 @@ describe("what the model is shown", () => {
     expect(JSON.stringify(sent)).not.toContain("secret");
   });
 
+  test("look knows the holidays, and an ordinary search never brings them up", async () => {
+    const { owner } = setup();
+    await add(owner, "2029-12-25", "Dinner at the kiln");
+    const ask = async (input: object) => { const sent = model([["look", input]]); await say(owner); return answers(sent)[0]; };
+    const week = await ask({ at: "calendar", from: "2029-12-20", to: "2030-01-05" });
+    for (const line of ["2029-12-25 | Christmas", "2030-01-01 | New Year's Day", "Dinner at the kiln"]) expect(week).toContain(line);
+    expect(await ask({ at: "calendar", words: "thanksgiving", from: "2029-01-01", to: "2030-12-31" })).toMatch(/2029-11-22[^]*2030-11-28/);
+    expect(await ask({ at: "calendar", words: "kiln" })).not.toContain("Holiday");
+  });
+
   test("look finds things by words and by day, and says when there is more", async () => {
     const { owner } = setup();
     await add(owner, "2029-03-01", "🎂 Party at the kiln", { note: "Bring glaze" });

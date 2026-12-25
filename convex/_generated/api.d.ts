@@ -20,6 +20,7 @@ import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as fileRotation from "../fileRotation.js";
 import type * as fuel from "../fuel.js";
+import type * as holidays from "../holidays.js";
 import type * as http from "../http.js";
 import type * as jobLeads from "../jobLeads.js";
 import type * as lib_agent_apart from "../lib/agent/apart.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   fileRotation: typeof fileRotation;
   fuel: typeof fuel;
+  holidays: typeof holidays;
   http: typeof http;
   jobLeads: typeof jobLeads;
   "lib/agent/apart": typeof lib_agent_apart;

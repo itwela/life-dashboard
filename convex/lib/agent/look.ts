@@ -2,6 +2,7 @@ import { api } from "../../_generated/api";
 import { addUp, formatDollars, kindOf, withLive } from "../../bankLogic";
 import { moneyByMonth, moneyOf, timeOf, type EventStatus, type MoneyRule } from "../../calendarLogic";
 import { addDays, daysBetween, repeatLabel } from "../../memberLogic";
+import { holidaysOf } from "../../holidays";
 import { startOf } from "../shape";
 import { sayDay, WEEKDAYS } from "../when";
 import type { Session } from "./session";
@@ -56,7 +57,11 @@ export const LOOKS: Record<string, Look> = {
       const far = (e: Event) => Math.abs(daysBetween(s.now.day, e.date));
       const near = found.length > MOST ? [...found].sort((a, b) => far(a) - far(b)) : found;
       const lines = near.slice(0, MOST).sort((a, b) => a.date.localeCompare(b.date) || (timeOf(a)?.start ?? -1) - (timeOf(b)?.start ?? -1)).map((e) => eventLine(s, e, found.length, rules));
-      return tell(lines, undefined, found.length - MOST);
+      // Holidays are known, not saved, so there is nothing here to change or take off.
+      const first = Number((q.from ?? s.now.day).slice(0, 4)), last = q.to ? Number(q.to.slice(0, 4)) : first + 1;
+      const years = Array.from({ length: Math.min(Math.max(last - first + 1, 0), 5) }, (_, i) => first + i);
+      const holidays = q.from || q.to || q.words ? years.flatMap(holidaysOf).filter((h) => during(q, h.date) && has(q, h.name, "holiday")).map((h) => `Holiday: ${h.date} | ${h.name}`) : [];
+      return [holidays.join("\n"), !(holidays.length && !found.length) && tell(lines, undefined, found.length - MOST)].filter(Boolean).join("\n");
     },
   },
   todos: {
