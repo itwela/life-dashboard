@@ -5,6 +5,8 @@
 .jk i { position: relative; display: block; padding: 3.5cqi 7cqi 0 9cqi; font-size: max(8.2cqi, 9px); font-style: normal; font-weight: 500; line-height: 1.2; }
 .jk img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 420ms ease-out; }
 .jk img[data-in] { opacity: 1; }
+.jk img[data-in="whole"] { object-fit: contain; }
+.jk u { position: absolute; inset: 0; background: var(--wide) 0 50% / 2400% 100%; }
 /* The fold beside the spine, and a little light across the front. */
 .jk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.22) 1.6%, rgba(0, 0, 0, 0.17) 3.6%, transparent 7%), linear-gradient(115deg, rgba(255, 255, 255, 0.13), transparent 42%); }
 
@@ -19,6 +21,10 @@
 .hb-front .jk { box-shadow: none; }
 .hb-back { inset: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 1em; padding: 9% 9% 7% 11%; background: linear-gradient(270deg, rgba(0, 0, 0, 0.16), transparent 6%), var(--base); color: var(--text); transform: rotateY(180deg) translateZ(calc(var(--thick) / 2)); }
 .hb-back p { flex: 1; min-height: 0; width: 100%; margin: 0; overflow: auto; scrollbar-width: thin; font-size: 1em; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+/* With a real cover, the spine and the back are printed in the colours down its left edge. */
+.hb[data-real] :is(.hb-spine, .hb-back) { color: #fff; background: none; }
+.hb[data-real] :is(.hb-spine, .hb-back)::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(10, 8, 16, 0.5), rgba(10, 8, 16, 0.5)), var(--cover) 0 50% / 2400% 100%, var(--base); }
+.hb[data-real] .hb-back::before { background: linear-gradient(rgba(10, 8, 16, 0.66), rgba(10, 8, 16, 0.66)), var(--cover) 0 50% / 2400% 100%, var(--base); }
 /* Its barcode. */
 .hb-back span { flex: none; width: 34%; height: 12%; border: solid #fff; border-width: 4px 7px; background: repeating-linear-gradient(90deg, #14101a 0 2px, #fff 2px 3px, #14101a 3px 4px, #fff 4px 6px, #14101a 6px 9px, #fff 9px 11px, #14101a 11px 12px, #fff 12px 13px); }
 .hb-spine { top: 0; bottom: 0; left: calc(var(--thick) / -2); width: var(--thick); display: flex; align-items: center; gap: 1em; padding: 5cqh 0; writing-mode: vertical-rl; background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.1) 55%, rgba(0, 0, 0, 0.12)), var(--base); color: var(--text); transform: rotateY(-90deg); overflow: hidden; white-space: nowrap; }

@@ -12,7 +12,7 @@ const REST = 24;
  * The picked book, held up to look at. Drag it round, or tap it to turn it over for the notes.
  * `side` counts half turns: even is the front, odd is the back.
  */
-export default function HeldBook({ ref, book, cover, side, onSide }: { ref: Ref<HTMLDivElement>; book: Book; cover: number; side: number; onSide: (side: number) => void }) {
+export default function HeldBook({ ref, book, cover, side, onSide }: { ref: Ref<HTMLDivElement>; book: Book; cover: string; side: number; onSide: (side: number) => void }) {
   const drag = useRef<number | null>(null);
   const { ink } = jacketOf(book);
 
@@ -32,7 +32,7 @@ export default function HeldBook({ ref, book, cover, side, onSide }: { ref: Ref<
 
   return (
     <div
-      ref={ref} className="hb" style={{ "--turn": `${REST + side * 180}deg`, "--base": ink.base, "--text": ink.text } as CSSProperties}
+      ref={ref} className="hb" data-real={cover ? "" : undefined} style={{ "--cover": cover ? `url("${cover}")` : undefined, "--turn": `${REST + side * 180}deg`, "--base": ink.base, "--text": ink.text } as CSSProperties}
       onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.dataset.held = ""; }}
       onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
     >

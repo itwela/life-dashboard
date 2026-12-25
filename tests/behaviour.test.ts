@@ -424,3 +424,29 @@ describe("job lead sync", () => {
     expect(await owner.query(api.jobLeads.list, {})).toHaveLength(0);
   });
 });
+
+describe("a book's picked cover", () => {
+  const COVER = "https://covers.openlibrary.org/b/id/12-L.jpg";
+  const shelf = async () => {
+    const s = setup();
+    const id = await s.owner.mutation(api.dashboard.upsertBook, { title: "Clay Days", author: "A. Potter", status: "reading" });
+    await s.t.mutation(internal.dashboard.setCovers, { covers: [{ id, cover: COVER }] });
+    return { ...s, id, cover: async () => (await s.owner.query(api.dashboard.getBooks, {}))[0].cover };
+  };
+
+  test("stays when the book changes shelf, and goes when it becomes another book", async () => {
+    const { owner, id, cover } = await shelf();
+    await owner.mutation(api.dashboard.upsertBook, { id, title: "Clay Days", author: "A. Potter", status: "completed", notes: "Good" });
+    expect(await cover()).toBe(COVER);
+    await owner.mutation(api.dashboard.upsertBook, { id, title: "Kiln Nights", author: "A. Potter", status: "completed" });
+    expect(await cover()).toBeUndefined();
+  });
+
+  test("only comes from where covers are kept", async () => {
+    const { t, id, cover } = await shelf();
+    for (const bad of ["https://evil.example/a.jpg", "http://covers.openlibrary.org/b/id/1-L.jpg", 'https://covers.openlibrary.org/a"),url(x', "https://covers.openlibrary.org.evil.example/a.jpg"])
+      await expect(t.mutation(internal.dashboard.setCovers, { covers: [{ id, cover: bad }] })).rejects.toThrow(/Not a cover/);
+    await t.mutation(internal.dashboard.setCovers, { covers: [{ id, cover: "" }] });
+    expect(await cover()).toBe("");
+  });
+});

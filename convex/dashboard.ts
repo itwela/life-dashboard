@@ -521,6 +521,21 @@ export const setSchoolProgress = ownerMutation({
   },
 });
 
+/** Where a cover can come from. Pictures are only ever loaded from these. */
+const COVERS = /^https:\/\/(covers\.openlibrary\.org|is\d+-ssl\.mzstatic\.com)\/[^\s"'()\\]+$/;
+
+/** Sets the covers picked for some books, from the terminal. "" keeps our own jacket. */
+export const setCovers = internalMutation({
+  args: { covers: v.array(v.object({ id: v.id("books"), cover: v.string() })) },
+  handler: async (ctx, { covers }) => {
+    for (const { id, cover } of covers) {
+      if (cover && !COVERS.test(cover)) throw new Error(`Not a cover address: ${cover}`);
+      await ctx.db.patch(id, { cover });
+    }
+    return covers.length;
+  },
+});
+
 export const upsertBook = ownerMutation({
   args: {
     id: v.optional(v.id("books")),
@@ -547,7 +562,9 @@ export const upsertBook = ownerMutation({
         dateOr(dates.completedDate, status === "completed" && existing?.status !== "completed" ? now : existing?.completedDate);
       const startDate =
         dateOr(dates.startDate, status === "reading" && existing?.status === "want_to_read" ? now : existing?.startDate);
-      await ctx.db.patch(id, { title, author, status, notes, completedDate, startDate });
+      // A picked cover belongs to the book it was picked for.
+      const same = existing?.title === title && existing.author === author;
+      await ctx.db.patch(id, { title, author, status, notes, completedDate, startDate, ...(!same && { cover: undefined }) });
       return id;
     } else {
       return await ctx.db.insert("books", {

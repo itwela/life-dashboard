@@ -1,28 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { askFor, bookKey, groups, matchCovers, PAUSE } from "./covers";
+import { askFor, bookKey, coverUrl, groups, matchCovers, PAUSE } from "./covers";
 import type { Book } from "./logic";
 
 const KEPT = "dashboard-covers";
 
 /**
- * Real covers from Open Library, only once they have been asked for on this device.
- * What comes back is kept here, so each book is looked up a single time.
+ * Every book's real cover: the one picked for it, or else the one Open Library has.
+ * What Open Library says is kept on this device, so each book is looked up a single time.
  */
 export function useCovers(books: Book[]) {
-  /** Cover numbers by book. null: never asked for. */
+  /** Cover numbers by book. null: not read from this device yet. */
   const [known, setKnown] = useState<Record<string, number> | null>(null);
   const [failed, setFailed] = useState(false);
   const last = useRef(0);
 
   useEffect(() => {
-    try { setKnown(JSON.parse(localStorage.getItem(KEPT) ?? "null")); } catch { /* Unreadable: the same as never asked. */ }
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(KEPT) ?? "null"); } catch { /* Unreadable: the same as none. */ }
+    setKnown(kept ?? {});
   }, []);
   const keep = (next: Record<string, number>) => {
     setKnown(next);
     try { localStorage.setItem(KEPT, JSON.stringify(next)); } catch { /* No room: they last until the page is closed. */ }
   };
 
-  const missing = known ? books.filter((b) => !(bookKey(b) in known)) : [];
+  const missing = known ? books.filter((b) => b.cover === undefined && !(bookKey(b) in known)) : [];
   useEffect(() => {
     if (!known || failed || missing.length === 0) return;
     const stop = new AbortController();
@@ -45,10 +47,10 @@ export function useCovers(books: Book[]) {
   }, [known, failed, missing.length]);
 
   return {
-    on: known !== null,
     failed,
     left: missing.length,
-    coverOf: (b: Book) => known?.[bookKey(b)] ?? 0,
-    start: () => { setFailed(false); if (!known) keep({}); },
+    /** Its cover's address, or "" for our own jacket. */
+    coverOf: (b: Book) => b.cover ?? coverUrl(known?.[bookKey(b)] ?? 0),
+    again: () => setFailed(false),
   };
 }

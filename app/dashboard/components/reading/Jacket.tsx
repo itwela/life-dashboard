@@ -1,5 +1,4 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
-import { coverUrl } from "./covers";
 import { jacketOf, type Look } from "./jackets";
 import { titleOf } from "./logic";
 
@@ -17,16 +16,24 @@ const ART: Record<Look, ReactNode> = {
   waves: range(3).map((i) => <path key={i} opacity={0.4 + i * 0.3} d={`M0 ${206 + i * 32}C34 ${184 + i * 32} 66 ${184 + i * 32} 100 ${206 + i * 32}S166 ${228 + i * 32} 200 ${206 + i * 32}V310H0Z`} />),
 };
 
+/** Shows a cover once it is here. One much wider than a book is shown whole, on the colour of its left edge. */
+function arrived(img: HTMLImageElement) {
+  const wide = img.naturalWidth / img.naturalHeight > 0.77;
+  if (wide) img.parentElement!.style.setProperty("--wide", `url("${img.src}")`);
+  img.dataset.in = wide ? "whole" : "";
+}
+
 /** A book's front: the real cover when there is one, and always our own jacket under it. */
-export default memo(function Jacket({ title, author, cover }: { title: string; author: string; cover: number }) {
+export default memo(function Jacket({ title, author, cover }: { title: string; author: string; cover: string }) {
   const { look, ink, size } = jacketOf({ title, author });
   return (
     <span className="jk" style={{ "--base": ink.base, "--text": ink.text, "--accent": ink.accent } as CSSProperties}>
       <svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMax slice" fill="var(--accent)" aria-hidden>{ART[look]}</svg>
       <b style={{ fontSize: `${size}cqi` }}>{titleOf(title).main}</b>
       <i>{author}</i>
+      {cover && <u aria-hidden />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cover > 0 && <img key={cover} src={coverUrl(cover)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={(e) => { e.currentTarget.dataset.in = ""; }} />}
+      {cover && <img key={cover} src={cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={(e) => arrived(e.currentTarget)} />}
     </span>
   );
 });

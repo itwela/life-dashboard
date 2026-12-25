@@ -400,7 +400,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
             Laptop wallpapers from Unsplash: downtown Miami by <a href="https://unsplash.com/photos/-oIZoJtD0Ac" target="_blank" rel="noopener noreferrer">Austin Hervias</a> by day
             and <a href="https://unsplash.com/photos/SHMLtIv2dDQ" target="_blank" rel="noopener noreferrer">Rolando Yera</a> at dusk.
             Project photos are from Unsplash too, each with its photographer&apos;s name in Projects.
-            Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a>.
+            Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books.
           </p>
         </div>
       )}

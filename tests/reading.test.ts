@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askFor, bookKey, groups, matchCovers } from "../app/dashboard/components/reading/covers";
+import { askFor, bookKey, coverUrl, groups, matchCovers } from "../app/dashboard/components/reading/covers";
 import { find, moved, ordered, titleOf } from "../app/dashboard/components/reading/logic";
 import { INKS, jacketOf } from "../app/dashboard/components/reading/jackets";
 
@@ -106,6 +106,11 @@ describe("looking up real covers", () => {
       { title: "Emma", author_name: ["Jane Austen"], cover_i: 9 },
     ];
     expect(matchCovers([austen], docs)).toEqual({ [bookKey(austen)]: 9 });
+  });
+
+  it("has no address for a book with no cover", () => {
+    expect(coverUrl(0)).toBe("");
+    expect(coverUrl(12)).toBe("https://covers.openlibrary.org/b/id/12-L.jpg");
   });
 
   it("remembers when there is none, so it is not asked for again", () => {

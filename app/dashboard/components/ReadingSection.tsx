@@ -106,10 +106,9 @@ export default function ReadingSection({ books, upsertBook }: Props) {
         }
         foot={
           <p className="prg-credit" role="status">
-            {!covers.on ? <><button type="button" onClick={covers.start}>Get the real covers</button> from Open Library. It sees titles and authors, nothing else.</>
-              : covers.failed ? <>Open Library didn&apos;t answer. <button type="button" onClick={covers.start}>Try again</button></>
+            {covers.failed ? <>Open Library didn&apos;t answer. <button type="button" onClick={covers.again}>Try again</button></>
               : covers.left > 0 ? `Getting covers, ${covers.left} to go`
-              : <>Covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a></>}
+              : <>Covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books</>}
           </p>
         }
         empty={query && books.length > 0

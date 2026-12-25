@@ -37,4 +37,4 @@ export function matchCovers(books: Text[], found: Found[]): Record<string, numbe
   }));
 }
 
-export const coverUrl = (cover: number, size: "M" | "L" = "L") => `https://covers.openlibrary.org/b/id/${cover}-${size}.jpg`;
+export const coverUrl = (cover: number) => (cover > 0 ? `https://covers.openlibrary.org/b/id/${cover}-L.jpg` : "");

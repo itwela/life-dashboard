@@ -125,6 +125,7 @@ export default defineSchema({
     startDate: v.optional(v.number()),
     completedDate: v.optional(v.number()),
     notes: v.optional(v.string()),
+    cover: v.optional(v.string()), // a picture picked for it; "" keeps our own jacket; nothing: the page looks one up
   }),
 
   workouts: defineTable({
