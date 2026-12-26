@@ -85,6 +85,17 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
   const [noteText, setNoteText] = useState("");
   /** The to-do shown in full. One at a time. */
   const [fullTodo, setFullTodo] = useState<string | null>(null);
+  /** The day's item whose note is shown in full. One at a time. */
+  const [fullItem, setFullItem] = useState<Id<"calendarEvents"> | null>(null);
+  /** One click on the words edits them, two open the item. So an edit waits to see if a second click comes. */
+  const editTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const editSoon = (edit: () => void) => { clearTimeout(editTimer.current); editTimer.current = setTimeout(edit, 300); };
+  const toggleItem = (id: Id<"calendarEvents">, on: EventTarget) => {
+    if ((on as Element).closest("button, a, input, textarea, select")) return;
+    clearTimeout(editTimer.current);
+    window.getSelection()?.removeAllRanges();
+    setFullItem((now) => (now === id ? null : id));
+  };
   /** The item with its details open. */
   const [opened, setOpened] = useState<Id<"calendarEvents"> | null>(null);
   /** What a button on an item could not save. */
@@ -431,7 +442,9 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                   className="cal-item"
                   data-status={status}
                   data-settled={!isOpen(e) || undefined}
+                  data-full={fullItem === e._id || undefined}
                   draggable={still}
+                  onDoubleClick={(ev) => toggleItem(e._id, ev.target)}
                   onDragStart={(ev) => { ev.stopPropagation(); setDrag({ kind: "event", id: e._id }); }}
                   onDragEnd={() => { setDrag(null); setDragOver(null); }}
                 >
@@ -452,7 +465,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                           onBlur={() => saveEdit(e._id, openedAs(e._id, "title"))}
                         />
                       ) : (
-                        <p onClick={() => { setEditingId(e._id); setEditText(openWith(e._id, "title", draftOf(e._id, "title") ?? e.title)); }} title="Click to edit">{timeBeside(e) ? bareTitle(e.title) : e.title}</p>
+                        <p onClick={() => editSoon(() => { setEditingId(e._id); setEditText(openWith(e._id, "title", draftOf(e._id, "title") ?? e.title)); })} title="Click to edit, double-click to open">{timeBeside(e) ? bareTitle(e.title) : e.title}</p>
                       )}
                       {money && (
                         <button type="button" className="cal-worth" data-kind={money.kind} data-off={!money.counts || undefined} data-ask={money.amount === null || undefined} onClick={() => setOpened(isOpened ? null : e._id)} title={money.kind === "income" ? "Income" : "Charge"}>
@@ -477,7 +490,7 @@ export default function CalendarView({ rules, openBank, onCheckIn }: Props) {
                         onBlur={() => saveNote(e._id, openedAs(e._id, "note"))}
                       />
                     ) : e.note && e.note !== e.title ? (
-                      <p className="cal-note" onClick={editNote} title="Click to edit">{e.note}</p>
+                      <p className="cal-note" onClick={() => editSoon(editNote)} title="Click to edit, double-click to open">{e.note}</p>
                     ) : null}
                     {link && <a className="cal-link" href={e.link} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />{link}</a>}
                   </div>

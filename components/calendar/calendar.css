@@ -151,6 +151,9 @@
 .cal-worth:hover > b:not(.cash) { text-decoration: underline; }
 .cal-facts, .cal-note { margin-top: 1px; font-size: 13px; line-height: 1.5; color: var(--os-ink-2); overflow-wrap: anywhere; }
 .cal-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; cursor: text; }
+.cal-item { touch-action: manipulation; }
+.cal-item[data-full] { border-color: color-mix(in srgb, var(--os-ink) 34%, transparent); background: var(--os-card-2); }
+.cal-item[data-full] .cal-note { display: block; white-space: pre-line; }
 .cal-link { display: inline-flex; align-items: center; gap: 7px; margin: 8px 0 3px; padding: 8px 13px; border-radius: 10px; background: var(--os-focus); color: var(--os-on-focus); font-size: 13.5px; font-weight: 600; }
 .cal-link:hover { filter: brightness(1.08); }
 .cal-link svg { width: 15px; height: 15px; }
