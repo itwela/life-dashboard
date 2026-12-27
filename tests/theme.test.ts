@@ -24,6 +24,7 @@ const SCREENS = [
   { name: "the bank", css: read("components/bank/bank.css"), on: ["--bk-page", "--bk-head", "--bk-card", "--bk-track"], ink: ["--bk-ink", "--bk-ink-2", "--bk-purple", "--bk-bad"] },
   // Drawn over the shop in the same colours by day and by night.
   { name: "the Garage", oneLook: true, css: read("components/garage/garage.css"), on: ["--gar-shade", "--gar-card"], ink: ["--gar-white", "--gar-grey", "--gar-yellow", "--gar-pink"] },
+  { name: "Business", oneLook: true, css: read("components/business/business.css"), on: ["--biz-night", "--biz-card", "--biz-box"], ink: ["--biz-white", "--biz-dim", "--biz-pink", "--biz-green", "--biz-gold", "--biz-orange", "--biz-teal"] },
   { name: "the forms in Projects and Reading", css: read("components/progress/progress.css"), on: ["--prg-sheet", "--prg-field"], ink: ["--prg-ink", "--prg-ink-2"] },
 ];
 

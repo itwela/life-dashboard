@@ -264,6 +264,14 @@ async function findFile(ctx: QueryCtx, kind: string, id: string) {
     const key = ctx.db.normalizeId("books", id);
     const row = key && (await ctx.db.get(key));
     if (row?.coverFile) [storageId, name] = [row.coverFile, row.title];
+  } else if (kind === "biz-paper") {
+    const key = ctx.db.normalizeId("bizPapers", id);
+    const row = key && (await ctx.db.get(key));
+    if (row?.file) [storageId, name] = [row.file, row.title];
+  } else if (kind === "biz-logo") {
+    const key = ctx.db.normalizeId("businesses", id);
+    const row = key && (await ctx.db.get(key));
+    if (row?.logo) [storageId, name] = [row.logo, row.name];
   }
   if (!storageId) return null;
   const [url, meta] = await Promise.all([ctx.storage.getUrl(storageId), ctx.db.system.get(storageId)]);

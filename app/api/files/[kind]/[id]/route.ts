@@ -16,7 +16,7 @@ const TYPES: Record<string, { ext: string; inline: boolean }> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { ext: "docx", inline: false },
 };
 
-const PICTURES = new Set(["shot-wide", "shot-tall", "cover", "avatar"]);
+const PICTURES = new Set(["shot-wide", "shot-tall", "cover", "avatar", "biz-logo"]);
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 

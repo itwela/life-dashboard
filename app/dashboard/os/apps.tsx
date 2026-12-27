@@ -4,7 +4,7 @@ import { BankMark } from "@/components/money/Money";
 export type AppId =
   | "reminders" | "checkin" | "calendar" | "todos"
   | "finances" | "fitness" | "school"
-  | "reading" | "projects" | "garage" | "records" | "sayless" | "settings";
+  | "reading" | "projects" | "garage" | "business" | "records" | "sayless" | "settings";
 
 export interface AppDef {
   id: AppId;
@@ -66,6 +66,11 @@ export const APPS: AppDef[] = [
     glyph: <><path fill="#17111C" d="M8.28 2.82L9.40 0.39L14.60 0.39L15.72 2.82L15.86 2.88L18.38 1.95L22.05 5.62L21.12 8.14L21.18 8.28L23.61 9.40L23.61 14.60L21.18 15.72L21.12 15.86L22.05 18.38L18.38 22.05L15.86 21.12L15.72 21.18L14.60 23.61L9.40 23.61L8.28 21.18L8.14 21.12L5.62 22.05L1.95 18.38L2.88 15.86L2.82 15.72L0.39 14.60L0.39 9.40L2.82 8.28L2.88 8.14L1.95 5.62L5.62 1.95L8.14 2.88Z" /><path fill="#F6DDD8" fillRule="evenodd" d="M8.9 7.1h6.200c.700 0 1.300.450 1.500 1.100l.900 2.600c.700.350 1.200 1.050 1.200 1.900v3.900c0 .500-.400.900-.900.900h-1c-.500 0-.900-.400-.900-.900v-.700H8.100v.700c0 .500-.400.900-.900.900h-1c-.500 0-.900-.400-.900-.900v-3.900c0-.850.500-1.550 1.200-1.900l.900-2.600c.200-.650.800-1.100 1.500-1.100Zm.350 1.500-.750 2.100h7l-.750-2.100h-5.500ZM7.900 12.200a1.050 1.050 0 1 0 0 2.100 1.050 1.050 0 0 0 0-2.100Zm8.200 0a1.050 1.050 0 1 0 0 2.100 1.050 1.050 0 0 0 0-2.100Z" /></>,
   },
   {
+    id: "business", name: "Business", fill: "linear-gradient(155deg,#6A55D9,#3A2C8C)", wide: true,
+    // A pin on a folded map.
+    glyph: <path fillRule="evenodd" d="M12 2.2a5.6 5.6 0 0 1 5.6 5.6c0 3.900-5.600 9.200-5.600 9.200S6.400 11.700 6.400 7.800A5.600 5.600 0 0 1 12 2.200Zm0 3.500a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400ZM5.200 12.200c.900 2 2.300 3.900 3.700 5.400v3.900l-5.600-1.900c-.500-.200-.800-.600-.800-1.100v-4.600c0-.500.300-.900.800-1.100l1.900-.600Zm13.600 0 1.900.600c.500.200.800.600.800 1.100v4.600c0 .500-.300.900-.800 1.100l-5.600 1.900v-3.900c1.400-1.500 2.800-3.400 3.700-5.400ZM10.400 19l1.600 1.400 1.600-1.400v2.600h-3.200V19Z" />,
+  },
+  {
     id: "records", name: "Records", fill: "linear-gradient(160deg,#7B8798,#4B5567)",
     glyph: <path fillRule="evenodd" d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v10a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17V7A2.5 2.5 0 0 1 5 4.5Zm3.5 3.7a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4ZM5 16.2c0 .3.2.6.6.6h5.8c.4 0 .6-.3.6-.6 0-1.6-1.6-2.7-3.5-2.7S5 14.6 5 16.2ZM14.5 9a1 1 0 1 0 0 2h4a1 1 0 1 0 0-2h-4Zm0 4a1 1 0 1 0 0 2h4a1 1 0 1 0 0-2h-4Z" />,
   },
@@ -92,7 +97,7 @@ export const APPS: AppDef[] = [
 export const APP: Record<AppId, AppDef> = Object.fromEntries(APPS.map((a) => [a.id, a])) as Record<AppId, AppDef>;
 
 /** Kept on the laptop's taskbar: all of them, his ask. */
-export const PINNED: AppId[] = ["reminders", "checkin", "calendar", "todos", "finances", "fitness", "school", "sayless", "garage", "reading", "projects", "records", "settings"];
+export const PINNED: AppId[] = ["reminders", "checkin", "calendar", "todos", "finances", "fitness", "school", "sayless", "garage", "reading", "projects", "business", "records", "settings"];
 
 export function AppIcon({ id, size, square = false, dot = false }: { id: AppId; size?: number; square?: boolean; dot?: boolean }) {
   const app = APP[id];

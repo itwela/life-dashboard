@@ -9,6 +9,14 @@ export const accountKind = v.union(
   v.literal("other")
 );
 
+const bizRow = {
+  biz: v.id("businesses"),
+  order: v.number(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+  removedAt: v.optional(v.number()),
+};
+
 /** An account a bank told us about. See `LiveAccount` in bankLogic.ts. */
 export const liveAccount = v.object({
   key: v.string(),
@@ -375,6 +383,78 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_car", ["car", "part"]),
+
+  // ── Business ── his businesses, and for each one the people it deals with, its papers and facts,
+  // what to do next, and the phones it flips (convex/biz.ts). `removedAt` takes a row off the page;
+  // nothing is ever deleted.
+  businesses: defineTable({
+    name: v.string(),
+    kind: v.union(v.literal("work"), v.literal("flip")), // clients who pay him, or phones bought to sell on
+    homePlace: v.optional(v.string()), // where routes on the map start
+    homeLng: v.optional(v.number()),
+    homeLat: v.optional(v.number()),
+    logo: v.optional(v.id("_storage")),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    removedAt: v.optional(v.number()),
+  }),
+
+  // A client, or someone who buys phones.
+  bizPeople: defineTable({
+    ...bizRow,
+    name: v.string(),
+    code: v.string(), // the letters on the pin
+    place: v.optional(v.string()), // with `lng` and `lat`, or none of the three
+    lng: v.optional(v.number()),
+    lat: v.optional(v.number()),
+    pays: v.optional(v.boolean()), // a client who pays now
+    hint: v.optional(v.string()), // the few words beside the name in the list
+    what: v.optional(v.string()), // "Buys phones by mail"
+    about: v.optional(v.string()),
+    link: v.optional(v.string()),
+    lines: v.optional(v.array(v.object({ label: v.string(), value: v.string(), tone: v.optional(v.union(v.literal("good"), v.literal("wait"))) }))),
+    prices: v.optional(v.array(v.object({ item: v.string(), excellent: v.optional(v.number()), good: v.optional(v.number()), fair: v.optional(v.number()), broken: v.optional(v.number()) }))),
+    pricedOn: v.optional(v.string()), // the day the list was read
+    priceNote: v.optional(v.string()), // "unlocked"
+  }).index("by_biz", ["biz"]),
+
+  bizPapers: defineTable({
+    ...bizRow,
+    title: v.string(),
+    state: v.union(v.literal("have"), v.literal("fix"), v.literal("need")),
+    hint: v.optional(v.string()),
+    note: v.optional(v.string()), // what is wrong with it, or what it is for
+    file: v.optional(v.id("_storage")),
+    mimeType: v.optional(v.string()),
+  }).index("by_biz", ["biz"]),
+
+  bizFacts: defineTable({
+    ...bizRow,
+    label: v.string(),
+    value: v.optional(v.string()),
+    secret: v.optional(v.boolean()), // getAll never sends the value of one of these
+  }).index("by_biz", ["biz"]),
+
+  bizMoves: defineTable({
+    ...bizRow,
+    title: v.string(),
+    note: v.optional(v.string()),
+    doneAt: v.optional(v.number()),
+  }).index("by_biz", ["biz"]),
+
+  bizPhones: defineTable({
+    ...bizRow,
+    model: v.string(), // named like an item on a price list
+    grade: v.string(), // one of GRADES in bizLogic.ts
+    storage: v.optional(v.string()),
+    paid: v.optional(v.number()), // dollars; absent = not written down
+    boughtOn: v.optional(v.string()),
+    soldFor: v.optional(v.number()),
+    soldOn: v.optional(v.string()), // absent = still has it
+    soldTo: v.optional(v.string()),
+    notes: v.optional(v.string()),
+  }).index("by_biz", ["biz"]),
 
   // ── The PIN on the whole dashboard (convex/lock.ts) ── one row once he has chosen it, and
   // never the PIN itself. No PIN, no lock.

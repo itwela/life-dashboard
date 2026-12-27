@@ -14,6 +14,8 @@ import type * as assistant from "../assistant.js";
 import type * as assistantLogic from "../assistantLogic.js";
 import type * as bankLogic from "../bankLogic.js";
 import type * as banks from "../banks.js";
+import type * as biz from "../biz.js";
+import type * as bizLogic from "../bizLogic.js";
 import type * as calendarLogic from "../calendarLogic.js";
 import type * as checkIns from "../checkIns.js";
 import type * as covers from "../covers.js";
@@ -59,6 +61,8 @@ declare const fullApi: ApiFromModules<{
   assistantLogic: typeof assistantLogic;
   bankLogic: typeof bankLogic;
   banks: typeof banks;
+  biz: typeof biz;
+  bizLogic: typeof bizLogic;
   calendarLogic: typeof calendarLogic;
   checkIns: typeof checkIns;
   covers: typeof covers;

@@ -17,6 +17,7 @@ import ReadingSection from "./components/ReadingSection";
 import WorkoutsSection from "./components/WorkoutsSection";
 import ProjectsSection from "./components/ProjectsSection";
 import GarageSection from "./components/GarageSection";
+import BusinessSection from "./components/BusinessSection";
 import { BODIES } from "./components/garage/bodies";
 import { recordsOf } from "./components/garage/logic";
 import TodosSection from "./components/TodosSection";
@@ -169,6 +170,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const savingsGoals      = goalsInOrder(useQuery(api.savingsGoals.getSavingsGoals) ?? []);
 
   const garage            = useQuery(api.garage.getGarage);
+  const business          = useQuery(api.biz.getAll);
 
   const allCalendarEvents = useQuery(api.dashboard.getCalendarEvents)     ?? [];
   const moneyRules        = useQuery(api.money.getRules)                  ?? [];
@@ -300,6 +302,9 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   // What needs doing now, on any of his cars.
   const carsDue = useMemo(() => (garage?.cars ?? []).reduce((n, car) => n + dueNext(recordsOf(garage!, car), dayKey).filter((w) => w.state === "now").length, 0), [garage, dayKey]);
 
+  // The first thing waiting in any of his businesses.
+  const nextMove = business?.businesses.flatMap((b) => business.moves.filter((m) => m.biz === b._id && !m.doneAt))[0];
+
   const minutes = now.getHours() * 60 + now.getMinutes();
   // With no end written down, it is taken to last an hour.
   const nextEvent = events.find((e) => e.start !== undefined && (e.end ?? e.start + 60) >= minutes);
@@ -347,6 +352,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       reading: `${booksReading} open, ${booksQueued} queued, ${booksRead} read`,
       projects: `${activeProjects} active, ${shippedProjects} shipped`,
       garage: !garage?.cars.length ? "No car yet" : carsDue ? `${carsDue} due now` : garage.cars.length > 1 ? plural(garage.cars.length, "car") : garage.cars[0].name,
+      business: nextMove?.title ?? (business?.businesses.map((b) => b.name).join(", ") || "Nothing here yet"),
       records: `${documents.length} on file`,
       sayless: lastWords(sayLess.turns, money.shown) ?? "Tell it anything",
       reminders: reminders.length ? plural(reminders.length, "notification") : "Nothing waiting",
@@ -403,6 +409,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       {shownApp === "reading"  && <ReadingSection books={books} upsertBook={upsertBook} keepCover={keepCover} />}
       {shownApp === "projects" && <ProjectsSection projects={projects} upsertProject={upsertProject} deleteProject={deleteProject} now={now.getTime()} />}
       {shownApp === "garage"   && <GarageSection leave={goHome} garage={garage} today={dayKey} isDark={isDark} open={app === "garage"} say={(text, undo) => setToast({ key: Date.now(), app: "garage", name: "Garage", text, undo })} />}
+      {shownApp === "business" && <BusinessSection leave={goHome} all={business} today={dayKey} open={app === "business"} generateUploadUrl={generateUploadUrl} say={(text, undo) => setToast({ key: Date.now(), app: "business", name: "Business", text, undo })} />}
       {shownApp === "todos"    && <TodosSection isDark={isDark} todos={todos} toggleTodo={toggleTodo} updateTodo={updateTodo} deleteTodo={deleteTodo} reorderTodos={reorderTodos} addTodo={addTodo} setTodoMeta={setTodoMeta} dayKey={dayKey} />}
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}
       {shownApp === "checkin"  && <CheckInView />}
@@ -444,6 +451,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
             The rest are in the public domain, from Rawpixel, StockSnap, the Smithsonian, the White House and US Customs and Border Protection.
             Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books.
             The street outside the Garage is a photo by <a href="https://polyhaven.com/a/wide_street_02" target="_blank" rel="noopener noreferrer">Sergej Majboroda</a> from Poly Haven, in the public domain.
+            The maps in Business are drawn from <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener noreferrer">Natural Earth</a>, in the public domain. Its phone photo is &ldquo;<a href="https://commons.wikimedia.org/wiki/File:Back_camera_of_iPhone_15_Pro.jpg" target="_blank" rel="noopener noreferrer">Back camera of iPhone 15 Pro</a>&rdquo; by Kyu3 (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>), cropped.
             {BODIES.map(({ credit: c }) => c && <Fragment key={c.link}> Its car is &ldquo;<a href={c.link} target="_blank" rel="noopener noreferrer">{c.title}</a>&rdquo; by {c.by} (<a href={c.licenceLink} target="_blank" rel="noopener noreferrer">{c.licence}</a>), {c.changes}.</Fragment>)}
           </p>
         </div>
