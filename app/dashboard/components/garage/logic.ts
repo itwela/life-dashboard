@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { AREAS, PARTS, wearOf, type AreaId, type PartId, type Records, type State, type Wear } from "@/convex/garageLogic";
+import { PARTS, partName, type AreaId, type PartId, type Records, type Wear } from "@/convex/garageLogic";
 
 export type Garage = FunctionReturnType<typeof api.garage.getGarage>;
 export type Car = Garage["cars"][number];
@@ -15,23 +15,22 @@ export const recordsOf = (g: Garage, car: Car | undefined): CarRecords => ({
   plans: g.plans.filter((r) => r.car === car?._id),
 });
 
-/** Where he is in the menu. "part" also holds the area it was opened from. */
-export type Level = { at: "root" } | { at: "due" } | { at: "area"; area: AreaId } | { at: "part"; part: PartId } | { at: "log" } | { at: "miles" } | { at: "paint" } | { at: "car" } | { at: "cars" };
+/** What a row opens: a part of the car, or one of the lists about it. */
+export type Section = PartId | "due" | "log" | "miles" | "paint" | "car" | "cars";
+
+/** The tabs along the top and what is under each. Every part is in exactly one of them. */
+export const TABS: { name: string; rows: Section[] }[] = [
+  { name: "Service", rows: ["due", "oil", "engine-filter", "cabin-filter", "fluids", "coolant", "transmission", "brake-fluid", "brakes-front", "brakes-rear", "battery", "alternator", "inspection", "other"] },
+  { name: "Wheels", rows: ["tires-front", "tires-rear", "alignment"] },
+  { name: "Bodywork", rows: ["paint", "panels", "glass", "lights"] },
+  { name: "Interior", rows: ["cabin", "air"] },
+  { name: "History", rows: ["log", "miles"] },
+  { name: "Car", rows: ["car", "cars"] },
+];
+const NAMES: Partial<Record<Section, string>> = { due: "Due next", log: "All work", miles: "Odometer", paint: "Paint", car: "This car", cars: "Your cars" };
+export const sectionName = (s: Section) => NAMES[s] ?? partName(s);
 
 export const partsOf = (area: AreaId) => PARTS.filter((p) => p.area === area);
-export const areaName = (area: AreaId) => AREAS.find((a) => a.id === area)!.name;
-/** An area with one part in it opens that part. */
-export const openArea = (area: AreaId): Level => {
-  const parts = partsOf(area);
-  return parts.length === 1 ? { at: "part", part: parts[0].id } : { at: "area", area };
-};
-
-const PRESS: Record<State, number> = { now: 0, soon: 1, fine: 2, open: 3, none: 4 };
-/** The one in an area that speaks for it: the most pressing, then the most lately done. */
-export function headOf(records: Records<Job>, area: AreaId, today: string): Wear<Job> {
-  return partsOf(area).map((p) => wearOf(records, p.id, today))
-    .sort((a, b) => PRESS[a.state] - PRESS[b.state] || (b.last?.date ?? "").localeCompare(a.last?.date ?? ""))[0];
-}
 
 /** What a row says at its right end. */
 export function tag(wear: Wear<Job>, day: (d: string) => string): string {

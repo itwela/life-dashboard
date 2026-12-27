@@ -1,153 +1,206 @@
-/* The Garage: a workshop at night, the car on a polished floor, and a menu down the left that
-   goes deeper as he picks. By day the same shop has daylight in it and the menu is the day grey. */
-.os {
-  --gar-panel: #c3ccdb; --gar-head: #b2bccd; --gar-ink: #14171f; --gar-ink-2: #3c4250; --gar-rule: rgba(20, 23, 31, 0.16);
-  --gar-on: #14171f; --gar-on-ink: #f4f6fa; --gar-on-ink-2: #c3c9d6;
-  --gar-now: #8c1818; --gar-soon: #6d3e00; --gar-fine: #0b5527;
-  --gar-now-on: #ff9c94; --gar-soon-on: #ffc45c; --gar-fine-on: #6fe09a;
-  --gar-shop: #6a7079; --gar-track: rgba(20, 23, 31, 0.2);
-}
-.os[data-theme="night"] {
-  --gar-panel: #0c0f14; --gar-head: #151a21; --gar-ink: #f3f5f8; --gar-ink-2: #aeb6c3; --gar-rule: rgba(255, 255, 255, 0.11);
-  --gar-on: #f1f3f6; --gar-on-ink: #0b0d12; --gar-on-ink-2: #3f4653;
-  --gar-now: #ff8f86; --gar-soon: #ffbd4a; --gar-fine: #5fd48b;
-  --gar-now-on: #a01414; --gar-soon-on: #744300; --gar-fine-on: #0b5a2a;
-  --gar-shop: #0b0e12; --gar-track: rgba(255, 255, 255, 0.17);
-}
-.os[data-at="garage"] { --os-edge-top: var(--gar-panel); --os-edge-end: var(--gar-panel); }
-.os-phone .os-win[data-app="garage"] :is(.os-win-head, .os-homebar) { background: var(--gar-panel); }
+/* The Garage. The car fills the screen and the menu is drawn straight over it, on nothing but a
+   violet shade down the left and along the bottom. The same by day and by night: only the shop changes. */
+.os { --gar-night: 27, 24, 46; --gar-shade: #1b182e; --gar-card: #25213c; --gar-white: #ffffff; --gar-dark: #17151f; --gar-grey: #b3b0c2; --gar-yellow: #ffd34d; --gar-pink: #ff7ab8; }
+.os[data-at="garage"] { --os-edge-top: rgb(var(--gar-night)); --os-edge-end: rgb(var(--gar-night)); }
 
-.gar { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--gar-shop); color: var(--gar-ink); font-size: 15px; }
-.gar button { font: inherit; }
+/* The rest of the dashboard steps aside in here. Home is on esc, on the prompt, and on the phone's bar. */
+.os-win[data-app="garage"] :is(.os-win-list, .os-win-head) { display: none; }
+.os[data-at="garage"] .os-laptop .os-bar { display: none; }
+.os[data-at="garage"] .os-laptop .os-track { bottom: 0; }
+.os-phone .os-win[data-app="garage"] .os-homebar { border: 0; background: rgb(var(--gar-night)); }
 
-/* ── The stage ─────────────────────────────────────────────────────────────── */
-.gar-stage { position: absolute; inset: 0; background: radial-gradient(90% 70% at 62% 62%, color-mix(in srgb, var(--gar-shop) 70%, #8b97a6), var(--gar-shop)); }
-.gar-3d { position: absolute; inset: 0; transition: opacity 500ms ease-out; }
+.gar { --u: max(0.8px, min(100vw / 1600, 100dvh / 900)); --edge: calc(28 * var(--u)); position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: #0d0c14; color: var(--gar-white); font-size: calc(20 * var(--u)); line-height: 1.3; }
+.gar button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.gar p { margin: 0; }
+.gar :is(h2, h3, .gar-tabs, .gar-crumb, .gar-card, .gar-hints, .gar-go) { font-family: var(--font-hud), sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.015em; line-height: 1.1; }
+.gar :focus-visible { outline: 2px solid var(--gar-yellow); outline-offset: 2px; }
+
+/* ── The stage ── */
+.gar-stage, .gar-3d { position: absolute; inset: 0; }
+.gar-3d { transition: opacity 500ms ease-out; }
 .gar-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .gar-3d canvas:active { cursor: grabbing; }
 .gar-stage:not([data-state="ready"]) .gar-3d { opacity: 0; }
 .gar-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 12% 50%; }
-.gar-stage > p { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); width: max-content; max-width: 84%; margin: 0; padding: 8px 14px; border-radius: 8px; background: var(--gar-panel); font-size: 13.5px; text-align: center; }
+.gar-stage > p { position: absolute; z-index: 1; left: 50%; top: 46%; transform: translateX(-50%); width: max-content; max-width: 84%; padding: 8px 14px; background: rgba(var(--gar-night), 0.92); font-size: 14px; text-align: center; }
+.gar-shade { position: absolute; inset: 0; pointer-events: none; background:
+  linear-gradient(90deg, rgba(var(--gar-night), 0.93), rgba(var(--gar-night), 0.74) 11%, rgba(var(--gar-night), 0.36) 25%, transparent 40%),
+  linear-gradient(0deg, rgba(var(--gar-night), 0.86), rgba(var(--gar-night), 0.4) 9%, transparent 24%),
+  linear-gradient(180deg, rgba(var(--gar-night), 0.55), transparent 17%); }
+.gar[data-inside] .gar-shade { background:
+  radial-gradient(75% 85% at 0 100%, rgba(var(--gar-night), 0.97), rgba(var(--gar-night), 0.62) 42%, transparent),
+  linear-gradient(0deg, rgba(var(--gar-night), 0.8), transparent 20%),
+  radial-gradient(45% 40% at 0 0, rgba(var(--gar-night), 0.9), transparent); }
 
-/* ── What it has cost, in the corner where the game keeps his money ────────── */
-.gar-hud { position: absolute; z-index: 2; top: 0; right: 0; padding: 12px 14px 26px 70px; text-align: right; pointer-events: none; background: radial-gradient(100% 100% at 100% 0, rgba(6, 8, 11, 0.78), rgba(6, 8, 11, 0.5) 45%, transparent 100%); }
-.gar-hud > span { display: flex; align-items: center; justify-content: flex-end; gap: 4px; pointer-events: auto; }
-.gar-hud .cash { font-size: 27px; line-height: 1.15; }
-.gar-hud .cash .money-dots { color: #fff; }
-.gar-hud .money-eye { color: #fff; }
-.gar-hud .money-eye svg { filter: drop-shadow(0 0 2px #000); }
-.gar-hud p, .gar-note { margin: 0; color: #fff; font-size: 12.5px; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
-.gar-hud p { margin-right: 8px; }
-.gar-note { position: absolute; z-index: 2; right: 16px; font-size: 11.5px; }
-.gar-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* ── Name, tabs, breadcrumb ── */
+.gar-top { position: absolute; top: calc(24 * var(--u)); left: var(--edge); right: calc(250 * var(--u)); pointer-events: none; }
+.gar-top > * { pointer-events: auto; }
+.gar-top h2 { width: max-content; margin: 0; font-size: calc(30 * var(--u)); }
+.gar-tabs { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(9 * var(--u)); font-size: calc(21 * var(--u)); }
+.gar-tabs [role="tablist"] { display: flex; gap: calc(3 * var(--u)); min-width: 0; overflow-x: auto; padding: 0 4px; }
+.gar-tabs [role="tab"] { flex: none; padding: calc(3.5 * var(--u)) calc(15 * var(--u)); transform: skewX(-7deg); background: rgba(var(--gar-night), 0.62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.gar-tabs [role="tab"] > span { display: flex; align-items: center; gap: calc(8 * var(--u)); transform: skewX(7deg); }
+.gar-tabs [role="tab"]:hover { background: rgba(70, 64, 104, 0.8); }
+.gar-tabs [role="tab"][aria-selected="true"] { background: var(--gar-white); color: var(--gar-dark); }
+.gar-mark { flex: none; display: inline-block; width: 0.5em; height: 0.5em; transform: rotate(45deg); background: var(--gar-yellow); box-shadow: 0 0 0 1.5px var(--gar-dark), 0 0 0 2.5px rgba(255, 211, 77, 0.55); }
+.gar .gar-key, .gar kbd { display: inline-grid; place-items: center; flex: none; min-width: 1.32em; height: 1.32em; padding: 0 0.28em; border-radius: 0.3em; background: var(--gar-white); color: var(--gar-dark); box-shadow: 0 0 0 1.5px var(--gar-dark); font: 700 0.8em/1 var(--font-hud), sans-serif; text-transform: none; text-align: center; }
+.gar .gar-crumb { display: grid; justify-items: start; font-size: calc(30 * var(--u)); }
+.gar-crumb > svg { display: none; }
+.gar-crumb > span { color: var(--gar-grey); }
+.gar-crumb > b { font-size: 1.12em; }
 
-/* ── The menu ──────────────────────────────────────────────────────────────── */
-.gar-menu { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 0; background: var(--gar-panel); }
-.gar-menu > header { flex: none; padding: 15px 18px 13px; background: var(--gar-head); }
-.gar-menu h2 { margin: 0; font-family: var(--font-hud), sans-serif; font-weight: 700; font-size: 29px; line-height: 1; letter-spacing: 0.002em; text-wrap: balance; }
-.gar-menu > header p { margin: 6px 0 0; font-size: 13.5px; color: var(--gar-ink-2); font-variant-numeric: tabular-nums; }
-.gar-strip { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 18px; border-bottom: 1px solid var(--gar-rule); font-size: 13.5px; color: var(--gar-ink-2); }
-.gar-strip button { display: flex; align-items: center; gap: 5px; min-height: 40px; margin-left: -8px; padding: 0 10px 0 3px; border: 0; background: none; color: var(--gar-ink); font-weight: 500; }
-.gar-strip em { font-variant-numeric: tabular-nums; }
-.gar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.gar-rows > button { scroll-margin: 60px 0 8px; }
-.gar-rows { display: grid; grid-template-columns: minmax(0, 1fr); }
-.gar-rows > button { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 14px 7px 18px; border: 0; background: none; color: var(--gar-ink); text-align: left; }
-.gar-rows > button + button { border-top: 1px solid var(--gar-rule); }
-.gar-rows > button > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.gar-rows > button > span:has(svg) { display: flex; align-items: center; gap: 7px; }
-.gar-rows > button > em { flex: none; max-width: 58%; color: var(--gar-ink-2); font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
-.gar-rows > button > em small { display: block; margin-top: 1px; font-size: 12px; }
-.gar-rows > button > svg { flex: none; margin: 0 -4px 0 -4px; opacity: 0.55; }
-.gar-rows [data-state="now"] > em { color: var(--gar-now); font-weight: 600; }
-.gar-rows [data-state="soon"] > em { color: var(--gar-soon); font-weight: 600; }
-@media (hover: hover) { .gar-rows > button:hover:not([aria-current]) { background: color-mix(in srgb, var(--gar-ink) 9%, transparent); } }
-/* The lit one turns inside out, so there is never a doubt which it is. */
-.gar-rows > button[aria-current] { background: var(--gar-on); color: var(--gar-on-ink); border-top-color: var(--gar-on); }
-.gar-rows > button[aria-current] > em { color: var(--gar-on-ink-2); }
-.gar-rows [aria-current][data-state="now"] > em { color: var(--gar-now-on); }
-.gar-rows [aria-current][data-state="soon"] > em { color: var(--gar-soon-on); }
-.gar-rows > button:focus-visible { outline: 0; box-shadow: inset 3px 0 0 var(--os-focus); }
-.gar-swatch { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7), 0 0 0 2.5px rgba(0, 0, 0, 0.4); }
-.gar-about { flex: none; display: grid; gap: 3px; padding: 11px 18px 13px; border-top: 2px solid var(--gar-ink); font-size: 13.5px; line-height: 1.45; color: var(--gar-ink-2); overflow-wrap: anywhere; }
-.gar-about b { display: block; font-weight: 500; color: var(--gar-ink); }
-.gar-none { margin: 0; padding: 18px; font-size: 14.5px; line-height: 1.5; color: var(--gar-ink-2); }
-.gar-none p { margin: 0 0 14px; }
-.gar-own { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 18px; border-top: 1px solid var(--gar-rule); }
-.gar-own input { width: 46px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* ── Money ── */
+.gar-cash { position: absolute; top: calc(18 * var(--u)); right: calc(20 * var(--u)); display: flex; align-items: center; gap: 6px; }
+.gar-cash .cash { font-size: calc(33 * var(--u)); line-height: 1.2; }
+.gar-cash .money-dots, .gar-what .money-dots { color: #fff; }
+.gar .money-eye { display: grid; width: calc(36 * var(--u)); min-width: 32px; place-items: center; background: rgba(13, 12, 20, 0.72); color: #fff; }
 
-.gar-facts { margin: 0; padding: 6px 18px 8px; font-size: 14px; }
-.gar-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; }
-.gar-facts dt { color: var(--gar-ink-2); }
-.gar-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
-.gar-facts > [data-long] { display: block; }
-.gar-facts > [data-long] dd { margin-top: 3px; text-align: left; line-height: 1.45; }
-.gar-vin { display: inline-flex; align-items: baseline; gap: 10px; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font-variant-numeric: tabular-nums; }
-.gar-vin em { color: var(--os-focus); font-size: 13px; }
-.os[data-theme="day"] .gar-vin em { color: #163f78; }
+/* ── The list ── */
+.gar-list { position: absolute; top: calc(131 * var(--u)); left: var(--edge); width: calc(406 * var(--u)); }
+.gar-rows { display: grid; max-height: calc(52 * 8 * var(--u)); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 0 0 calc(52 * var(--u)); }
+.gar-rows[data-long] { -webkit-mask: linear-gradient(#000 calc(100% - 78 * var(--u)), rgba(0, 0, 0, 0.18)); mask: linear-gradient(#000 calc(100% - 78 * var(--u)), rgba(0, 0, 0, 0.18)); }
+.gar-rows > button { position: relative; display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(52 * var(--u)); padding: 0 calc(14 * var(--u)); font-family: var(--font-ui), sans-serif; font-weight: 400; text-transform: none; letter-spacing: 0; outline-offset: -2px; }
+.gar-rows > button::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.2) 45%, transparent); }
+.gar-rows > button > span { flex: 1; min-width: 0; }
+.gar-rows > button > em { flex: none; color: var(--gar-grey); font-size: 0.72em; }
+.gar-rows > button:hover { background: linear-gradient(90deg, rgba(255, 255, 255, 0.13), transparent); }
+.gar-rows > button[aria-current] { background: linear-gradient(90deg, #fff 52%, rgba(255, 255, 255, 0.72) 74%, rgba(255, 255, 255, 0.22)); color: var(--gar-dark); }
+.gar-rows > button[aria-current]::after { background: rgba(255, 255, 255, 0.5); }
+/* The line at the bottom says it in full for the lit one. */
+.gar-rows > button[aria-current] > em { opacity: 0; }
+.gar-count { color: var(--gar-grey); font-variant-numeric: tabular-nums; }
+.gar-count > b { color: #fff; font-weight: 400; }
+.gar-list > .gar-count { margin-top: calc(14 * var(--u)); }
+.gar-about { position: fixed; }
+@media (min-width: 1024px) { .gar-about { position: absolute; top: calc(100dvh - 131 * var(--u) - 96 * var(--u)); left: 0; width: calc(560 * var(--u)); min-height: calc(68 * var(--u)); display: flex; align-items: flex-end; } }
+.gar-none { position: absolute; top: calc(131 * var(--u)); left: var(--edge); display: grid; gap: 16px; justify-items: start; }
 
-/* ── The bars ──────────────────────────────────────────────────────────────── */
-.gar-foot { position: relative; z-index: 1; background: var(--gar-panel); }
-.gar-bars { display: grid; gap: 12px 22px; margin: 0; padding: 13px 18px 15px; list-style: none; }
-.gar-bars li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
-.gar-bars strong { font-size: 13.5px; font-weight: 500; }
-.gar-bars em { font-size: 12.5px; line-height: 1.35; color: var(--gar-ink-2); }
-/* Five blocks, like the game's. */
-.gar-bars i { --cut: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0) 0 / calc((100% + 3px) / 5) 100%; display: block; height: 8px; background: linear-gradient(90deg, var(--fill, var(--gar-ink)) calc(var(--left) * 100%), var(--gar-track) 0); -webkit-mask: var(--cut); mask: var(--cut); }
-.gar-bars [data-state="now"] i { --fill: var(--gar-now); --gar-track: color-mix(in srgb, var(--gar-now) 26%, transparent); }
-.gar-bars [data-state="soon"] i { --fill: var(--gar-soon); }
-.gar-bars [data-state="now"] em { color: var(--gar-now); }
-.gar-bars [data-state="soon"] em { color: var(--gar-soon); }
-/* Nothing to measure yet: an outline, never an empty bar that would read as worn out. */
-.gar-bars i[data-empty] { background: repeating-linear-gradient(115deg, var(--gar-track) 0 2px, transparent 2px 6px); -webkit-mask: none; mask: none; box-shadow: inset 0 0 0 1px var(--gar-track); }
+/* ── Inside a section ── */
+.gar-pick { position: absolute; left: var(--edge); bottom: calc(22 * var(--u)); width: min(calc(760 * var(--u)), calc(100% - 420 * var(--u))); }
+.gar-what { display: grid; gap: calc(5 * var(--u)); justify-items: start; }
+.gar-what .cash { font-size: calc(36 * var(--u)); line-height: 1.1; }
+.gar-what h3 { margin: 0; font-size: calc(28 * var(--u)); text-wrap: balance; }
+.gar-what p { font-size: 0.86em; color: #dcdae6; }
+.gar-pick > .gar-count { width: calc(5 * 100 * var(--u)); margin-top: calc(-22 * var(--u)); text-align: right; font-size: 0.86em; }
+.gar-tiles { display: flex; gap: calc(7 * var(--u)); margin: calc(9 * var(--u)) -4px 0; padding: 4px; overflow-x: auto; }
+.gar-tiles > * { position: relative; flex: none; display: grid; place-items: center; width: calc(94 * var(--u)); aspect-ratio: 1; background: #3a3750 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.gar-tiles > [aria-current] { outline: calc(3 * var(--u)) solid #fff; outline-offset: 0; }
+.gar-tiles > [data-colour] { background: linear-gradient(135deg, color-mix(in srgb, var(--c) 62%, #fff), var(--c) 46%, color-mix(in srgb, var(--c) 78%, #000)); }
+.gar-tiles > button > span { position: absolute; inset: auto 0 0; padding: 3px 5px; overflow: hidden; background: rgba(13, 12, 20, 0.76); font-size: max(11px, calc(13 * var(--u))); line-height: 1.25; white-space: nowrap; text-align: center; }
+.gar-tiles span[data-state="now"] { color: var(--gar-yellow); }
+.gar-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.gar-own { background: conic-gradient(from 210deg, #a52a3a, #b8892c, #3f8f4a, #2c84a0, #4a3f9c, #a52a3a) !important; cursor: pointer; }
+.gar-says { display: flex; align-items: center; min-height: calc(48 * var(--u)); margin-top: calc(10 * var(--u)); }
+.gar-says > p { display: flex; align-items: center; gap: 12px; font-size: 0.92em; }
+.gar .gar-go { min-height: 44px; padding: 0 22px; background: #fff; color: var(--gar-dark); font-size: 19px; }
+.gar-says > .gar-go { display: none; }
 
-/* ── Laptop: the stage is the whole window, with the menu and the bars over it ── */
-@media (min-width: 1024px) {
-  .gar-top { display: contents; }
-  .gar-stage > img { left: clamp(316px, 25vw, 440px); width: calc(100% - clamp(316px, 25vw, 440px)); }
-  .gar { display: grid; grid-template: minmax(0, 1fr) auto / clamp(316px, 25vw, 440px) minmax(0, 1fr); }
-  .gar-menu { grid-area: 1 / 1 / -1; margin: 16px 0 16px 16px; border-radius: 6px; overflow: hidden; align-self: start; max-height: calc(100% - 32px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
-  .gar-foot { grid-area: 2 / 2; margin: 0 16px 16px; border-radius: 6px; }
-  .gar-bars { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .gar-note { position: relative; right: auto; grid-area: 1 / 2; align-self: end; justify-self: end; margin: 0 18px 9px; }
-}
-@media (min-width: 1700px) { .gar { font-size: 16.5px; } .gar-menu h2 { font-size: 36px; } .gar-rows > button { min-height: 46px; } .gar-bars strong { font-size: 15px; } .gar-bars em, .gar-rows > button > em, .gar-about { font-size: 14.5px; } .gar-bars i { height: 10px; } }
-/* A short window: closer rows, so the whole menu still fits more often. */
-@media (min-width: 1024px) and (max-height: 980px) { .gar-rows > button { min-height: 35px; padding-block: 4px; } .gar-menu > header { padding-block: 11px 10px; } .gar-strip, .gar-strip button { min-height: 34px; } }
+/* ── The card ── */
+.gar-card { position: absolute; right: var(--edge); bottom: calc(74 * var(--u)); width: calc(348 * var(--u)); font-size: calc(20 * var(--u)); }
+.gar-dots { display: flex; align-items: center; justify-content: flex-end; margin-bottom: calc(4 * var(--u)); }
+.gar-dots > button:not(.gar-key) { display: grid; place-items: center; width: 20px; height: 28px; }
+.gar-dots > button:not(.gar-key)::before { content: ""; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.gar-dots > button[aria-pressed="true"]::before { width: calc(12 * var(--u)); height: calc(12 * var(--u)); background: #fff; }
+.gar-dots > .gar-key { margin-left: 8px; border-radius: 50%; font-size: 0.86em; }
+.gar .gar-name { position: relative; display: grid; gap: 2px; width: 100%; min-height: calc(60 * var(--u)); align-content: center; padding: calc(8 * var(--u)) calc(11 * var(--u)); background: var(--gar-card); }
+.gar-name > span { color: var(--gar-grey); }
+.gar-name > i { position: absolute; right: 10px; top: 8px; font-style: normal; font-size: 0.78em; color: var(--gar-yellow); }
+.gar-card :is(ul, dl) { display: grid; margin: 0; padding: calc(12 * var(--u)) calc(10 * var(--u)); gap: calc(13 * var(--u)); list-style: none; background: linear-gradient(rgba(58, 54, 82, 0.72), rgba(76, 72, 98, 0.62)); backdrop-filter: blur(5px); }
+.gar-card li { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: calc(4 * var(--u)) 8px; }
+.gar-card li > em { min-width: calc(34 * var(--u)); padding: calc(3 * var(--u)) calc(7 * var(--u)); background: var(--gar-dark); font-style: normal; text-align: center; }
+.gar-card li > i { grid-column: 1 / -1; position: relative; height: calc(8 * var(--u)); background: linear-gradient(90deg, #fff calc(var(--left) * 100%), rgba(255, 255, 255, 0.3) 0); box-shadow: 0 0 0 1px rgba(23, 21, 31, 0.6); }
+.gar-card li > i::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: clamp(0px, calc(var(--left) * 100% - 2px), calc(100% - 4px)); width: 4px; background: #fff; box-shadow: 0 0 0 1.5px var(--gar-dark); }
+/* Nothing to go on: hatched with no tick, so it never reads as a low score. */
+.gar-card li > i[data-empty] { background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.34) 0 2px, transparent 2px 7px); }
+.gar-card li > i[data-empty]::after { display: none; }
+.gar-card li:has(> [data-empty]) > em { color: #cfccdb; }
+.gar-card li[data-state="now"] > em, .gar-card li[data-state="soon"] > em { color: var(--gar-yellow); }
+.gar-card dl > div { display: flex; justify-content: space-between; gap: 14px; }
+.gar-card dt { color: #cfccdb; }
+.gar-card dd { margin: 0; text-align: right; }
+.gar .gar-vin { display: inline-flex; gap: 10px; min-height: 24px; align-items: center; }
+.gar-vin em { font-style: normal; color: var(--gar-yellow); }
+.gar-card > p { display: flex; justify-content: space-between; gap: 10px; padding: calc(9 * var(--u)) calc(11 * var(--u)); background: rgba(23, 21, 31, 0.94); white-space: nowrap; }
+.gar-card > small { display: block; padding: 7px 11px; background: rgba(23, 21, 31, 0.94); color: #cfccdb; font: 400 12px/1.4 var(--font-ui), sans-serif; text-transform: none; letter-spacing: 0; }
+.gar-card a { color: inherit; text-decoration: underline; }
 
-/* ── Phone and tablet: the stage on top, the menu under it ─────────────────── */
+/* ── Along the bottom ── */
+.gar-next { position: absolute; bottom: calc(26 * var(--u)); left: 50%; transform: translateX(-50%); font-weight: 500; font-size: calc(21 * var(--u)); text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.gar-next b { color: var(--gar-pink); font-weight: 500; }
+.gar-hints { position: absolute; right: var(--edge); bottom: calc(20 * var(--u)); display: flex; align-items: center; gap: calc(18 * var(--u)); font-size: calc(22 * var(--u)); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.gar-hints > * { display: flex; align-items: center; gap: 7px; min-height: 32px; }
+.gar-hints :is(kbd, .gar-key) { text-shadow: none; border-radius: 1em; }
+@media (max-width: 1279px) { .gar-next { display: none; } }
+
+/* ── Phone and tablet: the car on top, the list over the shaded lower half ── */
 @media (max-width: 1023px) {
-  .gar { overflow-y: auto; overscroll-behavior: contain; }
-  /* The car stays in sight while the menu runs under it. */
-  .gar { --stage: clamp(150px, 36dvh, 460px); }
-  .gar-top { position: sticky; top: 0; z-index: 3; flex: none; height: var(--stage); overflow: hidden; background: var(--gar-shop); }
-  .gar-hud { padding: 6px 6px 24px 60px; }
-  .gar-hud .cash { font-size: 23px; }
-  .gar-note { bottom: 5px; right: 12px; }
-  .gar-menu { flex: none; }
-  .gar-menu > header { padding: 12px 18px; }
-  .gar-menu h2 { font-size: 25px; }
-  .gar-rows > button { scroll-margin-top: calc(var(--stage) + 54px); }
-  .gar-strip { position: sticky; top: var(--stage); z-index: 2; min-height: 46px; background: var(--gar-panel); }
-  .gar-strip button { min-height: 46px; }
-  .gar-scroll { overflow: visible; }
-  .gar-rows > button { min-height: 50px; }
-  .gar-foot { flex: 1 0 auto; border-top: 1px solid var(--gar-rule); }
-  .gar:not([data-level="root"]) .gar-foot .gar-bars { display: none; }
-  .gar-about { order: -1; border-top: 0; border-bottom: 1px solid var(--gar-rule); min-height: 66px; align-content: start; }
-  .gar-menu > header, .gar-strip { order: -2; }
+  .gar { --u: 1px; --edge: 16px; font-size: 17px; }
+  .gar-shade { background: linear-gradient(0deg, rgb(var(--gar-night)) 30%, rgba(var(--gar-night), 0.86) 46%, transparent 62%), linear-gradient(180deg, rgba(var(--gar-night), 0.92), rgba(var(--gar-night), 0.5) 90px, transparent 170px); }
+  .gar[data-inside] .gar-shade { background: linear-gradient(0deg, rgb(var(--gar-night)) 18%, rgba(var(--gar-night), 0.82) 34%, transparent 52%), linear-gradient(180deg, rgba(var(--gar-night), 0.9), transparent 130px); }
+  .gar-top { top: max(8px, env(safe-area-inset-top)); right: 0; }
+  .gar-top h2 { display: flex; align-items: center; height: 44px; font-size: 27px; }
+  .gar-tabs { margin: 0; font-size: 19px; }
+  .gar-tabs > .gar-key { display: none; }
+  .gar-tabs [role="tablist"] { gap: 4px; padding: 0 16px 0 3px; }
+  .gar-tabs [role="tab"] { min-height: 44px; padding: 0 15px; }
+  .gar .gar-crumb { grid-template: auto auto / 34px auto; align-items: center; min-height: 52px; margin-left: -8px; font-size: 21px; }
+  .gar-crumb > svg { display: block; grid-row: 1 / 3; width: 30px; height: 30px; }
+  .gar-crumb > b { font-size: 1.25em; }
+  .gar-cash { top: max(8px, env(safe-area-inset-top)); right: 10px; min-height: 44px; }
+  .gar-cash .cash { font-size: 25px; }
+  .gar .money-eye { width: 44px; height: 44px; background: none; }
+  .gar-list { inset: 45% 0 62px; display: flex; flex-direction: column; width: auto; }
+  .gar-rows { flex: 1; min-height: 0; max-height: none; align-content: start; padding-left: 6px; }
+  .gar-rows > button { min-height: 47px; padding: 0 16px 0 10px; }
+  .gar-rows > button > em { font-size: 14px; }
+  .gar-rows[data-long] { -webkit-mask: linear-gradient(#000 calc(100% - 50px), rgba(0, 0, 0, 0.2)); mask: linear-gradient(#000 calc(100% - 50px), rgba(0, 0, 0, 0.2)); }
+  .gar-list > .gar-count { position: absolute; right: 16px; bottom: 6px; margin: 0; font-size: 14px; }
+  .gar-about { position: static; flex: none; min-height: 58px; padding: 9px 64px 4px 16px; font-size: 14.5px; line-height: 1.4; }
+  .gar-pick { inset: auto 0 62px; width: auto; }
+  .gar-what { padding: 0 16px; }
+  .gar-what h3 { font-size: 25px; }
+  .gar-what .cash { font-size: 30px; }
+  .gar-what p { font-size: 15px; }
+  .gar-pick > .gar-count { width: auto; margin: -18px 16px 0; font-size: 14px; }
+  .gar-tiles { margin: 6px 0 0; padding: 4px 16px; gap: 8px; }
+  .gar-tiles > * { width: 88px; }
+  .gar-says { justify-content: space-between; gap: 14px; min-height: 58px; margin: 4px 0 0; padding: 0 16px; }
+  .gar-says > p { font-size: 14.5px; line-height: 1.35; }
+  .gar-says > .gar-go { display: block; flex: none; }
+  .gar-card { inset: auto 0 0; z-index: 2; width: auto; font-size: 19px; }
+  .gar-dots { position: absolute; right: 12px; bottom: 0; height: 54px; margin: 0; z-index: 1; pointer-events: none; }
+  .gar-dots > .gar-key { display: none; }
+  .gar .gar-name { min-height: 54px; padding: 6px 90px 6px 16px; order: 9; }
+  .gar-name > i { right: 86px; }
+  .gar-card { display: flex; flex-direction: column; }
+  .gar-card :is(ul, dl) { padding: 16px; gap: 14px; background: rgba(48, 44, 72, 0.98); backdrop-filter: none; }
+  .gar-card > p { padding: 11px 16px; }
+  .gar .gar-vin { min-height: 44px; margin: -10px 0; }
+  .gar-next, .gar-hints { display: none; }
+  .gar-none { top: 50%; padding-right: 16px; }
 }
-@media (min-width: 640px) and (max-width: 1023px) { .gar-bars { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); } .gar[data-level="root"] .gar-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gar[data-level="root"] .gar-rows > button { border-top: 1px solid var(--gar-rule); } }
+/* A tablet has the room for the card beside the list. */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .gar-list { right: 44%; }
+  .gar-pick { right: 0; }
+}
 
-/* ── Forms ─────────────────────────────────────────────────────────────────── */
+/* ── Forms, dressed the same ── */
+.os[data-at="garage"] .os-dlg { --os-win: #211e35; --os-card: #302c49; --os-card-2: #3a3656; --os-line: rgba(255, 255, 255, 0.16); --os-ink: #fff; --os-ink-2: #c2bfd2; --os-focus: #fff; --os-on-focus: var(--gar-dark); --os-bad: #ff9088; color-scheme: dark; background: rgba(13, 12, 20, 0.6); }
+.os[data-at="garage"] .os-dlg-box { border-radius: 0; }
+.os[data-at="garage"] .os-dlg-box header h2 { font: 700 27px/1.1 var(--font-hud), sans-serif; text-transform: uppercase; }
+.os[data-at="garage"] .os-dlg :is(.os-btn, .os-field, .gar-parts button) { border-radius: 0; }
+.os[data-at="garage"] .os-dlg footer .os-btn { min-height: 44px; font: 700 20px/1 var(--font-hud), sans-serif; text-transform: uppercase; }
+.os[data-at="garage"] .os-dlg footer .os-btn:not([data-quiet]) { background: #fff; color: var(--gar-dark); }
+.gar .os-dlg { font-size: 15px; }
 .gar-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; }
 .gar-check { display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: 14.5px; }
-.gar-check input { width: 19px; height: 19px; accent-color: var(--os-focus); }
+.gar-check input { width: 19px; height: 19px; accent-color: #fff; }
 .gar-parts { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; border: 0; }
 .gar-parts legend { margin-bottom: 7px; }
-.gar-parts button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--os-card); color: var(--os-ink); box-shadow: inset 0 0 0 1px var(--os-line); font-size: 13.5px; }
-.gar-parts button[aria-pressed="true"] { background: var(--os-focus); color: var(--os-on-focus); box-shadow: none; }
-.gar-parts button[data-more] { background: none; }
-.gar-hint { margin: 0; font-size: 14px; line-height: 1.5; color: var(--os-ink-2); }
-.gar-error { margin: 0; font-size: 14px; color: var(--os-bad); }
-.gar-off { justify-self: start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--os-bad); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.gar .gar-parts button { text-transform: none; min-height: 38px; padding: 0 12px; background: var(--os-card); box-shadow: inset 0 0 0 1px var(--os-line); font-size: 13.5px; }
+.gar .gar-parts button[aria-pressed="true"] { background: #fff; color: var(--gar-dark); }
+.gar .gar-parts button[data-more] { background: none; }
+.gar-hint { font-size: 14px; line-height: 1.5; color: var(--os-ink-2); }
+.gar-error { font-size: 14px; color: var(--os-bad); }
+.gar .gar-off { justify-self: start; min-height: 44px; color: var(--os-bad); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

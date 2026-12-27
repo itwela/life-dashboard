@@ -40,7 +40,7 @@ const WHEEL_REAR: Spot = { at: [-1.36, 0.36, -0.82], yaw: -116, pitch: 7, fit: [
 const BONNET: Spot = { at: [1.45, 0.82, 0], yaw: -26, pitch: 27, fit: [2.5, 1.3] };
 
 export const SPOTS: Record<Place, Spot> = {
-  home: { at: [0, 0.66, 0], yaw: -37, pitch: 8, fit: [4.7, 1.9] },
+  home: { at: [0, 0.62, 0], yaw: -47, pitch: 12, fit: [6.1, 2.4] },
   all: { at: [0, 0.66, 0], yaw: -143, pitch: 9, fit: [4.7, 1.9] },
   paint: { at: [0, 0.66, 0], yaw: -52, pitch: 13, fit: [4.8, 1.9] },
   odometer: { at: [0.45, 1.02, -0.38], yaw: -68, pitch: 15, fit: [1.7, 0.9] },

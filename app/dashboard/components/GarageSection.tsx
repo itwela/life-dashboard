@@ -1,17 +1,17 @@
 "use client";
 
 import "./garage/garage.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { AREAS, bars, carTitle, dueNext, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State, type Wear } from "@/convex/garageLogic";
+import { bars, carTitle, dueNext, isPart, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State } from "@/convex/garageLogic";
 import { Amount, Cash, MoneyEye, MoneyShown, OwnEye } from "@/components/money/Money";
 import { useIsLaptop, useShortcuts } from "../os/hooks";
 import { cardAmount, coverAmounts } from "./bank/logic";
 import { bodyOf, NO_PAINT, PAINTS, spotOf, type Place } from "./garage/bodies";
 import { CarForm, MilesForm, PlanForm, WorkForm, type Say } from "./garage/forms";
-import { areaName, headOf, openArea, partsOf, recordsOf, tag, type Car, type Garage, type Job, type Level, type Miles } from "./garage/logic";
+import { recordsOf, sectionName, TABS, tag, type Car, type Garage, type Job, type Miles, type Section } from "./garage/logic";
 import type { Shop } from "./garage/scene";
 import Stage from "./garage/Stage";
 
@@ -22,25 +22,38 @@ interface Props {
   /** It is the app on the screen, with nothing over it. */
   open: boolean;
   say: Say;
+  leave: () => void;
 }
 
-interface Row {
+/** One square in the strip along the bottom of an open section. */
+interface Tile {
   id: string;
   name: ReactNode;
-  value?: ReactNode;
+  /** Read out, since the square itself is a picture. */
+  label: string;
+  price?: ReactNode;
+  sub?: ReactNode;
+  /** The last line: how things stand. */
+  says?: ReactNode;
   state?: State;
-  /** Said under the list while this row is lit. */
-  about?: ReactNode;
+  tag?: string;
+  colour?: string;
   place?: Place;
-  run?: () => void;
-  goes?: boolean;
-  paint?: string;
+  adds?: boolean;
+  /** What Enter does to it, for the prompt. */
+  does?: string;
+  run: () => void;
 }
 
 type Dialog = { is: "work"; part?: PartId; job?: Job } | { is: "miles"; reading?: Miles } | { is: "plan"; part: PartId } | { is: "car"; car?: Car };
 
+const SHOP = "Itwela’s Garage";
 const EMPTY: Garage = { cars: [], work: [], miles: [], plans: [] };
 const KEPT = "garage-car";
+const PAGES = ["Name only", "Condition", "Facts"];
+const pressing = (s: State | undefined) => s === "now" || s === "soon";
+const PLACES: Partial<Record<Section, Place>> = { due: "home", log: "all", miles: "odometer", paint: "paint", car: "home", cars: "home" };
+const placeOf = (s: Section): Place => PLACES[s] ?? (s as PartId);
 
 /** His words, with any amounts in them hidden like the rest. */
 function Words({ children }: { children: string }) {
@@ -54,239 +67,305 @@ function Vin({ car }: { car: Car }) {
   return <button type="button" className="gar-vin" aria-expanded={open} onClick={() => setOpen(!open)}>{open && vin ? vin : `••••• ${car.vinEnd}`}<em>{open ? "Hide" : "Show all"}</em></button>;
 }
 
-function Bars({ list }: { list: ReturnType<typeof bars> }) {
-  return (
-    <ul className="gar-bars" aria-label="How it is doing">
-      {list.map((b) => (
-        <li key={b.name} data-state={b.state}>
-          <strong>{b.name}</strong>
-          <i data-empty={b.left === null || undefined} style={{ ["--left" as string]: b.left ?? 0 }} {...(b.left !== null && { role: "meter", "aria-label": b.name, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(b.left * 100) })} />
-          <em>{b.says}</em>
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** The yellow diamond that marks what needs doing. */
+const Mark = () => <i className="gar-mark" aria-hidden />;
 
-/** The shop: the car on its floor, and a menu of its parts that goes deeper as he picks. */
-export default function GarageSection({ garage, today, isDark, open, say }: Props) {
+/** The shop: the car fills the screen, and the menu is drawn over it. */
+export default function GarageSection({ garage, today, isDark, open, say, leave }: Props) {
   const g = garage ?? EMPTY;
   const isLaptop = useIsLaptop() === true;
   const [carId, setCarId] = useState<string | null>(() => (typeof window === "undefined" ? null : localStorage.getItem(KEPT)));
   const car = g.cars.find((c) => c._id === carId) ?? g.cars[0];
   const records = useMemo(() => recordsOf(g, car), [g, car]);
-  const [path, setPath] = useState<Level[]>([{ at: "root" }]);
-  const [lit, setLit] = useState<number[]>([0]);
+  const [tab, setTab] = useState(0);
+  /** The lit row of each tab, kept so coming back to one finds it as he left it. */
+  const [lit, setLit] = useState<number[]>(TABS.map(() => 0));
+  const [section, setSection] = useState<Section | null>(null);
+  const [at, setAt] = useState(0);
+  const [page, setPage] = useState<number | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [tried, setTried] = useState<string | null>(null);
   const savePaint = useMutation(api.garage.saveCar);
 
-  const level = path[path.length - 1];
-  const go = (to: Level, first = 0) => { setPath([...path, to]); setLit([...lit, first]); };
-  const back = () => { setTried(null); setPath(path.slice(0, -1)); setLit(lit.slice(0, -1)); };
-  const choose = (id: string) => { setCarId(id); localStorage.setItem(KEPT, id); setPath([{ at: "root" }]); setLit([0]); setTried(null); };
-
   const day = (d: string) => sayDate(d, today);
   const now = readings(records)[0];
   const due = useMemo(() => dueNext(records, today), [records, today]);
-  const pressing = due.filter((w) => w.state === "now").length;
   const body = car ? bodyOf(car.body) : null;
+  const wear = (part: PartId) => wearOf(records, part, today);
+  const stateOf = (s: Section): State | undefined => (s === "due" ? due[0]?.state : isPart(s) ? wear(s).state : undefined);
 
-  const lastLine = (w: Wear<Job>) => w.last && <>Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}</>;
-  const partRow = (part: PartId): Row => {
-    const wear = wearOf(records, part, today);
-    return { id: part, name: partName(part), value: tag(wear, day), state: wear.state, place: part, about: <><b>{wear.says}</b>{lastLine(wear)}</>, goes: true, run: () => go({ at: "part", part }) };
+  const enter = (s: Section) => { setAt(s === "paint" ? Math.max(0, PAINTS.findIndex((p) => p.hex === car?.paint)) : 0); setSection(s); };
+  const back = () => { setTried(null); setSection(null); };
+  const toTab = (i: number) => { back(); setTab((i + TABS.length) % TABS.length); };
+  const choose = (id: string) => { setCarId(id); localStorage.setItem(KEPT, id); back(); setTab(0); };
+
+  // ── The list ──
+  const rows = TABS[tab].rows, on = lit[tab], row = rows[on];
+  const light = (i: number) => setLit(lit.map((n, t) => (t === tab ? i : n)));
+  const valueOf = (s: Section): string => {
+    if (isPart(s)) return tag(wear(s), day);
+    const late = due.filter((w) => w.state === "now").length;
+    return { due: late ? `${late} now` : due.length ? `${due.length} planned` : "Nothing set", log: records.work.length ? `${records.work.length} logged` : "None yet", miles: now ? "" : "Not logged", paint: car?.paint ? car.paintName ?? "Your own" : "Not set", car: car?.trim ?? "", cars: String(g.cars.length) }[s];
   };
-  const jobRow = (job: Job, place: Place): Row => ({
-    id: job._id, place, name: <Words>{job.title}</Words>,
-    value: <>{job.cost === undefined ? "No price" : <Amount>{cardAmount(job.cost)}</Amount>}<small>{day(job.date)}</small></>,
-    about: (
-      <>
-        <b>{[day(job.date), job.shop].filter(Boolean).join(", ")}</b>
-        <span>{job.miles === undefined ? "Mileage not logged" : `At ${sayMiles({ miles: job.miles, about: job.about })}`}</span>
-        {job.notes && <span><Words>{job.notes}</Words></span>}
-      </>
-    ),
-    run: () => setDialog({ is: "work", job }),
+  const aboutOf = (s: Section): ReactNode => {
+    if (isPart(s)) {
+      const w = wear(s);
+      return <>{w.says}.{w.last && <> Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}.</>}</>;
+    }
+    return {
+      due: due.length ? "What needs doing first, by date, mileage, or because a shop said so." : "Set when a part is due and it shows up here.",
+      log: "Everything done to the car, newest first.",
+      miles: now ? `${sayMiles(now)}, read ${day(now.date)}.` : "Log it now and then, and parts that go by miles can count down.",
+      paint: "The colour it has in here.",
+      car: "Its details and its VIN.",
+      cars: "Change car, or add one.",
+    }[s];
+  };
+
+  // ── What is in an open section ──
+  const jobTile = (job: Job, place: Place): Tile => ({
+    id: job._id, place, label: `${job.title}, ${day(job.date)}`, name: <Words>{job.title}</Words>, tag: day(job.date),
+    price: job.cost === undefined ? undefined : <Cash><Amount>{cardAmount(job.cost)}</Amount></Cash>,
+    sub: [day(job.date), job.miles === undefined ? "mileage not logged" : sayMiles({ miles: job.miles, about: job.about }), job.shop].filter(Boolean).join(", "),
+    says: job.notes ? <Words>{job.notes}</Words> : job.cost === undefined ? "No price logged" : undefined, does: "Change", run: () => setDialog({ is: "work", job }),
   });
-  const log = (part?: PartId): Row => ({ id: "add", name: <><Plus size={18} aria-hidden />Log work</>, place: part ?? "all", about: "What was done, when, where, what it cost and the mileage.", run: () => setDialog({ is: "work", part }) });
-
-  const screens: Record<Level["at"], () => { title: string; rows: Row[]; none?: string }> = {
-    root: () => ({
-      title: "Shop menu",
-      rows: [
-        { id: "due", name: "Due next", place: "home", goes: true, state: pressing ? "now" : due[0]?.state, value: pressing ? `${pressing} due now` : due.length ? `${due.length} planned` : "Nothing set", about: due.length ? due.slice(0, 2).map((w) => <span key={w.part}><b>{partName(w.part)}</b>{w.says}</span>) : "Set when a part is due and it shows up here.", run: () => go({ at: "due" }) },
-        ...AREAS.map((a): Row => {
-          const head = headOf(records, a.id, today);
-          return { id: a.id, name: a.name, value: tag(head, day), state: head.state, place: head.part as PartId, goes: true, about: <><b>{partName(head.part)}: {head.says}</b>{lastLine(head)}</>, run: () => go(openArea(a.id)) };
-        }),
-        { id: "log", name: "All work", value: records.work.length ? `${records.work.length} logged` : "None yet", place: "all", goes: true, about: "Everything done to it, newest first.", run: () => go({ at: "log" }) },
-        { id: "miles", name: "Odometer", value: now ? sayMiles(now) : "Not logged", place: "odometer", goes: true, about: now ? `Read ${day(now.date)}` : "Log it now and then, and the parts that go by miles can count down.", run: () => go({ at: "miles" }) },
-        { id: "paint", name: "Paint", value: car?.paint ? car.paintName ?? "Your own" : "Not set", paint: car?.paint, place: "paint", goes: true, about: "The colour it has in here.", run: () => go({ at: "paint" }, Math.max(0, PAINTS.findIndex((p) => p.hex === car?.paint))) },
-        { id: "car", name: "This car", value: car?.trim, place: "home", goes: true, about: "Its details and its VIN.", run: () => go({ at: "car" }) },
-        { id: "cars", name: "Your cars", value: String(g.cars.length), place: "home", goes: true, about: "Change car, or add one.", run: () => go({ at: "cars" }) },
-      ],
-    }),
-    due: () => ({
-      title: "Due next",
-      rows: due.map((w) => ({ ...partRow(w.part as PartId), value: w.state === "now" ? "Due now" : w.state === "soon" ? "Due soon" : "Planned" })),
-      none: "Nothing has a limit yet. Open a part and set when it's due.",
-    }),
-    area: () => ({ title: areaName((level as { area: (typeof AREAS)[number]["id"] }).area), rows: partsOf((level as { area: (typeof AREAS)[number]["id"] }).area).map((p) => partRow(p.id)) }),
-    part: () => {
-      const { part } = level as { part: PartId };
-      const wear = wearOf(records, part, today), plan = records.plans.find((p) => p.part === part);
-      const set = !!plan && (plan.everyMiles || plan.everyMonths || plan.atMiles || plan.flaggedOn);
-      return {
-        title: partName(part),
-        rows: [
-          log(part),
-          { id: "plan", name: "When it's due", place: part, state: wear.state === "open" || wear.state === "none" ? undefined : wear.state, value: set ? tag({ ...wear, last: undefined }, day) : "Not set", about: <><b>{wear.says}</b>{plan?.note && <span><Words>{plan.note}</Words></span>}</>, run: () => setDialog({ is: "plan", part }) },
-          ...workOn(records.work, part).map((j) => jobRow(j, part)),
-        ],
-      };
-    },
-    log: () => ({ title: "All work", rows: [log(), ...records.work.map((j) => jobRow(j, (j.parts[0] as PartId) ?? "all"))] }),
-    miles: () => ({
-      title: "Odometer",
-      rows: [
-        { id: "add", name: <><Plus size={18} aria-hidden />Log the odometer</>, place: "odometer", about: "An estimate is fine, and it will say that it is one.", run: () => setDialog({ is: "miles" }) },
-        ...records.miles.map((r): Row => ({ id: r._id, name: sayMiles(r), value: day(r.date), place: "odometer", about: r.about ? "An estimate. Press it to put in the exact number." : "Read off the dash.", run: () => setDialog({ is: "miles", reading: r }) })),
-      ],
-    }),
-    paint: () => ({
-      title: "Paint",
-      rows: PAINTS.map((p) => ({
-        id: p.hex, name: p.name, paint: p.hex, place: "paint", value: car?.paint === p.hex ? "On the car" : undefined, about: "Press to keep it.",
+  const logTile = (part?: PartId): Tile => ({ id: "add", adds: true, label: "Log work", name: "Log work", sub: "What was done, when, where and for how much", does: "Log", run: () => setDialog({ is: "work", part }) });
+  const tilesOf = (s: Section): Tile[] => {
+    if (isPart(s)) {
+      const w = wear(s), plan = records.plans.find((p) => p.part === s), set = !!plan && !!(plan.everyMiles || plan.everyMonths || plan.atMiles || plan.flaggedOn);
+      return [
+        ...workOn(records.work, s).map((j) => jobTile(j, s)),
+        { ...logTile(s), says: w.says, state: w.state },
+        { id: "plan", label: "When it’s due", name: "When it’s due", tag: set ? tag({ ...w, last: undefined }, day) : "Not set", place: s, sub: set ? w.says : "No limit set", says: plan?.note ? <Words>{plan.note}</Words> : "Your owner’s manual has the numbers", state: set ? w.state : undefined, does: set ? "Change" : "Set", run: () => setDialog({ is: "plan", part: s }) },
+      ];
+    }
+    switch (s) {
+      case "due": return due.map((w) => ({ id: w.part, label: partName(w.part), name: partName(w.part), tag: w.state === "now" ? "Due now" : w.state === "soon" ? "Due soon" : "Planned", place: w.part as PartId, sub: w.last ? `Last done ${day(w.last.date)}` : "Not logged yet", says: w.says, state: w.state, run: () => enter(w.part as PartId) }));
+      case "log": return [...records.work.map((j) => jobTile(j, (j.parts[0] as PartId) ?? "all")), logTile()];
+      case "miles": return [
+        ...records.miles.map((r): Tile => ({ id: r._id, label: `${sayMiles(r)}, ${day(r.date)}`, name: sayMiles(r), tag: day(r.date), sub: day(r.date), says: r.about ? "An estimate. Change it when you have the exact number." : "Read off the dash", place: "odometer", does: "Change", run: () => setDialog({ is: "miles", reading: r }) })),
+        { id: "add", adds: true, label: "Log the odometer", name: "Log the odometer", sub: "An estimate is fine, and it will say that it is one", does: "Log", run: () => setDialog({ is: "miles" }) },
+      ];
+      case "paint": return PAINTS.map((p) => ({
+        id: p.hex, label: p.name, name: p.name, colour: p.hex, sub: car?.paint === p.hex ? "The colour it has now" : "Trying it on", says: car?.paint === p.hex ? "On the car" : "Not on it yet", does: "Paint it",
         run: () => { if (car) savePaint({ id: car._id, paint: p.hex, paintName: p.name }).then(() => say(`painted ${p.name.toLowerCase()}`, car.paint ? () => void savePaint({ id: car._id, paint: car.paint!, paintName: car.paintName ?? null }) : undefined), () => say("That didn't save. Try again.")); },
-      })),
-    }),
-    car: () => ({ title: "This car", rows: [{ id: "edit", name: "Change its details", place: "home", run: () => car && setDialog({ is: "car", car }) }] }),
-    cars: () => ({
-      title: "Your cars",
-      rows: [
-        ...g.cars.map((c): Row => ({ id: c._id, name: c.name, paint: c.paint, value: c._id === car?._id ? "In the shop" : undefined, place: "home", about: carTitle(c), run: () => choose(c._id) })),
-        { id: "new", name: <><Plus size={18} aria-hidden />Add a car</>, place: "home", about: "Each car keeps its own work, mileage and plans.", run: () => setDialog({ is: "car" }) },
-      ],
-    }),
+      }));
+      case "car": return car ? [{ id: "edit", label: "Change its details", name: carTitle(car), place: "home", sub: now ? sayMiles(now) : "Odometer not logged", says: car.notes ? <Words>{car.notes}</Words> : undefined, does: "Change", run: () => setDialog({ is: "car", car }) }] : [];
+      case "cars": return [
+        ...g.cars.map((c): Tile => ({ id: c._id, label: c.name, name: c.name, colour: c.paint ?? NO_PAINT, sub: carTitle(c), says: c._id === car?._id ? "In the shop" : "Parked", does: "Bring it in", run: () => choose(c._id) })),
+        { id: "new", adds: true, label: "Add a car", name: "Add a car", sub: "Each car keeps its own work, mileage and plans", does: "Add", run: () => setDialog({ is: "car" }) },
+      ];
+    }
   };
-  const { title, rows, none } = screens[level.at]();
-  const at = Math.min(lit[lit.length - 1], Math.max(0, rows.length - 1));
-  const row = rows[at] as Row | undefined;
-  const light = (i: number) => { setLit([...lit.slice(0, -1), i]); if (level.at === "paint") setTried(rows[i]?.id ?? null); };
+  const tiles = section ? tilesOf(section) : [];
+  const picked = Math.min(at, Math.max(0, tiles.length - 1)), tile = tiles[picked] as Tile | undefined;
+  const pick = (i: number) => { setAt(i); if (section === "paint") setTried(tiles[i]?.colour ?? null); };
 
-  // The camera goes where the lit row is.
-  const place: Place = row?.place ?? "home";
+  // The camera goes to whatever is lit.
+  const place: Place = section ? tile?.place ?? placeOf(section) : placeOf(row);
   const spot = useMemo(() => spotOf(body ?? bodyOf(undefined), place), [body, place]);
 
-  const root = useRef<HTMLDivElement>(null), menu = useRef<HTMLElement>(null), foot = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
+  // ── Where the car may stand: what the menu leaves free ──
+  const root = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    if (!isLaptop) { setEdges({ left: 0, right: 0, top: 0, bottom: 0 }); return; }
-    const measure = () => setEdges({ left: (menu.current?.offsetWidth ?? 0) + 16, right: 0, top: 0, bottom: foot.current?.offsetHeight ?? 0 });
+    const el = root.current!;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
     const watch = new ResizeObserver(measure);
-    for (const el of [menu.current, foot.current]) if (el) watch.observe(el);
+    watch.observe(el);
     measure();
     return () => watch.disconnect();
-  }, [isLaptop, !!car]);
+  }, []);
+  const inside = section !== null;
+  const edges = useMemo(() => {
+    const { w, h } = size;
+    if (isLaptop) return inside ? { left: w * 0.12, right: w * 0.16, top: h * 0.04, bottom: h * 0.12 } : { left: w * 0.2, right: w * 0.05, top: h * 0.1, bottom: h * 0.06 };
+    return { left: 0, right: 0, top: 96, bottom: inside ? h * 0.42 : h * 0.55 };
+  }, [size, isLaptop, inside]);
 
-  const rowAt = (i: number) => list.current?.children[i] as HTMLElement | undefined;
-  const moved = useRef(false), shop = useRef<Shop | null>(null);
-  // A new level starts with its lit row in sight, and with the focus if the keyboard brought him here.
+  // ── Small pictures for the tiles, taken off the stage itself ──
+  const shop = useRef<Shop | null>(null);
+  const [standing, setStanding] = useState(0);
+  const [pictures, setPictures] = useState<Record<string, string>>({});
+  const wanted = [...new Set(tiles.flatMap((t) => (t.place && !t.adds ? [t.place] : [])))].join(" ");
+  const look = `${standing} ${car?.paint} ${isDark}`;
   useEffect(() => {
-    if (moved.current) rowAt(at)?.focus({ preventScroll: true });
-    rowAt(at)?.scrollIntoView({ block: "nearest" });
+    if (!standing || !wanted || !shop.current) return;
+    const made: Record<string, string> = {};
+    for (const p of wanted.split(" ")) {
+      const taken = shop.current.snap(spotOf(body ?? bodyOf(undefined), p as Place));
+      if (taken) made[`${look} ${p}`] = taken;
+    }
+    setPictures((old) => ({ ...old, ...made }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path.length, at]);
-  const move = (by: number) => () => { if (!rows.length) return; moved.current = true; light((at + by + rows.length) % rows.length); };
-  const nearer = () => shop.current?.zoom(1), further = () => shop.current?.zoom(-1);
-  // Enter picks the lit row, unless the focus is on a button of its own.
-  const enter = () => {
-    const on = document.activeElement;
-    if (on instanceof HTMLElement && on.matches("button, a")) on.click(); else { moved.current = true; row?.run?.(); }
+  }, [wanted, look]);
+
+  // ── Keys ──
+  const moved = useRef(false);
+  useEffect(() => {
+    const el = (inside ? strip : list).current?.children[inside ? picked : on] as HTMLElement | undefined;
+    if (moved.current) el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [inside, picked, on, tab]);
+  useEffect(() => { root.current?.querySelector(".gar-tabs [aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tab]);
+  const key = (does: () => void) => () => { moved.current = true; does(); };
+  const upDown = (by: number) => key(() => (inside ? tiles.length && pick((picked + by + tiles.length) % tiles.length) : light((on + by + rows.length) % rows.length)));
+  const sideways = (by: number) => key(() => (inside ? tiles.length && pick((picked + by + tiles.length) % tiles.length) : toTab(tab + by)));
+  const select = () => (inside ? tile?.run() : enter(row));
+  const press = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.matches("button, a")) { moved.current = true; el.click(); } else key(select)();
   };
+  const nearer = () => shop.current?.zoom(1), further = () => shop.current?.zoom(-1);
+  const flip = () => setPage((shown + 1) % PAGES.length);
+  const logWork = () => setDialog({ is: "work", part: section && isPart(section) ? section : undefined });
   useShortcuts({
-    Enter: enter, "+": nearer, "=": nearer, PageUp: nearer, "-": further, PageDown: further,
-    ArrowDown: move(1), ArrowUp: move(-1),
-    ArrowRight: () => { moved.current = true; row?.run?.(); },
-    ...(path.length > 1 && { ArrowLeft: back, Backspace: back, Escape: back }),
-    ...(car && { n: () => setDialog({ is: "work", part: level.at === "part" ? level.part : undefined }), m: () => setDialog({ is: "miles" }) }),
+    "+": nearer, "=": nearer, PageUp: nearer, "-": further, PageDown: further, "/": () => {},
+    ...(car && {
+      ArrowDown: upDown(1), ArrowUp: upDown(-1), ArrowRight: sideways(1), ArrowLeft: sideways(-1), Enter: press, r: flip,
+      q: key(() => toTab(tab - 1)), "[": key(() => toTab(tab - 1)), e: key(() => toTab(tab + 1)), "]": key(() => toTab(tab + 1)),
+      n: logWork, m: () => setDialog({ is: "miles" }),
+    }),
+    ...(inside && { Escape: key(back), Backspace: key(back) }),
   }, isLaptop && open && !dialog, root, true);
 
-  const cost = spent(records.work);
-  const close = () => setDialog(null);
+  // A swipe across the list changes tab, the way the two keycaps do.
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const swipe = {
+    onTouchStart: (e: TouchEvent) => { from.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
+    onTouchEnd: (e: TouchEvent) => {
+      const a = from.current, b = e.changedTouches[0];
+      from.current = null;
+      if (a && Math.abs(b.clientX - a.x) > 60 && Math.abs(b.clientX - a.x) > 2 * Math.abs(b.clientY - a.y)) toTab(tab + (b.clientX < a.x ? 1 : -1));
+    },
+  };
+
+  const shown = page ?? (isLaptop ? 1 : 0);
+  const cost = spent(records.work), close = () => setDialog(null);
+  const first = due.find((w) => pressing(w.state));
 
   return (
-    <div className="gar" ref={root} data-level={level.at}>
-      <div className="gar-top">
-        <Stage shop={shop} body={body} paint={tried ?? car?.paint ?? NO_PAINT} spot={spot} night={isDark} open={open} edges={edges} />
-
-        {car && (
-          <OwnEye id="garage">
-            <div className="gar-hud">
-              <span title="What the logged work cost">{cost.priced > 0 && <Cash><Amount>{cardAmount(cost.total)}</Amount></Cash>}<MoneyEye of="what the car has cost" /></span>
-              <p>{cost.priced ? `spent on ${cost.priced} ${cost.priced === 1 ? "job" : "jobs"}` : "no prices logged"}{cost.unpriced > 0 && cost.priced > 0 && `, ${cost.unpriced} without a price`}</p>
-            </div>
-          </OwnEye>
-        )}
-        {body && (body.standIn || body.credit) && (
-          <p className="gar-note">
-            {body.standIn ? "Stand-in shape, not this car's own model" : <>Model by <a href={body.credit!.link} target="_blank" rel="noopener noreferrer">{body.credit!.by}</a>, <a href={body.credit!.licenceLink} target="_blank" rel="noopener noreferrer">{body.credit!.licence}</a>, modified</>}
-          </p>
-        )}
-      </div>
+    <div className="gar" ref={root} data-inside={inside || undefined}>
+      <Stage shop={shop} body={body} paint={tried ?? car?.paint ?? NO_PAINT} spot={spot} night={isDark} open={open} ready={() => setStanding((n) => n + 1)} edges={edges} />
+      <div className="gar-shade" aria-hidden />
 
       <OwnEye id="garage">
-        <section className="gar-menu" ref={menu} aria-label="Garage menu">
-          <header>
-            <h2>{car ? carTitle(car) : "Garage"}</h2>
-            {car && <p>{now ? sayMiles(now) : "Odometer not logged"}</p>}
-          </header>
-          {garage === undefined ? <p className="gar-none">Looking up your cars</p> : !car ? (
-            <div className="gar-none">
-              <p>No car in here yet.</p>
-              <button type="button" className="os-btn" onClick={() => setDialog({ is: "car" })}>Add your car</button>
-            </div>
+        <header className="gar-top">
+          {section ? (
+            <button type="button" className="gar-crumb" onClick={back} aria-label={`Back to ${TABS[tab].name}`}><ChevronLeft aria-hidden /><span>{TABS[tab].name} /</span><b>{sectionName(section)}</b></button>
           ) : (
-            <>
-              <nav className="gar-strip" aria-label="Where you are">
-                {path.length > 1 ? <button type="button" onClick={back}><ChevronLeft size={19} aria-hidden />{title}</button> : <span>{title}</span>}
-                {rows.length > 0 && <em aria-hidden>{at + 1} / {rows.length}</em>}
-              </nav>
-              <div className="gar-scroll">
-                {level.at === "car" && (
-                  <dl className="gar-facts">
-                    {([["Year", car.year], ["Make", car.make], ["Model", car.model], ["Trim", car.trim], ["Paint", car.paint ? car.paintName ?? "Your own" : undefined], ["Tires", car.tireSize]] as const).map(([k, value]) => <div key={k}><dt>{k}</dt><dd>{value ?? "Not added"}</dd></div>)}
-                    <div><dt>VIN</dt><dd><Vin key={car._id} car={car} /></dd></div>
-                    {car.notes && <div data-long><dt>Notes</dt><dd><Words>{car.notes}</Words></dd></div>}
-                  </dl>
-                )}
-                <div className="gar-rows" ref={list}>
-                  {rows.map((r, i) => (
-                    <button
-                      type="button" key={r.id} aria-current={i === at || undefined} data-state={r.state}
-                      onFocus={(e) => { if (i !== at && e.currentTarget.matches(":focus-visible")) light(i); }}
-                      onClick={() => { moved.current = false; light(i); r.run?.(); }}
-                    >
-                      {r.paint && <i className="gar-swatch" style={{ background: r.paint }} />}
-                      <span>{r.name}</span>
-                      <em>{r.value}</em>
-                      {r.goes && <ChevronRight size={17} aria-hidden />}
-                    </button>
-                  ))}
-                </div>
-                {level.at === "paint" && (
-                  <label className="gar-own">Any other colour<input type="color" value={tried ?? car.paint ?? NO_PAINT} onChange={(e) => setTried(e.target.value)} onBlur={(e) => { if (e.target.value !== car.paint && !PAINTS.some((p) => p.hex === e.target.value)) void savePaint({ id: car._id, paint: e.target.value, paintName: null }); }} /></label>
-                )}
-                {rows.length === 0 && none && <p className="gar-none">{none}</p>}
-              </div>
-              {row?.about && <div className="gar-about" aria-live="polite">{typeof row.about === "string" ? <span>{row.about}</span> : row.about}</div>}
-            </>
+            <h2>{SHOP}</h2>
           )}
-        </section>
+          {car && !section && (
+            <div className="gar-tabs">
+              <button type="button" className="gar-key" onClick={() => toTab(tab - 1)} aria-label="Tab before">Q</button>
+              <div role="tablist" aria-label="Garage" className="hide-scrollbar">
+                {TABS.map((t, i) => (
+                  <button type="button" role="tab" key={t.name} aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} onClick={() => { moved.current = false; toTab(i); }}>
+                    <span>{t.rows.some((s) => pressing(stateOf(s))) && <><Mark /><span className="sr-only">Something is due: </span></>}{t.name}</span>
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="gar-key" onClick={() => toTab(tab + 1)} aria-label="Next tab">E</button>
+            </div>
+          )}
+        </header>
+
+        {car && <div className="gar-cash" title={cost.unpriced ? `What the logged work cost, ${cost.unpriced} without a price` : "What the logged work cost"}>{cost.priced > 0 && <Cash><Amount>{cardAmount(cost.total)}</Amount></Cash>}<MoneyEye of="what the car has cost" /></div>}
+
+        {garage === undefined ? <p className="gar-none">Looking up your cars</p> : !car ? (
+          <div className="gar-none"><p>No car in here yet.</p><button type="button" className="gar-go" onClick={() => setDialog({ is: "car" })}>Add your car</button></div>
+        ) : !section ? (
+          <div className="gar-list" {...swipe}>
+            <div className="gar-rows hide-scrollbar" ref={list} data-long={rows.length > 8 || undefined}>
+              {rows.map((s, i) => {
+                const state = stateOf(s);
+                return (
+                  <button type="button" key={s} aria-current={i === on || undefined} data-state={state}
+                    onFocus={(e) => { if (i !== on && e.currentTarget.matches(":focus-visible")) light(i); }}
+                    onClick={() => { moved.current = false; if (isLaptop || i === on) enter(s); light(i); }}>
+                    {pressing(state) && <Mark />}<span>{sectionName(s)}</span><em>{valueOf(s)}</em>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="gar-count" aria-hidden><b>{on + 1}</b> / {rows.length}</p>
+            <p className="gar-about" aria-live="polite">{aboutOf(row)}</p>
+          </div>
+        ) : (
+          <div className="gar-pick">
+            {tile ? (
+              <div className="gar-what" aria-live="polite">
+                {tile.price}
+                <h3>{tile.name}</h3>
+                {tile.sub && <p>{tile.sub}</p>}
+              </div>
+            ) : <div className="gar-what"><h3>Nothing planned</h3><p>Open a part and set when it&apos;s due.</p></div>}
+            {tiles.length > 0 && <p className="gar-count" aria-hidden><b>{picked + 1}</b> / {tiles.length}</p>}
+            <div className="gar-tiles hide-scrollbar" ref={strip}>
+              {tiles.map((t, i) => {
+                const picture = t.place && pictures[`${look} ${t.place}`];
+                return (
+                  <button type="button" key={t.id} aria-label={t.label} aria-current={i === picked || undefined} data-colour={t.colour ? "" : undefined}
+                    style={t.colour ? ({ "--c": t.colour } as CSSProperties) : picture ? { backgroundImage: `url(${picture})` } : undefined}
+                    onFocus={(e) => { if (i !== picked && e.currentTarget.matches(":focus-visible")) pick(i); }}
+                    onClick={() => { moved.current = false; if (i === picked) t.run(); else pick(i); }}>
+                    {t.adds && <Plus aria-hidden />}{t.tag && <span data-state={t.state}>{t.tag}</span>}
+                  </button>
+                );
+              })}
+              {section === "paint" && (
+                <label className="gar-own" aria-label="Any other colour"><Plus aria-hidden /><input type="color" value={tried ?? car.paint ?? NO_PAINT} onChange={(e) => setTried(e.target.value)} onBlur={(e) => { if (e.target.value !== car.paint && !PAINTS.some((p) => p.hex === e.target.value)) void savePaint({ id: car._id, paint: e.target.value, paintName: null }); }} /></label>
+              )}
+            </div>
+            <div className="gar-says">
+              <p>{pressing(tile?.state) && <Mark />}{tile?.says}</p>
+              {tile && <button type="button" className="gar-go" onClick={tile.run}>{tile.does ?? "Open"}</button>}
+            </div>
+          </div>
+        )}
+
+        {car && (
+          <aside className="gar-card" data-page={shown} aria-label="The car">
+            <div className="gar-dots">
+              {PAGES.map((p, i) => <button type="button" key={p} aria-label={p} aria-pressed={i === shown} onClick={() => setPage(i)} />)}
+              <button type="button" className="gar-key" onClick={flip} aria-label="Next page of the card">R</button>
+            </div>
+            <button type="button" className="gar-name" onClick={flip} aria-expanded={shown > 0}>
+              <span>{car.make ?? "Your car"}</span><b>{car.make && car.model ? [car.year, car.model, car.trim].filter(Boolean).join(" ") : car.name}</b>
+              {body?.standIn && <i>Stand-in shape</i>}
+            </button>
+            {shown === 1 && (
+              <ul>
+                {bars(records, today).map((b) => (
+                  <li key={b.name} data-state={b.state} title={b.says}>
+                    <strong>{b.name}</strong><em>{b.left !== null && b.state !== "now" ? `${Math.round(b.left * 100)}%` : tag(b, day)}</em>
+                    <i data-empty={b.left === null || undefined} style={{ "--left": b.left ?? 0 } as CSSProperties} {...(b.left !== null && { role: "meter", "aria-label": b.name, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(b.left * 100) })} />
+                    <span className="sr-only">{b.says}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {shown === 2 && (
+              <dl>
+                {([["Year", car.year], ["Trim", car.trim], ["Paint", car.paint ? car.paintName ?? "Your own" : undefined], ["Tires", car.tireSize]] as const).map(([k, value]) => <div key={k}><dt>{k}</dt><dd>{value ?? "Not added"}</dd></div>)}
+                <div><dt>VIN</dt><dd><Vin key={car._id} car={car} /></dd></div>
+                <div><dt>Work</dt><dd>{records.work.length ? `${records.work.length} logged${cost.unpriced ? `, ${cost.unpriced} without a price` : ""}` : "None logged"}</dd></div>
+              </dl>
+            )}
+            {shown > 0 && <p><strong>Odometer</strong><b>{now ? sayMiles(now) : "Not logged"}</b></p>}
+            {shown === 2 && body?.credit && <small>3D model by <a href={body.credit.link} target="_blank" rel="noopener noreferrer">{body.credit.by}</a>, <a href={body.credit.licenceLink} target="_blank" rel="noopener noreferrer">{body.credit.licence}</a>, modified</small>}
+          </aside>
+        )}
       </OwnEye>
 
-      {car && <div className="gar-foot" ref={foot}><Bars list={bars(records, today)} /></div>}
+      {first && !inside && <p className="gar-next"><b>{partName(first.part)}</b> {first.state === "now" ? "is due" : "is due soon"}</p>}
+      <div className="gar-hints">
+        <span>Zoom <button type="button" className="gar-key" onClick={nearer} aria-label="Zoom in">+</button><button type="button" className="gar-key" onClick={further} aria-label="Zoom out">−</button></span>
+        {car && <button type="button" onClick={logWork}>Log work <kbd>N</kbd></button>}
+        {car && <button type="button" onClick={select}>{inside ? tile?.does ?? "Open" : "Select"} <kbd>↵</kbd></button>}
+        <button type="button" onClick={inside ? back : leave}>{inside ? "Back" : "Home"} <kbd>esc</kbd></button>
+      </div>
 
       {dialog?.is === "work" && car && <WorkForm car={car} records={records} today={today} part={dialog.part} job={dialog.job} say={say} close={close} />}
       {dialog?.is === "miles" && car && <MilesForm car={car} records={records} today={today} reading={dialog.reading} say={say} close={close} />}

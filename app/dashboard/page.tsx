@@ -402,7 +402,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       {shownApp === "fitness"  && <WorkoutsSection now={now} today={dayKey} sessions={sessions} plan={workoutSchedule} missedDays={workoutMissedDays} checkedIn={checkedInWeek} openCheckIn={() => open("checkin")} logWorkout={logWorkout} addMissedDay={addMissedDay} removeMissedDay={removeMissedDay} />}
       {shownApp === "reading"  && <ReadingSection books={books} upsertBook={upsertBook} keepCover={keepCover} />}
       {shownApp === "projects" && <ProjectsSection projects={projects} upsertProject={upsertProject} deleteProject={deleteProject} now={now.getTime()} />}
-      {shownApp === "garage"   && <GarageSection garage={garage} today={dayKey} isDark={isDark} open={app === "garage"} say={(text, undo) => setToast({ key: Date.now(), app: "garage", name: "Garage", text, undo })} />}
+      {shownApp === "garage"   && <GarageSection leave={goHome} garage={garage} today={dayKey} isDark={isDark} open={app === "garage"} say={(text, undo) => setToast({ key: Date.now(), app: "garage", name: "Garage", text, undo })} />}
       {shownApp === "todos"    && <TodosSection isDark={isDark} todos={todos} toggleTodo={toggleTodo} updateTodo={updateTodo} deleteTodo={deleteTodo} reorderTodos={reorderTodos} addTodo={addTodo} setTodoMeta={setTodoMeta} dayKey={dayKey} />}
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}
       {shownApp === "checkin"  && <CheckInView />}

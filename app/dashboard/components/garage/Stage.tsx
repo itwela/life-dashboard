@@ -13,6 +13,8 @@ interface Props {
   night: boolean;
   /** The Garage is on the screen. When it isn't, the 3D is closed and gives everything back. */
   open: boolean;
+  /** Called each time a car is standing on the stage. */
+  ready: () => void;
   /** Pixels the page covers on each side of the stage. */
   edges: { left: number; right: number; top: number; bottom: number };
 }
@@ -20,7 +22,7 @@ interface Props {
 /** How long the window takes to slide away. The car stays in it until then. */
 const SLIDE_MS = 700;
 
-export default function Stage({ shop, body, paint, spot, night, open, edges }: Props) {
+export default function Stage({ shop, body, paint, spot, night, open, ready, edges }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "still">("loading");
   const [running, setRunning] = useState(open);
@@ -32,8 +34,8 @@ export default function Stage({ shop, body, paint, spot, night, open, edges }: P
   }, [open]);
 
   // three.js is only fetched here, the first time the Garage opens.
-  const now = useRef({ body, paint, spot, night, edges });
-  now.current = { body, paint, spot, night, edges };
+  const now = useRef({ body, paint, spot, night, edges, ready });
+  now.current = { body, paint, spot, night, edges, ready };
   useEffect(() => {
     if (!running) return;
     let gone = false;
@@ -47,7 +49,7 @@ export default function Stage({ shop, body, paint, spot, night, open, edges }: P
       made.room(it.edges);
       made.look(it.spot, true);
       made.pause(document.hidden);
-      if (it.body) made.show(it.body, it.paint).then(() => !gone && setState("ready"), fail);
+      if (it.body) made.show(it.body, it.paint).then(() => { if (!gone) { setState("ready"); now.current.ready(); } }, fail);
       else setState("ready");
     }).catch(fail);
     const seen = () => shop.current?.pause(document.hidden);
@@ -65,7 +67,7 @@ export default function Stage({ shop, body, paint, spot, night, open, edges }: P
   useEffect(() => {
     if (first.current === id) return;
     first.current = id;
-    if (body) shop.current?.show(body, now.current.paint).then(() => setState("ready"), () => setState("still"));
+    if (body) shop.current?.show(body, now.current.paint).then(() => { setState("ready"); now.current.ready(); }, () => setState("still"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useEffect(() => shop.current?.paint(paint), [paint, shop]);
