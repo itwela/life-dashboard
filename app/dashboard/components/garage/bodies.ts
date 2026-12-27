@@ -93,6 +93,11 @@ export const BODIES: Body[] = [
     file: "/garage/stand-in.glb",
     still: { day: "/garage/stand-in-day.webp", night: "/garage/stand-in-night.webp" },
     standIn: true,
+    // Nothing is modelled inside it, so the cabin is seen through the glass.
+    spots: {
+      cabin: { at: [0, 1.0, -0.4], yaw: -84, pitch: 14, fit: [3, 1.2], far: undefined },
+      air: { at: [0.7, 1.05, 0], yaw: -30, pitch: 18, fit: [2.6, 1.2], far: undefined },
+    },
   },
 ];
 

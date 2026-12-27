@@ -22,19 +22,19 @@ const SCREENS = [
   { name: "the windows", css: read("os/os.css"), on: ["--os-win", "--os-card", "--os-card-2"], ink: ["--os-ink", "--os-ink-2", "--os-good", "--os-bad", "--os-info", "--os-warn", "--os-alt", "--os-in", "--os-out"] },
   { name: "the list of apps and the bar", css: read("os/os.css"), on: ["--os-side"], ink: ["--os-ink", "--os-ink-2"] },
   { name: "the bank", css: read("components/bank/bank.css"), on: ["--bk-page", "--bk-head", "--bk-card", "--bk-track"], ink: ["--bk-ink", "--bk-ink-2", "--bk-purple", "--bk-bad"] },
-  // Over the shaded part of the shop, and on the lit row and the tiles' own dark.
-  { name: "the Garage", css: read("components/garage/garage.css"), on: ["--gar-shade", "--gar-card"], ink: ["--gar-white", "--gar-grey", "--gar-yellow", "--gar-pink"] },
+  // Drawn over the shop in the same colours by day and by night.
+  { name: "the Garage", oneLook: true, css: read("components/garage/garage.css"), on: ["--gar-shade", "--gar-card"], ink: ["--gar-white", "--gar-grey", "--gar-yellow", "--gar-pink"] },
   { name: "the forms in Projects and Reading", css: read("components/progress/progress.css"), on: ["--prg-sheet", "--prg-field"], ink: ["--prg-ink", "--prg-ink-2"] },
 ];
 
-describe.each(SCREENS)("$name", ({ css, on, ink }) => {
+describe.each(SCREENS)("$name", ({ css, on, ink, oneLook }) => {
   test("nothing glares by day", () => {
     const set = colours(css, "day");
     expect(on.map((s) => [s, light(set[s])] as const).filter(([, y]) => y > 0.8)).toEqual([]);
   });
 
   test.each(["day", "night"] as const)("every colour of text reads on every surface by %s", (theme) => {
-    const set = colours(css, theme);
+    const set = colours(css, oneLook ? "day" : theme);
     const low = on.flatMap((s) => ink.map((i) => [i, s, Number(contrast(set[i], set[s]).toFixed(2))] as const)).filter(([, , r]) => !(r >= 4.5));
     expect(low).toEqual([]);
   });
