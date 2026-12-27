@@ -58,7 +58,7 @@ export const partName = (id: string) => BY_ID.get(id)?.name ?? "Something else";
 export interface Work { date: string; parts: string[]; miles?: number; about?: boolean; cost?: number }
 /** `about`: an estimate. `upTo`: somewhere between `miles` and this. */
 export interface Reading { date: string; miles: number; upTo?: number; about?: boolean }
-export interface Plan { part: string; everyMiles?: number; everyMonths?: number; atMiles?: number; setOn?: string; flaggedOn?: string }
+export interface Plan { part: string; everyMiles?: number; everyMonths?: number; atMiles?: number; setOn?: string; flaggedOn?: string; costLow?: number; costHigh?: number }
 export interface Records<W extends Work = Work> { work: readonly W[]; miles: readonly Reading[]; plans: readonly Plan[] }
 
 // ── Words ────────────────────────────────────────────────────────────────────
@@ -127,6 +127,17 @@ export function clash(all: readonly Reading[], next: Reading, today: string): st
 export function spent(work: readonly Work[]) {
   const priced = work.filter((w) => w.cost !== undefined);
   return { total: priced.reduce((sum, w) => sum + w.cost!, 0), priced: priced.length, unpriced: work.length - priced.length };
+}
+
+/** What the parts should cost to do, from and to, and how many of them have no estimate. */
+export function estimate(plans: readonly Plan[], parts: readonly string[]) {
+  let low = 0, high = 0, unpriced = 0;
+  for (const part of parts) {
+    const p = plans.find((x) => x.part === part);
+    if (p?.costLow === undefined) unpriced++;
+    else { low += p.costLow; high += p.costHigh ?? p.costLow; }
+  }
+  return { low, high, priced: parts.length - unpriced, unpriced };
 }
 
 // ── How each part is doing ───────────────────────────────────────────────────

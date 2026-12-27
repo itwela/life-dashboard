@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useMutation, useQuery } from "convex/react";
 import { ChevronLeft, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { bars, carTitle, dueNext, isAbout, isPart, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State } from "@/convex/garageLogic";
+import { bars, carTitle, dueNext, estimate, isAbout, isPart, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State } from "@/convex/garageLogic";
 import { Amount, Cash, MoneyEye, MoneyShown, OwnEye } from "@/components/money/Money";
 import { useIsLaptop, useShortcuts } from "../os/hooks";
 import { cardAmount, coverAmounts } from "./bank/logic";
@@ -59,6 +59,9 @@ function Words({ children }: { children: string }) {
   return <MoneyShown.Consumer>{(eye) => (eye.shown ? children : coverAmounts(children))}</MoneyShown.Consumer>;
 }
 
+/** "$90 to $130". What a job usually costs says nothing about his own money, so the eye doesn't cover it. */
+const range = (low: number, high: number) => (low === 0 && high === 0 ? "free" : high > low ? `${cardAmount(low)} to ${cardAmount(high)}` : cardAmount(low));
+
 function Vin({ car }: { car: Car }) {
   const [open, setOpen] = useState(false);
   const vin = useQuery(api.garage.getVin, open ? { car: car._id } : "skip");
@@ -106,13 +109,21 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
     const late = due.filter((w) => w.state === "now").length;
     return { due: late ? `${late} now` : due.length ? `${due.length} planned` : "Nothing set", log: records.work.length ? `${records.work.length} logged` : "None yet", miles: now ? "" : "Not logged", paint: car?.paint ? car.paintName ?? "Your own" : "Not set", car: car?.trim ?? "", cars: String(g.cars.length) }[s];
   };
+  const guessOf = (parts: string[]) => {
+    const e = estimate(records.plans, parts);
+    if (!e.priced) return "";
+    return `${e.low || e.high ? "about " : ""}${range(e.low, e.high)}${parts.length > 1 && e.unpriced ? `, ${e.unpriced} without a price` : ""}`;
+  };
+  const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
+  const priceOf = (part: string) => { const g = guessOf([part]); return g ? <p className="gar-guess">{capital(g)}</p> : undefined; };
+  const pressed = due.filter((w) => pressing(w.state)).map((w) => w.part), later = due.filter((w) => !pressing(w.state)).map((w) => w.part);
   const aboutOf = (s: Section): ReactNode => {
     if (isPart(s)) {
       const w = wear(s);
-      return <>{w.says}.{w.last && <> Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}.</>}</>;
+      return <>{w.says}.{guessOf([s]) && ` ${capital(guessOf([s]))}.`}{w.last && <> Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}.</>}</>;
     }
     return {
-      due: due.length ? "What needs doing first, by date, mileage, or because a shop said so." : "Set when a part is due and it shows up here.",
+      due: due.length ? `What needs doing first.${guessOf(pressed) && ` Due now or soon: ${guessOf(pressed)}.`}${guessOf(later) && ` Later: ${guessOf(later)}.`}` : "Set when a part is due and it shows up here.",
       log: "Everything done to the car, newest first.",
       miles: now ? `${sayMiles(now)}, read ${day(now.date)}.` : "Log it now and then, and parts that go by miles can count down.",
       paint: "The colour it has in here.",
@@ -135,11 +146,11 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
       return [
         ...workOn(records.work, s).map((j) => jobTile(j, s)),
         { ...logTile(s), says: w.says, state: w.state },
-        { id: "plan", label: "When it’s due", name: "When it’s due", tag: set ? tag({ ...w, last: undefined }, day) : "Not set", place: s, sub: set ? w.says : "No limit set", says: plan?.note ? <Words>{plan.note}</Words> : "Your owner’s manual has the numbers", state: set ? w.state : undefined, does: set ? "Change" : "Set", run: () => setDialog({ is: "plan", part: s }) },
+        { id: "plan", price: priceOf(s), label: "When it’s due", name: "When it’s due", tag: set ? tag({ ...w, last: undefined }, day) : "Not set", place: s, sub: set ? w.says : "No limit set", says: plan?.note ? <Words>{plan.note}</Words> : "Your owner’s manual has the numbers", state: set ? w.state : undefined, does: set ? "Change" : "Set", run: () => setDialog({ is: "plan", part: s }) },
       ];
     }
     switch (s) {
-      case "due": return due.map((w) => ({ id: w.part, label: partName(w.part), name: partName(w.part), tag: w.state === "now" ? "Due now" : w.state === "soon" ? "Due soon" : "Planned", place: w.part as PartId, sub: w.last ? `Last done ${day(w.last.date)}` : "Not logged yet", says: w.says, state: w.state, run: () => enter(w.part as PartId) }));
+      case "due": return due.map((w) => ({ id: w.part, price: priceOf(w.part), label: partName(w.part), name: partName(w.part), tag: w.state === "now" ? "Due now" : w.state === "soon" ? "Due soon" : "Planned", place: w.part as PartId, sub: w.last ? `Last done ${day(w.last.date)}` : "Not logged yet", says: w.says, state: w.state, run: () => enter(w.part as PartId) }));
       case "log": return [...records.work.map((j) => jobTile(j, (j.parts[0] as PartId) ?? "all")), logTile()];
       case "miles": return [
         ...records.miles.map((r): Tile => ({ id: r._id, label: `${sayMiles(r)}, ${day(r.date)}`, name: sayMiles(r), tag: day(r.date), sub: day(r.date), says: r.about ? "An estimate. Change it when you have the exact number." : "Read off the dash", place: "odometer", does: "Change", run: () => setDialog({ is: "miles", reading: r }) })),

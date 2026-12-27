@@ -143,6 +143,8 @@ export function PlanForm({ car, records, today, part, close }: { car: Car; recor
   const [months, setMonths] = useState(shown(plan?.everyMonths));
   const [at, setAt] = useState(shown(plan?.atMiles));
   const [flagged, setFlagged] = useState(plan?.flaggedOn ?? "");
+  const [low, setLow] = useState(shown(plan?.costLow));
+  const [high, setHigh] = useState(shown(plan?.costHigh));
   const [note, setNote] = useState(plan?.note ?? "");
   const { error, setError, run } = useSaving(close);
 
@@ -150,8 +152,11 @@ export function PlanForm({ car, records, today, part, close }: { car: Car; recor
     const [everyMiles, everyMonths, atMiles] = [typed(miles), typed(months), typed(at)];
     if ([everyMiles, everyMonths, atMiles].some((n) => n === undefined || n === 0)) return setError("Those have to be numbers above zero, or empty.");
     if (everyMonths && !Number.isInteger(everyMonths)) return setError("Months have to be a whole number.");
+    const [costLow, costHigh] = [typed(low), typed(high)];
+    if (costLow === undefined || costHigh === undefined) return setError("The cost has to be a number.");
+    if (costHigh !== null && (costLow === null || costHigh < costLow)) return setError("The second cost can't be lower than the first.");
     void run(() => save({
-      car: car._id, part, everyMiles, everyMonths, atMiles, flaggedOn: flagged || null, note: note.trim() || null,
+      car: car._id, part, costLow, costHigh, everyMiles, everyMonths, atMiles, flaggedOn: flagged || null, note: note.trim() || null,
       // A new mileage counts from today, so work from before it doesn't tick it off.
       ...(atMiles !== (plan?.atMiles ?? null) && { setOn: atMiles === null ? null : today }),
     }));
@@ -165,6 +170,8 @@ export function PlanForm({ car, records, today, part, close }: { car: Car; recor
         <FormField label="Every so many months"><FormInput value={months} onChange={setMonths} /></FormField>
         <FormField label="Once, at this mileage"><FormInput value={at} onChange={setAt} /></FormField>
         <FormField label="A shop said it needs doing, on"><FormInput type="date" value={flagged} onChange={setFlagged} /></FormField>
+        <FormField label="Should cost about, from"><FormInput value={low} onChange={setLow} placeholder="$" /></FormField>
+        <FormField label="And up to"><FormInput value={high} onChange={setHigh} placeholder="$" /></FormField>
       </div>
       <FormField label="Note"><FormTextarea value={note} onChange={setNote} rows={2} /></FormField>
     </Form>

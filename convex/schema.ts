@@ -369,6 +369,8 @@ export default defineSchema({
     atMiles: v.optional(v.number()),
     setOn: v.optional(v.string()), // the day `atMiles` was written down
     flaggedOn: v.optional(v.string()), // the day a shop said it needs doing
+    costLow: v.optional(v.number()), // what doing it should cost, about: from
+    costHigh: v.optional(v.number()), // and to
     note: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),

@@ -20,7 +20,7 @@ const flag = v.optional(v.union(v.boolean(), v.null()));
 const carFields = { year: number, make: text, model: text, trim: text, paint: text, paintName: text, tireSize: text, body: text, vin: text, notes: text };
 const workFields = { title: v.string(), date: v.string(), parts: v.array(v.string()), miles: number, about: flag, cost: number, shop: text, notes: text };
 const mileFields = { date: v.string(), miles: v.number(), upTo: number, about: flag };
-const planFields = { part: v.string(), everyMiles: number, everyMonths: number, atMiles: number, flaggedOn: text, setOn: text, note: text };
+const planFields = { part: v.string(), everyMiles: number, everyMonths: number, atMiles: number, flaggedOn: text, setOn: text, costLow: number, costHigh: number, note: text };
 
 type Given<F extends Record<string, Parameters<typeof v.optional>[0]>> = { [K in keyof F]?: Infer<F[K]> };
 
@@ -77,6 +77,9 @@ function checkPlan(p: Given<typeof planFields>) {
   checkNumber(p.atMiles, "Mileage", 1, MILES);
   checkDay(p.flaggedOn, "Flagged on");
   checkDay(p.setOn, "Set on");
+  checkNumber(p.costLow, "Cost", 0, 1_000_000);
+  checkNumber(p.costHigh, "The higher cost", 0, 1_000_000);
+  if (p.costHigh != null && (p.costLow == null || p.costHigh < p.costLow)) throw new Error("The second cost can't be lower than the first");
   checkText(p.note, "Note", 2_000);
 }
 

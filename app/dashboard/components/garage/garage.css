@@ -92,6 +92,7 @@
 .gar-what .cash { font-size: calc(36 * var(--u)); line-height: 1.1; }
 .gar-what h3 { margin: 0; font-size: calc(28 * var(--u)); text-wrap: balance; }
 .gar-what p { font-size: 0.86em; color: #dcdae6; }
+.gar-what .gar-guess { color: var(--gar-yellow); font: 700 calc(30 * var(--u))/1.1 var(--font-hud), sans-serif; }
 .gar-what > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; max-width: calc(500 * var(--u)); }
 .gar-what .gar-count { flex: none; font-size: 0.86em; }
 .gar-tiles { display: flex; gap: calc(7 * var(--u)); margin: calc(9 * var(--u)) -4px 0; padding: 4px; overflow-x: auto; }
@@ -173,6 +174,7 @@
   .gar-what h3 { font-size: 25px; }
   .gar-what .cash { font-size: 30px; }
   .gar-what p { font-size: 15px; }
+  .gar-what .gar-guess { font-size: 26px; }
   .gar-what > div { max-width: none; }
   .gar-tiles { margin: 6px 0 0; padding: 4px 16px; gap: 8px; }
   .gar .gar-tiles > * { width: 88px; }

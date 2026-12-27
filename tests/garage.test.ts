@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
 import { TABS } from "../app/dashboard/components/garage/logic";
 import { SPOTS } from "../app/dashboard/components/garage/bodies";
-import { addMonths, bars, carTitle, clash, cleanVin, dueNext, PARTS, sayDays, sayMiles, spent, wearOf, workOn, type Records } from "../convex/garageLogic";
+import { addMonths, bars, carTitle, clash, cleanVin, dueNext, estimate, PARTS, sayDays, sayMiles, spent, wearOf, workOn, type Records } from "../convex/garageLogic";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
 
@@ -213,7 +213,7 @@ describe("saving", () => {
       await expect(me.mutation(api.garage.saveWork, { ...job, ...bad })).rejects.toThrow();
     }
     for (const bad of [{ name: " " }, { name: "x", paint: "red" }, { name: "x", year: 12 }, { name: "x", vin: "nope" }]) await expect(me.mutation(api.garage.saveCar, bad)).rejects.toThrow();
-    for (const bad of [{ part: "wings" }, { part: "oil", everyMiles: 0 }, { part: "oil", everyMonths: 1.5 }, { part: "oil", flaggedOn: "soon" }]) await expect(me.mutation(api.garage.savePlan, { car, ...bad })).rejects.toThrow();
+    for (const bad of [{ part: "wings" }, { part: "oil", everyMiles: 0 }, { part: "oil", everyMonths: 1.5 }, { part: "oil", flaggedOn: "soon" }, { part: "oil", costLow: -1 }, { part: "oil", costHigh: 5 }, { part: "oil", costLow: 9, costHigh: 5 }]) await expect(me.mutation(api.garage.savePlan, { car, ...bad })).rejects.toThrow();
     await expect(me.mutation(api.garage.saveMiles, { car, date: "2030-05-01", miles: 5, upTo: 5 })).rejects.toThrow();
   });
 
@@ -245,4 +245,9 @@ describe("every part has a place", () => {
 test("a recall goes above everything else that is due", () => {
   const plans = [{ part: "oil", flaggedOn: "2030-01-02" }, { part: "cabin-filter", flaggedOn: "2030-04-02" }, { part: "recalls", flaggedOn: "2030-04-03" }];
   expect(dueNext(records({ plans }), TODAY)[0].part).toBe("recalls");
+});
+
+test("an estimate adds up what has one, and says how many don't", () => {
+  const plans = [{ part: "oil", costLow: 10, costHigh: 20 }, { part: "recalls", costLow: 0 }, { part: "lights" }];
+  expect(estimate(plans, ["oil", "recalls", "lights", "belt"])).toEqual({ low: 10, high: 20, priced: 2, unpriced: 2 });
 });
