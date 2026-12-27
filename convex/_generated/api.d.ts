@@ -21,6 +21,8 @@ import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as fileRotation from "../fileRotation.js";
 import type * as fuel from "../fuel.js";
+import type * as garage from "../garage.js";
+import type * as garageLogic from "../garageLogic.js";
 import type * as holidays from "../holidays.js";
 import type * as http from "../http.js";
 import type * as jobLeads from "../jobLeads.js";
@@ -64,6 +66,8 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   fileRotation: typeof fileRotation;
   fuel: typeof fuel;
+  garage: typeof garage;
+  garageLogic: typeof garageLogic;
   holidays: typeof holidays;
   http: typeof http;
   jobLeads: typeof jobLeads;

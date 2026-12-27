@@ -4,7 +4,7 @@ import { BankMark } from "@/components/money/Money";
 export type AppId =
   | "reminders" | "checkin" | "calendar" | "todos"
   | "finances" | "fitness" | "school"
-  | "reading" | "projects" | "records" | "sayless" | "settings";
+  | "reading" | "projects" | "garage" | "records" | "sayless" | "settings";
 
 export interface AppDef {
   id: AppId;
@@ -57,6 +57,10 @@ export const APPS: AppDef[] = [
   {
     id: "projects", name: "Projects", wide: true, fill: "#2B2E36",
     glyph: <path d="M13.6 2.3 4.8 13.1c-.5.6 0 1.5.7 1.5h5l-1.2 6.5c-.2 1 1 1.5 1.6.8l8.5-11c.5-.7 0-1.5-.7-1.5h-4.6l1.1-6.3c.2-.9-1-1.5-1.6-.8Z" />,
+  },
+  {
+    id: "garage", name: "Garage", wide: true, fill: "linear-gradient(160deg,#3E6B7D,#17303C)",
+    glyph: <path fillRule="evenodd" d="M12 2.8c.4 0 .8.1 1.1.3l7.4 4.6c.6.4 1 1 1 1.800V19.500a1.200 1.200 0 0 1-2.400 0V9.900L12 5.500 4.900 9.900v9.600a1.200 1.200 0 0 1-2.400 0V9.500c0-.700.400-1.400 1-1.800l7.400-4.600c.300-.200.700-.300 1.100-.300ZM9.300 10.200h5.400c.700 0 1.300.400 1.500 1.100l.800 2.200c.700.300 1.100 1 1.100 1.700v4c0 .600-.500 1.100-1.100 1.100h-.700c-.600 0-1.100-.500-1.100-1.100v-.500H8.800v.500c0 .600-.500 1.100-1.100 1.100H7c-.600 0-1.100-.500-1.100-1.100v-4c0-.700.400-1.400 1.100-1.700l.800-2.200c.200-.700.800-1.100 1.500-1.100Zm.200 1.700-.500 1.500h6l-.500-1.500h-5Zm-1.200 3.300a.950.950 0 1 0 0 1.900.950.950 0 0 0 0-1.900Zm7.400 0a.950.950 0 1 0 0 1.900.950.950 0 0 0 0-1.900Z" />,
   },
   {
     id: "records", name: "Records", fill: "linear-gradient(160deg,#7B8798,#4B5567)",

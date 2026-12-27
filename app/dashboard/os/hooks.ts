@@ -45,8 +45,9 @@ export const dayKeyOf = (d: Date) =>
  * Window-level shortcuts. Ignored while typing, with a modifier held, or while a
  * dialog is open, so a shortcut can never throw away something half written.
  * An app passes its own element as `within`: its keys rest while it is slid away or locked.
+ * With `first` they are heard before the window's own, so an app can use Escape for a step back.
  */
-export function useShortcuts(map: Record<string, () => void>, enabled: boolean, within?: RefObject<HTMLElement | null>) {
+export function useShortcuts(map: Record<string, () => void>, enabled: boolean, within?: RefObject<HTMLElement | null>, first = false) {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -59,7 +60,7 @@ export function useShortcuts(map: Record<string, () => void>, enabled: boolean, 
       e.preventDefault();
       run();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [map, enabled, within]);
+    window.addEventListener("keydown", onKey, first);
+    return () => window.removeEventListener("keydown", onKey, first);
+  }, [map, enabled, within, first]);
 }

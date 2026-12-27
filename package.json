@@ -20,7 +20,8 @@
     "next": "^16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "recharts": "^2.15.0"
+    "recharts": "^2.15.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
@@ -28,6 +29,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "convex-test": "^0.0.76",
     "tailwindcss": "^4",
     "typescript": "^5",

@@ -314,6 +314,66 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_order", ["order"]),
 
+  // ── The Garage ── his cars, what was done to them, the odometer, and when each part is due
+  // (convex/garage.ts). `removedAt` takes a row off the page; nothing is ever deleted.
+  cars: defineTable({
+    name: v.string(), // what he calls it
+    year: v.optional(v.number()),
+    make: v.optional(v.string()),
+    model: v.optional(v.string()),
+    trim: v.optional(v.string()),
+    paint: v.optional(v.string()), // "#rrggbb"; absent = not picked yet
+    paintName: v.optional(v.string()),
+    tireSize: v.optional(v.string()), // as it says on the tire, like 205/55R16
+    body: v.optional(v.string()), // which 3D model, from garage/bodies.ts; absent = the stand-in
+    vin: v.optional(v.string()), // private: getGarage only sends its last six
+    notes: v.optional(v.string()),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    removedAt: v.optional(v.number()),
+  }),
+
+  carWork: defineTable({
+    car: v.id("cars"),
+    title: v.string(),
+    date: v.string(), // "YYYY-MM-DD"
+    parts: v.array(v.string()), // ids from PARTS in garageLogic.ts
+    miles: v.optional(v.number()), // absent = nobody wrote it down
+    about: v.optional(v.boolean()), // the mileage is an estimate
+    cost: v.optional(v.number()), // dollars; absent = not known
+    shop: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    removedAt: v.optional(v.number()),
+  }).index("by_car", ["car"]),
+
+  carMiles: defineTable({
+    car: v.id("cars"),
+    date: v.string(),
+    miles: v.number(),
+    upTo: v.optional(v.number()), // somewhere between `miles` and this
+    about: v.optional(v.boolean()), // an estimate, not read off the dash
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    removedAt: v.optional(v.number()),
+  }).index("by_car", ["car"]),
+
+  // When a part is due: every so often, at one mileage, or because a shop said so.
+  carPlans: defineTable({
+    car: v.id("cars"),
+    part: v.string(),
+    everyMiles: v.optional(v.number()),
+    everyMonths: v.optional(v.number()),
+    atMiles: v.optional(v.number()),
+    setOn: v.optional(v.string()), // the day `atMiles` was written down
+    flaggedOn: v.optional(v.string()), // the day a shop said it needs doing
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_car", ["car", "part"]),
+
   // ── The PIN on the whole dashboard (convex/lock.ts) ── one row once he has chosen it, and
   // never the PIN itself. No PIN, no lock.
   lock: defineTable({ salt: v.string(), hash: v.string() }),

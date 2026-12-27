@@ -22,6 +22,8 @@ const SCREENS = [
   { name: "the windows", css: read("os/os.css"), on: ["--os-win", "--os-card", "--os-card-2"], ink: ["--os-ink", "--os-ink-2", "--os-good", "--os-bad", "--os-info", "--os-warn", "--os-alt", "--os-in", "--os-out"] },
   { name: "the list of apps and the bar", css: read("os/os.css"), on: ["--os-side"], ink: ["--os-ink", "--os-ink-2"] },
   { name: "the bank", css: read("components/bank/bank.css"), on: ["--bk-page", "--bk-head", "--bk-card", "--bk-track"], ink: ["--bk-ink", "--bk-ink-2", "--bk-purple", "--bk-bad"] },
+  { name: "the Garage", css: read("components/garage/garage.css"), on: ["--gar-panel", "--gar-head"], ink: ["--gar-ink", "--gar-ink-2", "--gar-now", "--gar-soon", "--gar-fine"] },
+  { name: "the lit row in the Garage", css: read("components/garage/garage.css"), on: ["--gar-on"], ink: ["--gar-on-ink", "--gar-on-ink-2", "--gar-now-on", "--gar-soon-on", "--gar-fine-on"] },
   { name: "the forms in Projects and Reading", css: read("components/progress/progress.css"), on: ["--prg-sheet", "--prg-field"], ink: ["--prg-ink", "--prg-ink-2"] },
 ];
 

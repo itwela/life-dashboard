@@ -1,0 +1,153 @@
+/* The Garage: a workshop at night, the car on a polished floor, and a menu down the left that
+   goes deeper as he picks. By day the same shop has daylight in it and the menu is the day grey. */
+.os {
+  --gar-panel: #c3ccdb; --gar-head: #b2bccd; --gar-ink: #14171f; --gar-ink-2: #3c4250; --gar-rule: rgba(20, 23, 31, 0.16);
+  --gar-on: #14171f; --gar-on-ink: #f4f6fa; --gar-on-ink-2: #c3c9d6;
+  --gar-now: #8c1818; --gar-soon: #6d3e00; --gar-fine: #0b5527;
+  --gar-now-on: #ff9c94; --gar-soon-on: #ffc45c; --gar-fine-on: #6fe09a;
+  --gar-shop: #6a7079; --gar-track: rgba(20, 23, 31, 0.2);
+}
+.os[data-theme="night"] {
+  --gar-panel: #0c0f14; --gar-head: #151a21; --gar-ink: #f3f5f8; --gar-ink-2: #aeb6c3; --gar-rule: rgba(255, 255, 255, 0.11);
+  --gar-on: #f1f3f6; --gar-on-ink: #0b0d12; --gar-on-ink-2: #3f4653;
+  --gar-now: #ff8f86; --gar-soon: #ffbd4a; --gar-fine: #5fd48b;
+  --gar-now-on: #a01414; --gar-soon-on: #744300; --gar-fine-on: #0b5a2a;
+  --gar-shop: #0b0e12; --gar-track: rgba(255, 255, 255, 0.17);
+}
+.os[data-at="garage"] { --os-edge-top: var(--gar-panel); --os-edge-end: var(--gar-panel); }
+.os-phone .os-win[data-app="garage"] :is(.os-win-head, .os-homebar) { background: var(--gar-panel); }
+
+.gar { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--gar-shop); color: var(--gar-ink); font-size: 15px; }
+.gar button { font: inherit; }
+
+/* ── The stage ─────────────────────────────────────────────────────────────── */
+.gar-stage { position: absolute; inset: 0; background: radial-gradient(90% 70% at 62% 62%, color-mix(in srgb, var(--gar-shop) 70%, #8b97a6), var(--gar-shop)); }
+.gar-3d { position: absolute; inset: 0; transition: opacity 500ms ease-out; }
+.gar-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.gar-3d canvas:active { cursor: grabbing; }
+.gar-stage:not([data-state="ready"]) .gar-3d { opacity: 0; }
+.gar-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 12% 50%; }
+.gar-stage > p { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); width: max-content; max-width: 84%; margin: 0; padding: 8px 14px; border-radius: 8px; background: var(--gar-panel); font-size: 13.5px; text-align: center; }
+
+/* ── What it has cost, in the corner where the game keeps his money ────────── */
+.gar-hud { position: absolute; z-index: 2; top: 0; right: 0; padding: 12px 14px 26px 70px; text-align: right; pointer-events: none; background: radial-gradient(100% 100% at 100% 0, rgba(6, 8, 11, 0.78), rgba(6, 8, 11, 0.5) 45%, transparent 100%); }
+.gar-hud > span { display: flex; align-items: center; justify-content: flex-end; gap: 4px; pointer-events: auto; }
+.gar-hud .cash { font-size: 27px; line-height: 1.15; }
+.gar-hud .cash .money-dots { color: #fff; }
+.gar-hud .money-eye { color: #fff; }
+.gar-hud .money-eye svg { filter: drop-shadow(0 0 2px #000); }
+.gar-hud p, .gar-note { margin: 0; color: #fff; font-size: 12.5px; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+.gar-hud p { margin-right: 8px; }
+.gar-note { position: absolute; z-index: 2; right: 16px; font-size: 11.5px; }
+.gar-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── The menu ──────────────────────────────────────────────────────────────── */
+.gar-menu { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 0; background: var(--gar-panel); }
+.gar-menu > header { flex: none; padding: 15px 18px 13px; background: var(--gar-head); }
+.gar-menu h2 { margin: 0; font-family: var(--font-hud), sans-serif; font-weight: 700; font-size: 29px; line-height: 1; letter-spacing: 0.002em; text-wrap: balance; }
+.gar-menu > header p { margin: 6px 0 0; font-size: 13.5px; color: var(--gar-ink-2); font-variant-numeric: tabular-nums; }
+.gar-strip { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 18px; border-bottom: 1px solid var(--gar-rule); font-size: 13.5px; color: var(--gar-ink-2); }
+.gar-strip button { display: flex; align-items: center; gap: 5px; min-height: 40px; margin-left: -8px; padding: 0 10px 0 3px; border: 0; background: none; color: var(--gar-ink); font-weight: 500; }
+.gar-strip em { font-variant-numeric: tabular-nums; }
+.gar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.gar-rows > button { scroll-margin: 60px 0 8px; }
+.gar-rows { display: grid; grid-template-columns: minmax(0, 1fr); }
+.gar-rows > button { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 14px 7px 18px; border: 0; background: none; color: var(--gar-ink); text-align: left; }
+.gar-rows > button + button { border-top: 1px solid var(--gar-rule); }
+.gar-rows > button > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.gar-rows > button > span:has(svg) { display: flex; align-items: center; gap: 7px; }
+.gar-rows > button > em { flex: none; max-width: 58%; color: var(--gar-ink-2); font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.gar-rows > button > em small { display: block; margin-top: 1px; font-size: 12px; }
+.gar-rows > button > svg { flex: none; margin: 0 -4px 0 -4px; opacity: 0.55; }
+.gar-rows [data-state="now"] > em { color: var(--gar-now); font-weight: 600; }
+.gar-rows [data-state="soon"] > em { color: var(--gar-soon); font-weight: 600; }
+@media (hover: hover) { .gar-rows > button:hover:not([aria-current]) { background: color-mix(in srgb, var(--gar-ink) 9%, transparent); } }
+/* The lit one turns inside out, so there is never a doubt which it is. */
+.gar-rows > button[aria-current] { background: var(--gar-on); color: var(--gar-on-ink); border-top-color: var(--gar-on); }
+.gar-rows > button[aria-current] > em { color: var(--gar-on-ink-2); }
+.gar-rows [aria-current][data-state="now"] > em { color: var(--gar-now-on); }
+.gar-rows [aria-current][data-state="soon"] > em { color: var(--gar-soon-on); }
+.gar-rows > button:focus-visible { outline: 0; box-shadow: inset 3px 0 0 var(--os-focus); }
+.gar-swatch { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7), 0 0 0 2.5px rgba(0, 0, 0, 0.4); }
+.gar-about { flex: none; display: grid; gap: 3px; padding: 11px 18px 13px; border-top: 2px solid var(--gar-ink); font-size: 13.5px; line-height: 1.45; color: var(--gar-ink-2); overflow-wrap: anywhere; }
+.gar-about b { display: block; font-weight: 500; color: var(--gar-ink); }
+.gar-none { margin: 0; padding: 18px; font-size: 14.5px; line-height: 1.5; color: var(--gar-ink-2); }
+.gar-none p { margin: 0 0 14px; }
+.gar-own { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 18px; border-top: 1px solid var(--gar-rule); }
+.gar-own input { width: 46px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+
+.gar-facts { margin: 0; padding: 6px 18px 8px; font-size: 14px; }
+.gar-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; }
+.gar-facts dt { color: var(--gar-ink-2); }
+.gar-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.gar-facts > [data-long] { display: block; }
+.gar-facts > [data-long] dd { margin-top: 3px; text-align: left; line-height: 1.45; }
+.gar-vin { display: inline-flex; align-items: baseline; gap: 10px; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font-variant-numeric: tabular-nums; }
+.gar-vin em { color: var(--os-focus); font-size: 13px; }
+.os[data-theme="day"] .gar-vin em { color: #163f78; }
+
+/* ── The bars ──────────────────────────────────────────────────────────────── */
+.gar-foot { position: relative; z-index: 1; background: var(--gar-panel); }
+.gar-bars { display: grid; gap: 12px 22px; margin: 0; padding: 13px 18px 15px; list-style: none; }
+.gar-bars li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
+.gar-bars strong { font-size: 13.5px; font-weight: 500; }
+.gar-bars em { font-size: 12.5px; line-height: 1.35; color: var(--gar-ink-2); }
+/* Five blocks, like the game's. */
+.gar-bars i { --cut: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0) 0 / calc((100% + 3px) / 5) 100%; display: block; height: 8px; background: linear-gradient(90deg, var(--fill, var(--gar-ink)) calc(var(--left) * 100%), var(--gar-track) 0); -webkit-mask: var(--cut); mask: var(--cut); }
+.gar-bars [data-state="now"] i { --fill: var(--gar-now); --gar-track: color-mix(in srgb, var(--gar-now) 26%, transparent); }
+.gar-bars [data-state="soon"] i { --fill: var(--gar-soon); }
+.gar-bars [data-state="now"] em { color: var(--gar-now); }
+.gar-bars [data-state="soon"] em { color: var(--gar-soon); }
+/* Nothing to measure yet: an outline, never an empty bar that would read as worn out. */
+.gar-bars i[data-empty] { background: repeating-linear-gradient(115deg, var(--gar-track) 0 2px, transparent 2px 6px); -webkit-mask: none; mask: none; box-shadow: inset 0 0 0 1px var(--gar-track); }
+
+/* ── Laptop: the stage is the whole window, with the menu and the bars over it ── */
+@media (min-width: 1024px) {
+  .gar-top { display: contents; }
+  .gar-stage > img { left: clamp(316px, 25vw, 440px); width: calc(100% - clamp(316px, 25vw, 440px)); }
+  .gar { display: grid; grid-template: minmax(0, 1fr) auto / clamp(316px, 25vw, 440px) minmax(0, 1fr); }
+  .gar-menu { grid-area: 1 / 1 / -1; margin: 16px 0 16px 16px; border-radius: 6px; overflow: hidden; align-self: start; max-height: calc(100% - 32px); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
+  .gar-foot { grid-area: 2 / 2; margin: 0 16px 16px; border-radius: 6px; }
+  .gar-bars { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .gar-note { position: relative; right: auto; grid-area: 1 / 2; align-self: end; justify-self: end; margin: 0 18px 9px; }
+}
+@media (min-width: 1700px) { .gar { font-size: 16.5px; } .gar-menu h2 { font-size: 36px; } .gar-rows > button { min-height: 46px; } .gar-bars strong { font-size: 15px; } .gar-bars em, .gar-rows > button > em, .gar-about { font-size: 14.5px; } .gar-bars i { height: 10px; } }
+/* A short window: closer rows, so the whole menu still fits more often. */
+@media (min-width: 1024px) and (max-height: 980px) { .gar-rows > button { min-height: 35px; padding-block: 4px; } .gar-menu > header { padding-block: 11px 10px; } .gar-strip, .gar-strip button { min-height: 34px; } }
+
+/* ── Phone and tablet: the stage on top, the menu under it ─────────────────── */
+@media (max-width: 1023px) {
+  .gar { overflow-y: auto; overscroll-behavior: contain; }
+  /* The car stays in sight while the menu runs under it. */
+  .gar { --stage: clamp(150px, 36dvh, 460px); }
+  .gar-top { position: sticky; top: 0; z-index: 3; flex: none; height: var(--stage); overflow: hidden; background: var(--gar-shop); }
+  .gar-hud { padding: 6px 6px 24px 60px; }
+  .gar-hud .cash { font-size: 23px; }
+  .gar-note { bottom: 5px; right: 12px; }
+  .gar-menu { flex: none; }
+  .gar-menu > header { padding: 12px 18px; }
+  .gar-menu h2 { font-size: 25px; }
+  .gar-rows > button { scroll-margin-top: calc(var(--stage) + 54px); }
+  .gar-strip { position: sticky; top: var(--stage); z-index: 2; min-height: 46px; background: var(--gar-panel); }
+  .gar-strip button { min-height: 46px; }
+  .gar-scroll { overflow: visible; }
+  .gar-rows > button { min-height: 50px; }
+  .gar-foot { flex: 1 0 auto; border-top: 1px solid var(--gar-rule); }
+  .gar:not([data-level="root"]) .gar-foot .gar-bars { display: none; }
+  .gar-about { order: -1; border-top: 0; border-bottom: 1px solid var(--gar-rule); min-height: 66px; align-content: start; }
+  .gar-menu > header, .gar-strip { order: -2; }
+}
+@media (min-width: 640px) and (max-width: 1023px) { .gar-bars { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); } .gar[data-level="root"] .gar-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gar[data-level="root"] .gar-rows > button { border-top: 1px solid var(--gar-rule); } }
+
+/* ── Forms ─────────────────────────────────────────────────────────────────── */
+.gar-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; }
+.gar-check { display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: 14.5px; }
+.gar-check input { width: 19px; height: 19px; accent-color: var(--os-focus); }
+.gar-parts { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; border: 0; }
+.gar-parts legend { margin-bottom: 7px; }
+.gar-parts button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--os-card); color: var(--os-ink); box-shadow: inset 0 0 0 1px var(--os-line); font-size: 13.5px; }
+.gar-parts button[aria-pressed="true"] { background: var(--os-focus); color: var(--os-on-focus); box-shadow: none; }
+.gar-parts button[data-more] { background: none; }
+.gar-hint { margin: 0; font-size: 14px; line-height: 1.5; color: var(--os-ink-2); }
+.gar-error { margin: 0; font-size: 14px; color: var(--os-bad); }
+.gar-off { justify-self: start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--os-bad); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

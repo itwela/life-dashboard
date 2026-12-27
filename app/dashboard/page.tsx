@@ -7,6 +7,7 @@ import { SIGN_OUT_FAILED, useSignOut } from "../useSignOut";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { holidaysOf, photoOf } from "../../convex/holidays";
+import { dueNext } from "../../convex/garageLogic";
 import { bareTitle, isOpen, moneyOf, timeOf } from "../../convex/calendarLogic";
 import { ChevronRight, Moon, Sun } from "lucide-react";
 import SchoolSection from "./components/SchoolSection";
@@ -15,6 +16,9 @@ import { usePictures } from "./usePictures";
 import ReadingSection from "./components/ReadingSection";
 import WorkoutsSection from "./components/WorkoutsSection";
 import ProjectsSection from "./components/ProjectsSection";
+import GarageSection from "./components/GarageSection";
+import { BODIES } from "./components/garage/bodies";
+import { recordsOf } from "./components/garage/logic";
 import TodosSection from "./components/TodosSection";
 import RecordsSection from "./components/RecordsSection";
 import AvatarEditor from "./components/AvatarEditor";
@@ -164,6 +168,8 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const documents         = useQuery(api.dashboard.getDocuments)          ?? [];
   const savingsGoals      = goalsInOrder(useQuery(api.savingsGoals.getSavingsGoals) ?? []);
 
+  const garage            = useQuery(api.garage.getGarage);
+
   const allCalendarEvents = useQuery(api.dashboard.getCalendarEvents)     ?? [];
   const moneyRules        = useQuery(api.money.getRules)                  ?? [];
   const checkInBoard      = useQuery(api.memberData.getCheckInBoard, { today: dayKey });
@@ -291,6 +297,9 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
     ...events.map((e) => ({ id: e.id, app: "calendar" as AppId, title: e.name, detail: e.location ? `${e.time}, ${e.location}` : e.time })),
   ];
 
+  // What needs doing now, on any of his cars.
+  const carsDue = useMemo(() => (garage?.cars ?? []).reduce((n, car) => n + dueNext(recordsOf(garage!, car), dayKey).filter((w) => w.state === "now").length, 0), [garage, dayKey]);
+
   const minutes = now.getHours() * 60 + now.getMinutes();
   // With no end written down, it is taken to last an hour.
   const nextEvent = events.find((e) => e.start !== undefined && (e.end ?? e.start + 60) >= minutes);
@@ -337,6 +346,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       school: `${wguPct}%, ${activeCourseCount} active, ${completedCourseCount} done`,
       reading: `${booksReading} open, ${booksQueued} queued, ${booksRead} read`,
       projects: `${activeProjects} active, ${shippedProjects} shipped`,
+      garage: !garage?.cars.length ? "No car yet" : carsDue ? `${carsDue} due now` : garage.cars.length > 1 ? plural(garage.cars.length, "car") : garage.cars[0].name,
       records: `${documents.length} on file`,
       sayless: lastWords(sayLess.turns, money.shown) ?? "Tell it anything",
       reminders: reminders.length ? plural(reminders.length, "notification") : "Nothing waiting",
@@ -346,6 +356,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       reminders: reminders.length > 0,
       todos: overdue > 0,
       checkin: !!checkInBoard && !checkedInToday,
+      garage: carsDue > 0,
     },
   };
 
@@ -391,6 +402,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       {shownApp === "fitness"  && <WorkoutsSection now={now} today={dayKey} sessions={sessions} plan={workoutSchedule} missedDays={workoutMissedDays} checkedIn={checkedInWeek} openCheckIn={() => open("checkin")} logWorkout={logWorkout} addMissedDay={addMissedDay} removeMissedDay={removeMissedDay} />}
       {shownApp === "reading"  && <ReadingSection books={books} upsertBook={upsertBook} keepCover={keepCover} />}
       {shownApp === "projects" && <ProjectsSection projects={projects} upsertProject={upsertProject} deleteProject={deleteProject} now={now.getTime()} />}
+      {shownApp === "garage"   && <GarageSection garage={garage} today={dayKey} isDark={isDark} open={app === "garage"} say={(text, undo) => setToast({ key: Date.now(), app: "garage", name: "Garage", text, undo })} />}
       {shownApp === "todos"    && <TodosSection isDark={isDark} todos={todos} toggleTodo={toggleTodo} updateTodo={updateTodo} deleteTodo={deleteTodo} reorderTodos={reorderTodos} addTodo={addTodo} setTodoMeta={setTodoMeta} dayKey={dayKey} />}
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}
       {shownApp === "checkin"  && <CheckInView />}
@@ -431,6 +443,8 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
             Holiday photos, darkened and cropped: {HOLIDAY_PHOTOS.map(([name, by, page, licence], i) => <Fragment key={name}>{i > 0 && ", "}{name} by <a href={`https://commons.wikimedia.org/wiki/File:${page}`} target="_blank" rel="noopener noreferrer">{by}</a> (<a href={`https://creativecommons.org/licenses/by/${licence}/`} target="_blank" rel="noopener noreferrer">CC BY {licence}</a>)</Fragment>)}.
             The rest are in the public domain, from Rawpixel, StockSnap, the Smithsonian, the White House and US Customs and Border Protection.
             Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books.
+            The Garage&apos;s workshop is a photo by <a href="https://polyhaven.com/a/autoshop_01" target="_blank" rel="noopener noreferrer">Oliksiy Yakovlyev</a> from Poly Haven, in the public domain.
+            {BODIES.map(({ credit: c }) => c && <Fragment key={c.link}> Its car is &ldquo;<a href={c.link} target="_blank" rel="noopener noreferrer">{c.title}</a>&rdquo; by {c.by} (<a href={c.licenceLink} target="_blank" rel="noopener noreferrer">{c.licence}</a>), {c.changes}.</Fragment>)}
           </p>
         </div>
       )}
