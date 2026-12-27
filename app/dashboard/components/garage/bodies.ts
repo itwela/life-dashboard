@@ -32,7 +32,7 @@ export interface Spot {
   yaw: number;
   /** Degrees above level. */
   pitch: number;
-  /** How far off, for a look from inside the car. Otherwise far enough that `fit` fits. */
+  /** For a look from inside the car: no further off than this, even if `fit` then doesn't. */
   far?: number;
   /** Metres that have to fit across and up. */
   fit: [number, number];
@@ -51,6 +51,7 @@ export const SPOTS: Record<Place, Spot> = {
   odometer: { at: [0.45, 1.02, -0.38], yaw: -68, pitch: 15, fit: [1.7, 0.9] },
   "tires-front": WHEEL_FRONT,
   "tires-rear": WHEEL_REAR,
+  "lug-nuts": { ...WHEEL_FRONT, yaw: -76, pitch: 5, fit: [1.0, 0.72] },
   alignment: { at: [1.2, 0.45, 0], yaw: -8, pitch: 5, fit: [2.6, 1.3] },
   suspension: { ...WHEEL_FRONT, yaw: -38, pitch: 4, fit: [1.7, 0.95] },
   oil: BONNET,
@@ -81,15 +82,23 @@ export const BODIES: Body[] = [
   {
     id: "corolla-le-2014",
     name: "2014 Toyota Corolla LE",
-    file: "/garage/corolla-le-2014.glb",
-    still: { day: "/garage/corolla-day.webp", night: "/garage/corolla-night.webp" },
+    file: "/garage/corolla-2014-his.glb",
+    still: { day: "/garage/corolla-his-day.webp", night: "/garage/corolla-his-night.webp" },
     credit: {
       title: "2014 Toyota Corolla E180 EU (with interior)",
       by: "armoredwave",
       link: "https://sketchfab.com/3d-models/2014-toyota-corolla-e180-eu-with-interior-36f95efb0585464cae43a25a3b3392e8",
       licence: "CC BY 4.0",
       licenceLink: "https://creativecommons.org/licenses/by/4.0/",
-      changes: "changed here to the US LE's front, wheels and plates, and made lighter",
+      changes: "changed here to the US car's front, lamps, wheels, plates and inside, with his own car's wear, and made lighter",
+    },
+    spots: {
+      odometer: { at: [0.86, 0.945, -0.375], yaw: 180, pitch: 11, fit: [0.38, 0.24], far: 0.62 },
+      cabin: { at: [0.5, 0.84, 0], yaw: 180, pitch: 15, fit: [1.5, 0.95], far: 1.4 },
+      air: { at: [0.72, 0.75, 0.05], yaw: 180, pitch: 20, fit: [0.6, 0.42], far: 0.7 },
+      // It sits behind the glove box.
+      "cabin-filter": { at: [0.75, 0.76, 0.38], yaw: 192, pitch: 16, fit: [0.8, 0.5], far: 0.8 },
+      panels: { at: [-2.0, 0.76, -0.05], yaw: -160, pitch: 17, fit: [2.3, 1.05] },
     },
   },
   {

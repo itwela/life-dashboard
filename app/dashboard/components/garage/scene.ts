@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
+  ACESFilmicToneMapping, AdditiveBlending, BufferAttribute, CanvasTexture, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
   PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type MeshPhysicalMaterial, type Object3D, type Texture,
 } from "three";
@@ -34,6 +34,8 @@ export interface Shop {
   /** Puts a car on the floor in place of the last one, or none. */
   show(body: Body | null, paint: string): Promise<void>;
   paint(hex: string): void;
+  /** What the car's own odometer reads. Blank when nobody knows. */
+  miles(reading: string): void;
   look(spot: Spot, jump?: boolean): void;
   night(on: boolean): void;
   /** Pixels the page covers on each side, so the car stands in what is left. */
@@ -187,9 +189,8 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
 
   /** Far enough back that what the spot asks for fits in the part of the screen that is free. */
   function distance(s: Spot) {
-    if (s.far) return s.far;
     const wide = Math.max(80, w - edges.left - edges.right), tall = Math.max(80, h - edges.top - edges.bottom);
-    return Math.min(15, Math.max((s.fit[0] * h) / wide, (s.fit[1] * h) / tall) / (2 * Math.tan((FOV * Math.PI) / 360)));
+    return Math.min(s.far ?? 15, Math.max((s.fit[0] * h) / wide, (s.fit[1] * h) / tall) / (2 * Math.tan((FOV * Math.PI) / 360)));
   }
   function aim(jump = false) {
     if (!spot) return;
@@ -285,7 +286,44 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   }
 
   // ── The car ──
-  let car: Object3D | null = null, ready = false, coat: MeshPhysicalMaterial | null = null, asked = 0, colour = "";
+  let car: Object3D | null = null, ready = false, coat: MeshPhysicalMaterial | null = null, asked = 0, colour = "", reading = "";
+  /** The small green screen on the dash. A model without a part called "odometer" just doesn't have one. */
+  let screen: { picture: CanvasTexture; draw: () => void } | null = null;
+  function dashScreen(mesh: Mesh) {
+    // Its picture is laid on by where each corner is, since the model keeps no map for it.
+    const at = mesh.geometry.getAttribute("position"), uv = new Float32Array(at.count * 2);
+    mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox!;
+    for (let i = 0; i < at.count; i++) uv.set([(at.getZ(i) - min.z) / (max.z - min.z), (at.getY(i) - min.y) / (max.y - min.y)], i * 2);
+    mesh.geometry.setAttribute("uv", new BufferAttribute(uv, 2));
+    const face = document.createElement("canvas"), g = face.getContext("2d")!;
+    face.width = 368;
+    face.height = 148;
+    const picture = new CanvasTexture(face);
+    picture.colorSpace = SRGBColorSpace;
+    picture.anisotropy = 4;
+    const draw = () => {
+      g.fillStyle = "#97a67c";
+      g.fillRect(0, 0, 368, 148);
+      g.fillStyle = "#1a2114";
+      g.font = "600 26px ui-sans-serif, system-ui, sans-serif";
+      g.textAlign = "left";
+      g.fillText("ODO", 20, 40);
+      g.textAlign = "right";
+      g.fillText("miles", 348, 134);
+      g.font = "600 74px ui-monospace, Menlo, monospace";
+      g.fillText(reading || "------", 350, 104);
+      picture.needsUpdate = true;
+    };
+    draw();
+    const m = mesh.material as MeshPhysicalMaterial;
+    m.map = m.emissiveMap = picture;
+    m.color.set(0x333333);
+    m.emissive.set(0xffffff); // lit from behind, as the real one is
+    m.emissiveIntensity = 0.8;
+    m.needsUpdate = true;
+    return { picture, draw };
+  }
   const load = async (file: string) => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(file)).scene;
   function empty(o: Object3D) {
     o.traverse((m) => {
@@ -314,22 +352,23 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       const mine = ++asked;
       if (!body) {
         if (car) { scene.remove(car); empty(car); }
-        car = coat = null;
+        car = coat = screen = null;
         floorUniforms.car.value = 0;
         return wake();
       }
       const next = await load(body.file);
       if (shut || mine !== asked) return empty(next);
       together(next);
-      coat = null;
+      coat = screen = null;
       next.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const m = o.material as MeshPhysicalMaterial;
         if (m.name === "paint") coat = m;
+        if (m.name === "odometer") screen = dashScreen(o);
         if (m.transparent) m.forceSinglePass = true;
         // The floor only mirrors what is on the outside.
-        const inside = /^(inside|cloth|dash|steering)/.test(m.name);
-        if (inside) m.envMapIntensity = 0.28; // under a roof
+        const inside = /^(inside|cloth|dash|steering|odometer)/.test(m.name);
+        if (inside) m.envMapIntensity = m.name === "inside-dials" ? 0.35 : 0.75; // under a roof, and what is printed stays black
         else if (m.name !== "window") o.layers.enable(1);
       });
       if (car) { scene.remove(car); empty(car); }
@@ -346,6 +385,12 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       colour = hex;
       coat.color.set(hex);
       wake();
+    },
+    miles(next) {
+      if (next === reading) return;
+      reading = next;
+      screen?.draw();
+      if (screen) wake();
     },
     look(next, jump) { spot = next; zoom = 1; aim(jump); },
     night(on) {

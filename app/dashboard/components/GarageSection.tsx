@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useMutation, useQuery } from "convex/react";
 import { ChevronLeft, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { bars, carTitle, dueNext, isPart, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State } from "@/convex/garageLogic";
+import { bars, carTitle, dueNext, isAbout, isPart, partName, readings, sayDate, sayMiles, spent, wearOf, workOn, type PartId, type State } from "@/convex/garageLogic";
 import { Amount, Cash, MoneyEye, MoneyShown, OwnEye } from "@/components/money/Money";
 import { useIsLaptop, useShortcuts } from "../os/hooks";
 import { cardAmount, coverAmounts } from "./bank/logic";
@@ -245,7 +245,7 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
 
   return (
     <div className="gar" ref={root} data-inside={inside || undefined}>
-      <Stage shop={shop} body={body} paint={tried ?? car?.paint ?? NO_PAINT} spot={spot} night={isDark} open={open} ready={() => setStanding((n) => n + 1)} edges={edges} />
+      <Stage shop={shop} body={body} paint={tried ?? car?.paint ?? NO_PAINT} miles={now && !isAbout(now) ? String(now.miles) : ""} spot={spot} night={isDark} open={open} ready={() => setStanding((n) => n + 1)} edges={edges} />
       <div className="gar-shade" aria-hidden />
 
       <OwnEye id="garage">

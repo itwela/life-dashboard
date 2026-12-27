@@ -2,13 +2,17 @@
 sketchfab.com/3d-models/36f95efb0585464cae43a25a3b3392e8) toward the US 2014 Toyota Corolla LE, and makes it
 light enough for a phone. The download itself is not in this repository.
 
-  Blender -b --factory-startup --python-exit-code 1 -P scripts/garage/corolla.py -- source-model out.glb [shots-folder shop.hdr views]
+  node scripts/garage/dials.mjs chromium dials.png
+  Blender -b --factory-startup --python-exit-code 1 -P scripts/garage/corolla.py -- source-model dials.png out.glb [shots-folder shop.hdr views]
 
-Then:  node scripts/garage/shrink.mjs out.glb public/garage/corolla-le-2014.glb
+Then:  node scripts/garage/shrink.mjs out.glb public/garage/corolla-2014-his.glb
 
 What changes: a new front (lamps, slim upper grille, big lower grille, plain vents instead of fog lights),
 15 inch wheels with five-spoke covers, US plates, no reflectors or chrome bar behind, silver paint,
-and an inside with flat colours instead of 90 MB of pictures.
+the US tail lamps, and an inside like his: three round dials, the plain radio, three air knobs, the four-speed's
+gear plate, a black floor and grey seats, with one drawn picture (dials.mjs) instead of 90 MB of them.
+HIS adds what his own car has been through: the knock behind, the scraped bumper, the dent in the back door
+and the clouded headlamps. The shapes are drawn from his photos; nothing on it names him or the car.
 """
 import math
 import os
@@ -20,9 +24,10 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-SOURCE, OUT, *SHOTS = sys.argv[sys.argv.index("--") + 1:]
+SOURCE, DIALS, OUT, *SHOTS = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HIS = True
 import kit  # noqa: E402  (after the reset: it keeps hold of the scene)
 from kit import *  # noqa: E402,F403
 
@@ -47,19 +52,33 @@ for gone in ("Cube.002", "Cube.003", "wheels"):
     drop(src.pop(gone))
 
 MAT.update({
-    "cloth": material("cloth", (0.115, 0.112, 0.108), 0, 0.95),
-    "inside-dark": material("inside-dark", (0.020, 0.020, 0.022), 0, 0.7),
-    "inside-light": material("inside-light", (0.30, 0.29, 0.27), 0, 0.9),
+    # "inside" at the front of a name tells the page it is under a roof.
+    "inside-seat": material("inside-seat", (0.128, 0.147, 0.172), 0, 0.95),
+    "inside-seat-light": material("inside-seat-light", (0.290, 0.335, 0.385), 0, 0.95),
+    "inside-dark": material("inside-dark", (0.020, 0.021, 0.023), 0, 0.62),
+    "inside-floor": material("inside-floor", (0.008, 0.008, 0.009), 0, 1.0),
+    "inside-rim": material("inside-rim", (0.052, 0.048, 0.043), 0, 0.72),
+    "inside-gloss": material("inside-gloss", (0.006, 0.006, 0.007), 0, 0.10),
+    "inside-silver": material("inside-silver", (0.50, 0.52, 0.54), 0.75, 0.36),
+    "inside-light": material("inside-light", (0.36, 0.36, 0.345), 0, 0.92),
+    "inside-red": material("inside-red", (0.50, 0.012, 0.012), 0, 0.5),
     "window": material("window", (0.02, 0.025, 0.028), 0, 0.05),
+    "primer": material("primer", (0.36, 0.37, 0.37), 0, 0.85),
+    "odometer": material("odometer", (0.20, 0.23, 0.155), 0, 0.5),
 })
+if HIS:  # clouded and yellowed by the sun
+    for name, colour, metal, rough in (("lamp", (0.52, 0.49, 0.36), 0.25, 0.42), ("lamp-dark", (0.30, 0.275, 0.185), 0.2, 0.42)):
+        bpy.data.materials.remove(MAT[name])
+        MAT[name] = material(name, colour, metal, rough)
 w = next(n for n in MAT["window"].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs
 w["Alpha"].default_value = 0.42
 
 
-def pictured(name, file, rough):
+def pictured(name, file, rough, size=512):
     m = material(name, (1, 1, 1), 0, rough)
-    im = bpy.data.images.load(f"{SOURCE}/textures/{file}")
-    im.scale(512, 512)
+    im = bpy.data.images.load(file if "/" in file else f"{SOURCE}/textures/{file}")
+    if size:
+        im.scale(size, size)
     im.pack()
     t = m.node_tree.nodes.new("ShaderNodeTexImage")
     t.image = im
@@ -69,6 +88,7 @@ def pictured(name, file, rough):
 
 pictured("dash", "corollaE180_dashboard_material_Albedo.png", 0.6)
 pictured("steering", "CorollaE180_steering_wheel_Albedo.png", 0.6)
+pictured("inside-dials", DIALS, 0.16, None)
 
 
 def islands(bm):
@@ -143,7 +163,12 @@ def as_made(name):
     out = []
     for face in me.polygons:
         for l in face.loop_indices:
-            near = own.get(tuple(round(c, 4) for c in me.vertices[me.loops[l].vertex_index].co))
+            co = me.vertices[me.loops[l].vertex_index].co
+            was = PUSHED.get(tuple(round(c, 5) for c in co)) if name == "body" else None
+            if was is not None:
+                out.append(tuple(pushed_normal(was, face.normal)))
+                continue
+            near = own.get(tuple(round(c, 4) for c in co))
             if not near:
                 out.append(tuple(plain[l]))
                 continue
@@ -373,10 +398,153 @@ for isle in list(islands(body)):
 face_out(body)
 
 
+# ── Behind: the US lamps ─────────────────────────────────────────────────────
+# Seen from straight behind, as heights over the distance from the middle of the car. A red edge along the top,
+# clear glass under it that narrows toward the middle, red below, and a thin black seal all round.
+
+line = lambda *pts: (lambda y, p=np.array(sorted(pts), float): float(np.interp(y, p[:, 0], p[:, 1])))
+SEAM_BACK = 0.655  # where the lamp on the boot meets the one on the wing
+TOP = line((0.325, 0.876), (0.375, 0.892), (0.45, 0.916), (0.55, 0.941), (0.655, 0.962), (0.78, 0.974), (0.95, 0.978))
+LOW_EDGE = line((0.325, 0.868), (0.375, 0.872), (0.45, 0.862), (0.52, 0.838), (0.58, 0.808), (0.655, 0.768), (0.72, 0.778), (0.80, 0.796), (0.95, 0.830))
+GLASS_TOP = lambda y: TOP(y) - 0.019
+GLASS_LOW = line((0.375, 0.890), (0.43, 0.884), (0.54, 0.884), (0.655, 0.882), (0.656, 0.872), (0.80, 0.876), (0.95, 0.884))
+REAR = lambda c: c.x < -1.72 and 0.28 < abs(c.y) and 0.74 < c.z < 1.0
+
+
+def finer(bm, where, size):
+    """Splits what is there until no edge is longer than this."""
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if where(f.calc_center_median())])
+    for _ in range(7):
+        long = [e for e in bm.edges if e.calc_length() > size and any(where(f.calc_center_median()) for f in e.link_faces)]
+        if not long:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+
+
+def score(bm, where, curve, stops):
+    """Cuts the panels along a line, so a colour can end on it cleanly."""
+    for s in (1, -1):
+        for a, b in zip(stops, stops[1:]):
+            p, q = Vector((0, s * a, curve(a))), Vector((0, s * b, curve(b)))
+            no = Vector((1, 0, 0)).cross(q - p).normalized()
+            near = [f for f in bm.faces if where(f.calc_center_median()) and min(v.co.y * s for v in f.verts) < b and max(v.co.y * s for v in f.verts) > a]
+            bmesh.ops.bisect_plane(bm, geom=near + list({e for f in near for e in f.edges}) + list({v for f in near for v in f.verts}), plane_co=p, plane_no=no, dist=2e-4)
+
+
+STOPS = [0.32, 0.345, 0.37, 0.41, 0.45, 0.485, 0.52, 0.55, 0.58, 0.615, 0.655, 0.69, 0.72, 0.76, 0.80, 0.87, 0.95]
+SEAL = 0.0065
+for shape in (TOP, lambda y: TOP(y) - SEAL, GLASS_TOP, GLASS_LOW, LOW_EDGE, lambda y: LOW_EDGE(y) + SEAL):
+    score(body, REAR, shape, STOPS)
+
+
+def lamp_kind(c):
+    y = abs(c.y)
+    if y < 0.33 or c.z > TOP(y) or c.z < LOW_EDGE(y):
+        return "paint"
+    if c.z > TOP(y) - SEAL or c.z < LOW_EDGE(y) + SEAL:
+        return "trim"
+    return "clear" if GLASS_LOW(y) < c.z < GLASS_TOP(y) else "red"
+
+
+# ── What his has been through ────────────────────────────────────────────────
+
+BUMPER = lambda c: c.x < -1.95 and 0.42 < c.z < 0.80 and abs(c.y) < 0.86
+BOOT = lambda c: c.x < -1.80 and 0.80 <= c.z < 1.12 and -0.56 < c.y < 0.30
+DOOR = lambda c: -0.85 < c.x < -0.24 and c.y > 0.70 and 0.36 < c.z < 0.82
+
+
+def noise(p, size, seed=0):
+    from mathutils import noise as n
+    return n.noise(Vector((p.x / size + seed, p.y / size, p.z / size)))
+
+
+def knocks(p):
+    """How far each point is pushed in, in metres."""
+    y, z, d = p.y, p.z, 0.0
+    if DOOR(p):
+        d += 0.020 * bump(p.x, -0.46, 0.15) * bump(z, 0.60, 0.085)
+        return Vector((0, -d, 0))
+    if p.x > -1.80:
+        return Vector()
+    # The boot: one hollow beside the badge, with a hard crease under it.
+    r = math.hypot((y + 0.235) / 0.155, (z - 0.985) / 0.062)
+    d += 0.046 * math.exp(-r ** 3)
+    d += 0.012 * bump(y, -0.06, 0.10) * bump(z, 0.925, 0.020)
+    d += 0.018 * bump(y, -0.16, 0.10) * bump(z, 0.890, 0.013)
+    # The bumper: its shelf crushed in from the left to past the middle, and two buckles below.
+    across = 1 / (1 + math.exp((abs(y - 0.06) - 0.47) / 0.055))
+    d += 0.050 * across * bump(z, 0.628, 0.032) * (1 + 0.55 * noise(p, 0.10))
+    d += 0.030 * bump(y, 0.02, 0.055) * bump(z, 0.545, 0.045) + 0.020 * bump(y, -0.27, 0.07) * bump(z, 0.550, 0.045) + 0.018 * bump(y, 0.42, 0.06) * bump(z, 0.560, 0.050)
+    d -= 0.014 * bump(y, 0.21, 0.075) * bump(z, 0.540, 0.045) + 0.012 * bump(y, -0.13, 0.065) * bump(z, 0.540, 0.045)
+    return Vector((d, 0, -0.35 * d if 0.57 < z < 0.70 else 0))
+
+
+def bare(c):
+    """Where the paint has come off, down to the grey under it."""
+    if c.x > -1.95 or not 0.50 < c.z < 0.76:
+        return False
+    rough = noise(c, 0.055, 3) + 0.55 * noise(c, 0.021, 9)
+    shelf = bump(c.y, 0.10, 0.36) * bump(c.z, 0.612, 0.020)
+    corner = 1.05 * bump(c.y, 0.60, 0.060) * bump(c.z, 0.640, 0.036)
+    low = 0.95 * bump(c.y, 0.40, 0.13) * bump(c.z, 0.572, 0.012)
+    chip = 0.9 * bump(c.y, 0.78, 0.022) * bump(c.z, 0.700, 0.012)
+    return max(shelf, corner, low, chip) + 0.50 * rough > 0.60
+
+
+PUSHED = {}  # where each point of the damaged panels ended up: where it was
+if HIS:
+    skin = src["body"].data
+    skin.calc_loop_triangles()
+    corner = [n.vector.copy() for n in skin.corner_normals]
+    skin_tris = [(tuple(t.vertices), tuple(t.loops)) for t in skin.loop_triangles]
+    skin_tree = BVHTree.FromPolygons([v.co.copy() for v in skin.vertices], [t[0] for t in skin_tris])
+    skin_at = [v.co.copy() for v in skin.vertices]
+    finer(body, BUMPER, 0.020)
+    finer(body, lambda c: c.x < -1.95 and 0.54 < c.z < 0.69 and -0.45 < c.y < 0.72, 0.011)
+    finer(body, BOOT, 0.026)
+    finer(body, DOOR, 0.060)
+    for v in body.verts:
+        if BUMPER(v.co) or BOOT(v.co) or DOOR(v.co):
+            was = v.co.copy()
+            v.co += knocks(was)
+            PUSHED[tuple(round(c, 5) for c in v.co)] = was
+
+
+def pushed_normal(p, facing):
+    """The panel's own smooth shading at p, turned by the dent. Cutting it finer would leave it faceted."""
+    best = None
+    for at, _, i, _ in skin_tree.find_nearest_range(p, 0.004) or [skin_tree.find_nearest(p)]:
+        vs, ls = skin_tris[i]
+        a, b, c = (skin_at[k] for k in vs)
+        flat = (b - a).cross(c - a)
+        if flat.length < 1e-12:
+            continue
+        s = np.linalg.lstsq(np.array([[*a, 1], [*b, 1], [*c, 1]]).T, np.array([*at, 1]), rcond=None)[0]
+        n = sum((corner[l] * float(k) for l, k in zip(ls, s)), Vector())
+        fit = abs(flat.normalized().dot(facing)) - (at - p).length * 60
+        if n.length > 1e-6 and (best is None or fit > best[0]):
+            best = fit, n.normalized()
+    if best is None:
+        return facing
+    n = best[1] if best[1].dot(facing) > 0 else -best[1]
+    here, e = knocks(p), 0.003
+    turn = np.eye(3)
+    for k in range(3):
+        step = Vector([e * (j == k) for j in range(3)])
+        turn[:, k] += np.array((knocks(p + step) - knocks(p - step)) / (2 * e))
+    out = Vector(np.linalg.solve(turn.T, np.array(n))).normalized() if abs(np.linalg.det(turn)) > 0.1 else n
+    return out if out.dot(facing) > 0 else facing
+
+
 def body_kind(slot, f):
     c = f.calc_center_median()
+    if REAR(c) and slot in ("Material.005", "Material.003", "main_paint.001", "main_paint", "klosz") and f.normal.x < 0.35:
+        return lamp_kind(c)
     if slot in ("main_paint.001", "main_paint", "Material.005") and c.x < -2.0 and all((c - Vector(co)).dot(Vector(no)) < 0 for co, no in VALANCE):
         return "trim"
+    if HIS and slot == "main_paint.001" and bare(c):
+        return "primer"
     if slot == "main_paint.001":
         return "paint"
     if slot == "main_paint":
@@ -396,25 +564,209 @@ save("windows", bm, sl, lambda slot, f: "window")
 shade(src["windows"], 60)
 as_made("windows")
 
-# ── Inside: plain colours, and far fewer triangles. It is seen through tinted glass. ──
+# ── Inside ───────────────────────────────────────────────────────────────────
+# The model's dashboard is the European one: two dials, a screen, automatic air and a start button. Those come
+# off, and his go where they were. Pieces are found by the box they sit in: from and to, in x, y and z.
 
-INSIDE = {"leather": "inside-dark", "seat_fabric": "cloth", "dark_plastic_grainy": "inside-dark", "main_paint": "inside-dark", "Material.019": "red", "M_dashboard": "dash", "M_dashboard.001": "under", "M_Steering_wheel": "steering",
-          "screen": "glass", "smal_screen": "glass", "fabric_high": "cloth", "car_plastic_grainy_gray": "inside-light", "miror": "chrome", "klosz": "lamp", "carpet.002": "cloth", "belts": "inside-dark"}
-for name, ratio in (("dashboard", 0.22), ("dashboard.001", 0.34), ("furniture", 0.24), ("interior1", 0.20), ("interior_front", 0.16), ("steering_wheel", 0.42)):
+INSIDE = {"leather": "inside-seat", "seat_fabric": "inside-seat", "dark_plastic_grainy": "inside-dark", "main_paint": "inside-silver", "Material.019": "inside-red", "M_dashboard": "dash", "M_dashboard.001": "inside-dark",
+          "M_Steering_wheel": "steering", "screen": "inside-gloss", "smal_screen": "inside-gloss", "fabric_high": "inside-light", "car_plastic_grainy_gray": "inside-light", "miror": "chrome", "klosz": "lamp",
+          "carpet.002": "inside-floor", "carpet": "inside-floor", "belts": "inside-dark", "Material.016": "inside-dark", "Material.020": "inside-dark", "Material.021": "inside-dark", "Material.026": "inside-dark"}
+HUB = Vector((0.60, 0.38, 0.89))  # the middle of the steering wheel
+
+
+def within(lo, hi, box):
+    return all(lo[i] >= box[i] - 0.004 and hi[i] <= box[i + 3] + 0.004 for i in range(3))
+
+
+OFF = {
+    "dashboard": [(0.835, 0.20, 0.85, 0.90, 0.55, 1.02), (0.49, -0.07, 0.53, 0.66, 0.05, 0.545)],  # dials; old gear plate
+    "dashboard.001": [(0.70, -0.24, 0.78, 0.735, 0.08, 0.89), (0.73, 0.15, 0.77, 0.75, 0.22, 0.84), (0.74, -0.35, 0.93, 0.76, -0.25, 0.98),
+                      (0.715, -0.19, 0.655, 0.745, 0.08, 0.725), (0.45, -0.08, 0.53, 0.66, 0.07, 0.55), (0.34, -0.07, 0.53, 0.40, 0.01, 0.55), (0.71, 0.07, 0.80, 0.75, 0.13, 0.86)],
+}
+TO = {  # what a piece is made of, when its own material doesn't say
+    "dashboard": [((0.60, -0.03, 0.61, 0.68, 0.02, 0.70), "inside-dark")],
+    "dashboard.001": [((0.72, -0.385, 0.765, 0.775, 0.182, 0.935), "inside-gloss"), ((0.73, -0.35, 0.63, 0.845, 0.135, 0.765), "inside-dark")],
+    "furniture": [((-0.17, -0.10, 0.52, 0.16, 0.10, 0.71), "inside-dark"), ((-1.13, 0.66, 0.63, 0.27, 0.80, 0.75), "inside-dark"), ((-1.13, -0.80, 0.63, 0.27, -0.66, 0.75), "inside-dark"),
+                  ((-0.48, -0.67, 0.22, 0.93, 0.67, 0.31), "inside-floor")],
+    "interior1": [((-1.25, 0.66, 0.915, -0.41, 0.76, 1.02), "inside-silver"), ((-1.25, -0.76, 0.915, -0.41, -0.66, 1.02), "inside-silver"), ((-0.14, 0.69, 0.915, 0.53, 0.77, 0.95), "inside-silver"), ((-0.14, -0.77, 0.915, 0.53, -0.69, 0.95), "inside-silver"),
+                  ((-0.66, 0.66, 0.60, 0.63, 0.80, 0.975), "inside-dark"), ((-0.66, -0.80, 0.60, 0.63, -0.66, 0.975), "inside-dark"), ((-0.33, -0.81, 0.93, 0.05, 0.81, 1.39), "inside-light")],
+}
+# The pale part of each seat: the cushion, and the lower two thirds of the back.
+PALE = [(-0.18, 0.17, 0.39, 0.45, 0.58, 0.58), (-0.18, -0.58, 0.39, 0.45, -0.17, 0.58), (-0.34, 0.23, 0.50, -0.05, 0.54, 1.07), (-0.34, -0.54, 0.50, -0.05, -0.23, 1.07)]
+KEEP = {"dashboard": 0.6, "dashboard.001": 0.6, "furniture": 0.42, "interior1": 0.30, "interior_front": 0.42, "steering_wheel": 0.62}
+
+rays = []  # what the new pieces are laid against, before anything is taken off
+for name in KEEP:
+    me = src[name].data
+    k = len(rays) and sum(len(v) for v, _ in rays)
+    rays.append(([v.co.copy() for v in me.vertices], [tuple(i + k for i in p.vertices) for p in me.polygons]))
+felt = BVHTree.FromPolygons([v for vs, _ in rays for v in vs], [f for _, fs in rays for f in fs])
+
+for name, ratio in KEEP.items():
     bm, sl = load(name)
+    if name == "furniture":
+        for co, no in (((-0.2, 0, 0.900), (0.25, 0, 1)), ((-1.1, 0, 0.900), (0.25, 0, 1))):
+            near = [f for f in bm.faces if abs(f.calc_center_median().x - co[0]) < 0.2 and 0.6 < f.calc_center_median().z < 1.1]
+            bmesh.ops.bisect_plane(bm, geom=near + list({e for f in near for e in f.edges}) + list({v for f in near for v in f.verts}), plane_co=co, plane_no=no)
+    said, gone = {}, []
+    for isle in list(islands(bm)):
+        lo, hi = box_of(isle)
+        if any(within(lo, hi, b) for b in OFF.get(name, [])):
+            gone += isle
+            continue
+        kind = next((k for b, k in TO.get(name, []) if within(lo, hi, b)), None)
+        pale = name == "furniture" and any(within(lo, hi, b) for b in PALE)
+        for f in isle:
+            c = f.calc_center_median()
+            if kind:
+                said[f] = kind
+            elif pale and c.z < 0.900 - 0.25 * (c.x + 0.2) or name == "furniture" and sl[f.material_index] == "seat_fabric" and c.x < -0.42 and c.z < 0.900 - 0.25 * (c.x + 1.1):
+                said[f] = "inside-seat-light"
+            elif name == "steering_wheel" and len(isle) > 1500 and sl[f.material_index] == "M_Steering_wheel" and (c - HUB).length > 0.158:
+                said[f] = "inside-rim"
+            elif name == "steering_wheel" and sl[f.material_index] == "main_paint" and hi[2] - lo[2] < 0.06:
+                said[f] = "chrome"  # the badge
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    save(name, bm, sl, lambda slot, f: INSIDE.get(slot, "inside-dark"))
+    # Cut along the seams between two cloths, or making it lighter would pull them crooked.
+    seam = [e for e in bm.edges if len(e.link_faces) == 2 and said.get(e.link_faces[0]) != said.get(e.link_faces[1])]
+    said = {f.index: k for f, k in said.items() if f.is_valid} if not bm.faces.index_update() else {}
+    bmesh.ops.split_edges(bm, edges=seam)
+    save(name, bm, sl, lambda slot, f: said.get(f.index) or INSIDE.get(slot, "inside-dark"))
     fewer(src[name], ratio)
     shade(src[name], 45)
 drop(src.pop("dashboard.002"))
 
+PICTURE = (1440, 960)
+
+
+def laid(name, corners, px, mat="inside-dials", lift=0.003, look=Vector((1, 0, 0)), most=0.6):
+    """A flat piece laid on what is there. corners: from and to across, then up, as he sees it. px: its part of the drawing."""
+    (u0, u1), (v0, v1) = corners
+    down = abs(look.z) > 0.5
+    hits = []
+    for u in np.linspace(u0, u1, 9):
+        for v in np.linspace(v0, v1, 7):
+            at = Vector((v, u, 1.0)) if down else Vector((0.45, u, v))
+            hit, *_ = felt.ray_cast(at, look, most)
+            if hit:
+                hits.append(hit)
+    h = np.array(hits)
+    # A plane through what was hit, moved out to the nearest of it.
+    if down:
+        fit = np.linalg.lstsq(np.c_[h[:, 0], h[:, 1], np.ones(len(h))], h[:, 2], rcond=None)[0]
+        rest = np.percentile(h[:, 2] - h @ np.array([fit[0], fit[1], 0]), 90) + lift
+        spot = lambda u, v: (v, u, fit[0] * v + fit[1] * u + rest)
+    else:
+        fit = np.linalg.lstsq(np.c_[h[:, 1], h[:, 2], np.ones(len(h))], h[:, 0], rcond=None)[0]
+        rest = np.percentile(h[:, 0] - h @ np.array([0, fit[0], fit[1]]), 10) - lift
+        spot = lambda u, v: (fit[0] * u + fit[1] * v + rest, u, v)
+    print("@@ laid", name, len(h), np.round(fit, 3), round(float(rest), 3))
+    return flat_piece(name, [spot(u0, v0), spot(u1, v0), spot(u1, v1), spot(u0, v1)], px, mat)
+
+
+def flat_piece(name, four, px, mat="inside-dials"):
+    ob = put(name, four, [(0, 1, 2, 3)], mat)
+    x, y, w, h = px or (0, 0, *PICTURE)
+    uv = ob.data.uv_layers.new(name="UVMap")
+    for loop, (a, b) in zip(uv.data, ((0, 1), (1, 1), (1, 0), (0, 0))):
+        loop.uv = ((x + a * w) / PICTURE[0], 1 - (y + b * h) / PICTURE[1])
+    return ob
+
+
+def ring(name, centre, across, up, r, thick, mat, n=40):
+    """A round hoop facing the driver."""
+    c, a, b = Vector(centre), Vector(across).normalized(), Vector(up).normalized()
+    out = a.cross(b)
+    v, f, k = [], [], 6
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        d = a * math.cos(t) + b * math.sin(t)
+        v += [c + d * (r + thick * math.cos(s)) + out * thick * math.sin(s) for s in np.linspace(0, 2 * math.pi, k, endpoint=False)]
+        f += [(i * k + j, i * k + (j + 1) % k, (i + 1) % n * k + (j + 1) % k, (i + 1) % n * k + j) for j in range(k)]
+    ob = put(name, v, f, mat)
+    outward(ob)
+    shade(ob, 80)
+    return ob
+
+
+def drum(name, centre, across, up, r, deep, px, side="inside-silver"):
+    """A round knob with a drawn face."""
+    c, a, b = Vector(centre), Vector(across).normalized(), Vector(up).normalized()
+    out, n = a.cross(b), 28
+    rim = [a * math.cos(2 * math.pi * i / n) + b * math.sin(2 * math.pi * i / n) for i in range(n)]
+    wall = put(name, [c + d * r * 1.06 for d in rim] + [c + d * r + out * deep for d in rim], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], side)
+    shade(wall, 60)
+    if out.dot(wall.data.polygons[0].normal) < -0.9:
+        wall.data.flip_normals()
+    face = put(name, [c + d * r + out * deep for d in rim], [tuple(range(n))], "inside-dials")
+    if face.data.polygons[0].normal.dot(out) < 0:
+        face.data.flip_normals()
+    x, y, w, h = px
+    uv = face.data.uv_layers.new(name="UVMap")
+    for loop in face.data.loops:
+        d = rim[loop.vertex_index]
+        uv.data[loop.index].uv = ((x + w * (0.5 + 0.5 * d.dot(a))) / PICTURE[0], 1 - (y + h * (0.5 - 0.5 * d.dot(b))) / PICTURE[1])
+    return [wall, face]
+
+
+# He looks forward, so across, left to right, is toward -y.
+RIGHT = Vector((0, -1, 0))
+within_dash = []
+UP = Vector((0.28, 0, 1)).normalized()  # the dials lean back this much
+MID = Vector((0.862, 0.375, 0.946))
+wide, tall = 0.345, 0.345 * 480 / 1080
+dial = lambda px, py, out=0.0: MID + RIGHT * (px / 1080 - 0.5) * wide + UP * (0.5 - py / 480) * tall + RIGHT.cross(UP) * out
+within_dash.append(flat_piece("dials", [dial(0, 480), dial(1080, 480), dial(1080, 0), dial(0, 0)], (0, 0, 1080, 480)))
+for px, py, r, out in ((236, 262, 150, 0.003), (846, 300, 150, 0.003), (540, 236, 214, 0.006)):
+    within_dash.append(ring("hoop", dial(px, py, out), RIGHT, UP, r / 1080 * wide, 0.0028, "chrome"))
+# The page writes his mileage on this one.
+odometer = flat_piece("odometer", [dial(486, 402, 0.002), dial(656, 402, 0.002), dial(656, 334, 0.002), dial(486, 334, 0.002)], None, "odometer")
+within_dash.append(odometer)
+within_dash.append(laid("radio", ((0.165, -0.262), (0.776, 0.926)), (0, 490, 1080, 400)))
+within_dash.append(laid("gate", ((0.040, -0.058), (0.488, 0.640)), (1110, 0, 300, 440), look=Vector((0, 0, -1))))
+within_dash.append(laid("clock", ((0.000, -0.098), (0.952, 0.994)), (1110, 450, 300, 130), lift=0.002))
+for y, px in ((0.047, (1100, 590, 176, 176)), (-0.053, (1100, 775, 176, 176)), (-0.153, (1282, 775, 158.4, 158.4))):
+    hit, no, *_ = felt.ray_cast(Vector((0.45, y, 0.69)), Vector((1, 0, 0)), 0.6)
+    lean = Vector((0.30, 0, 1)).normalized()
+    within_dash += drum("knob", Vector((hit.x + 0.010, y, 0.690)), RIGHT, lean, 0.034, 0.026, px)
+
 # ── Plates and wheels ────────────────────────────────────────────────────────
 
-bits.append(bar("plate", [((-2.225, y, 0.800), (1, 0, 0), (0.10, 0, 1)) for y in (-0.152, 0.152)], 0.004, 0.076, "plate"))
+bits.append(bar("plate", [((-2.238, y, 0.800), (1, 0, 0), (0.10, 0, 1)) for y in (-0.152, 0.152)], 0.004, 0.076, "plate"))
 shade(bits[-1], 20)
+
+# The name on the left of the boot and the lock on its right, laid on the panel.
+tail = BVHTree.FromObject(src["body"], bpy.context.evaluated_depsgraph_get())
+
+
+def behind(y, z):
+    hit, no, *_ = tail.ray_cast(Vector((-3, y, z)), Vector((1, 0, 0)), 2)
+    return hit, no
+
+
+curve = bpy.data.curves.new("name", "FONT")
+curve.body, curve.size, curve.extrude, curve.align_x, curve.align_y = "COROLLA", 0.034, 0.0015, "CENTER", "CENTER"
+curve.resolution_u, curve.space_character = 2, 1.12
+text = bpy.data.objects.new("name", curve)
+flat = bpy.data.meshes.new_from_object(text)
+wide_as = max(v.co.x for v in flat.vertices) - min(v.co.x for v in flat.vertices)
+badge = []
+# One flat plane through the panel there, so the letters stand straight.
+feel = np.array([behind(y, z)[0] for y in np.linspace(0.32, 0.48, 7) for z in np.linspace(0.785, 0.815, 4)])
+lean = np.linalg.lstsq(np.c_[feel[:, 1], feel[:, 2], np.ones(len(feel))], feel[:, 0], rcond=None)[0]
+for v in flat.vertices:
+    y, z = 0.40 - v.co.x * 0.165 / wide_as, 0.800 + v.co.y
+    badge.append((lean[0] * y + lean[1] * z + lean[2] - 0.003 - v.co.z, y, z))
+bits.append(put("name", badge, [tuple(f.vertices) for f in flat.polygons], "chrome"))
+at, no = behind(-0.326, 0.822)
+no = no if no.x < 0 else -no
+side = Vector((0, -1, 0))
+bits.append(ring("lock", at + no * 0.001, side, no.cross(side), 0.012, 0.0035, "chrome", 24))
+bits.append(ring("lock", at + no * 0.001, side, no.cross(side), 0.004, 0.0035, "trim", 16))
 on_axles(wheel(), AXLE, 0.795, 1.025)
 
-car = join([o for o in [*src.values(), *new.parts, *bits] if len(o.data.polygons)])
+car = join([o for o in [*src.values(), *new.parts, *bits, *within_dash] if len(o.data.polygons)])
 car.name = "car"
 bpy.context.view_layer.update()
 size = verts_of(car)

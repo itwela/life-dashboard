@@ -23,6 +23,7 @@ export type AreaId = (typeof AREAS)[number]["id"];
 export const PARTS = [
   { id: "tires-front", area: "tires", name: "Front tires" },
   { id: "tires-rear", area: "tires", name: "Rear tires" },
+  { id: "lug-nuts", area: "tires", name: "Lug nut check" },
   { id: "alignment", area: "tires", name: "Alignment and rotation" },
   { id: "suspension", area: "tires", name: "Suspension and steering" },
   { id: "oil", area: "oil", name: "Engine oil and oil filter" },

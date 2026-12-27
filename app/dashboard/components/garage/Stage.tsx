@@ -9,6 +9,8 @@ interface Props {
   shop: RefObject<Shop | null>;
   body: Body | null;
   paint: string;
+  /** What its odometer reads, or nothing. */
+  miles: string;
   spot: Spot;
   night: boolean;
   /** The Garage is on the screen. When it isn't, the 3D is closed and gives everything back. */
@@ -22,7 +24,7 @@ interface Props {
 /** How long the window takes to slide away. The car stays in it until then. */
 const SLIDE_MS = 700;
 
-export default function Stage({ shop, body, paint, spot, night, open, ready, edges }: Props) {
+export default function Stage({ shop, body, paint, miles, spot, night, open, ready, edges }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "still">("loading");
   const [running, setRunning] = useState(open);
@@ -34,8 +36,8 @@ export default function Stage({ shop, body, paint, spot, night, open, ready, edg
   }, [open]);
 
   // three.js is only fetched here, the first time the Garage opens.
-  const now = useRef({ body, paint, spot, night, edges, ready });
-  now.current = { body, paint, spot, night, edges, ready };
+  const now = useRef({ body, paint, miles, spot, night, edges, ready });
+  now.current = { body, paint, miles, spot, night, edges, ready };
   useEffect(() => {
     if (!running) return;
     let gone = false;
@@ -47,6 +49,7 @@ export default function Stage({ shop, body, paint, spot, night, open, ready, edg
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, small = matchMedia("(max-width: 1023px)").matches;
       const made = (shop.current = openShop(host.current, { night: it.night, calm, small, lost: fail }));
       made.room(it.edges);
+      made.miles(it.miles);
       made.look(it.spot, true);
       made.pause(document.hidden);
       if (it.body) made.show(it.body, it.paint).then(() => { if (!gone) { setState("ready"); now.current.ready(); } }, fail);
@@ -71,6 +74,7 @@ export default function Stage({ shop, body, paint, spot, night, open, ready, edg
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useEffect(() => shop.current?.paint(paint), [paint, shop]);
+  useEffect(() => shop.current?.miles(miles), [miles, shop]);
   useEffect(() => shop.current?.night(night), [night, shop]);
   useEffect(() => shop.current?.look(spot), [spot, shop]);
   const { left, right, top, bottom } = edges;
