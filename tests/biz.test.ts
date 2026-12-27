@@ -5,7 +5,7 @@ import { api } from "../convex/_generated/api";
 import { bestBuyer, codeOf, milesApart, payUpTo, phoneSums, sayFar, standing } from "../convex/bizLogic";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
-import { bend, cardSpot, findTowns, fit, hold, inCountry, money, onScreen, placeOn, readLines, readPrices, SHEET, writeLines, writePrices } from "../app/dashboard/components/business/logic";
+import { bend, besideHome, cardSpot, findTowns, fit, hold, inCountry, money, onScreen, placeOn, readLines, readPrices, SHEET, writeLines, writePrices } from "../app/dashboard/components/business/logic";
 
 // Every name, place and price here is made up.
 const PRICES = [{ item: "Robot 9", excellent: 300, good: 240, fair: 160, broken: 40 }, { item: "Robot 8", good: 100 }];
@@ -200,4 +200,13 @@ describe("what is saved", () => {
     expect(await t.mutation(api.dashboard.saveDocument, { title: "Same", storageId: second })).toMatchObject({ ok: false });
     expect((await t.query(api.biz.getAll, {})).papers.length).toBe(1);
   });
+});
+
+test("somebody in the same town as home stands beside its arrow, clear of the others", () => {
+  const all = [...Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, at: DAYTON })), { id: "far", at: { lng: -74, lat: 40.7 } }];
+  const moved = besideHome(all, DAYTON), at = [...moved.values()];
+  expect(moved.has("far")).toBe(false);
+  expect(at).toHaveLength(7);
+  for (const [i, a] of at.entries()) { expect(Math.hypot(...a)).toBeGreaterThan(1.2); for (const b of at.slice(i + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(1); }
+  expect(besideHome(all, null).size).toBe(0);
 });

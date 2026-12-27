@@ -11,7 +11,7 @@ import { Amount, MoneyEye } from "@/components/money/Money";
 import { useIsLaptop, useShortcuts } from "../os/hooks";
 import BizMap, { MiniMap, type Aim, type MapHandle, type Pin } from "./business/BizMap";
 import { BusinessForm, FactForm, MoveForm, PaperForm, PersonForm, PhoneForm, type Say } from "./business/forms";
-import { along, bend, cardSpot, dollars, homeOf, inCountry, SCREENS, shortDay, spotOf, type All, type Box, type Business, type Fact, type Paper, type Person, type Phone, type Screen } from "./business/logic";
+import { along, bend, besideHome, cardSpot, dollars, homeOf, inCountry, SCREENS, shortDay, spotOf, type All, type Box, type Business, type Fact, type Paper, type Person, type Phone, type Screen } from "./business/logic";
 
 interface Props {
   all: All | undefined;
@@ -194,9 +194,10 @@ export default function BusinessSection({ all, today, open, say, leave, generate
     const [x, y] = off(), size = edge(".biz-pin", "width", 40);
     const box = { left: edge(".biz-menu", "right", x) - x + 20, top: edge(".biz-top", "bottom", y) - y + 20, right: aim.width - 28, bottom: edge(".biz-hints", "top", y + aim.height) - y - 14 };
     const around = ([px, py]: readonly [number, number], r: number): Box => ({ left: px - r, top: py - r, right: px + r, bottom: py + r });
-    const busy = pins.map((p) => ({ box: around(aim.put(p.at), size * 0.75), costs: p.id === person?._id ? 40 : 10 }));
+    const beside = besideHome(pins, home);
+    const busy = pins.map((p) => ({ box: around(aim.put(p.at).map((n, i) => n + (beside.get(p.id)?.[i] ?? 0) * size) as [number, number], size * 0.75), costs: p.id === person?._id ? 40 : 10 }));
     if (home) busy.push({ box: around(aim.put(home), size * 0.9), costs: 20 });
-    if (home && to) { const [a, b] = [aim.put(home), aim.put(to)], c = bend(a, b); for (let i = 1; i < 24; i++) busy.push({ box: around(along(a, c, b, i / 24), 8), costs: 2 }); }
+    if (home && to && !beside.has(person!._id)) { const [a, b] = [aim.put(home), aim.put(to)], c = bend(a, b); for (let i = 1; i < 24; i++) busy.push({ box: around(along(a, c, b, i / 24), 8), costs: 2 }); }
     const mini = root.current?.querySelector(".biz-mini")?.getBoundingClientRect();
     if (mini) busy.push({ box: { left: mini.left - x - 12, top: mini.top - y - 12, right: mini.right - x, bottom: mini.bottom - y + 12 }, costs: 30 });
     const [left, top] = cardSpot({ width: el.offsetWidth, height: el.offsetHeight }, box, flip ? [box.left + (box.right - box.left) * 0.26, box.top] : [box.right - el.offsetWidth, box.top + (box.bottom - box.top) * 0.4], busy);
@@ -414,7 +415,7 @@ export default function BusinessSection({ all, today, open, say, leave, generate
           </nav>
           <div className="biz-body">
             <div className="biz-stage" data-rock={rock || undefined}>
-              {(laptop || !behind) && !rock && <BizMap sheet={sheet} home={home} pins={pins} picked={to && !behind ? person!._id : null} caption={flip ? far ?? undefined : to?.place.split(",")[0]} focus={focus} free={free} quiet={behind} onPick={(id) => pick(id)} onAim={onAim} handle={map} />}
+              {(laptop || !behind) && !rock && <BizMap sheet={sheet} home={home} pins={pins} picked={to && !behind ? person!._id : null} caption={flip ? far ?? undefined : to?.place === home?.place ? undefined : to?.place.split(",")[0]} focus={focus} free={free} quiet={behind} onPick={(id) => pick(id)} onAim={onAim} handle={map} />}
               {!behind && laptop && <MiniMap world={sheet === "world"} pins={allSpots} toggle={() => setWorld((w) => !w)} />}
               {!behind && !laptop && (
                 <div className="biz-zoom">

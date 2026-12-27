@@ -91,6 +91,7 @@
 .biz-pin:hover > b { transform: scale(1.12); }
 .biz .biz-pin:focus-visible { outline: 0; } .biz-pin:focus-visible > b { outline: calc(3 * var(--u)) solid var(--biz-white); outline-offset: calc(3 * var(--u)); }
 .biz-pin[data-on] { z-index: 2; }
+.biz-route[hidden] { display: none; }
 .biz-ring { z-index: 1; width: 0; height: 0; }
 .biz-ring > b { position: absolute; left: calc(-31 * var(--u)); top: calc(-31 * var(--u)); width: calc(62 * var(--u)); height: calc(62 * var(--u)); border: calc(3 * var(--u)) solid var(--biz-white); border-radius: 50%; }
 .biz-ring > i, .biz-sign > i { position: absolute; white-space: nowrap; font-style: normal; border-radius: calc(5 * var(--u)); background: rgba(18, 16, 34, 0.82); padding: calc(2 * var(--u)) calc(7 * var(--u)); }

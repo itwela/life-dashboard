@@ -1,6 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { GRADES, type Price, type Spot } from "@/convex/bizLogic";
+import { GRADES, milesApart, type Price, type Spot } from "@/convex/bizLogic";
 
 export type All = FunctionReturnType<typeof api.biz.getAll>;
 export type Business = All["businesses"][number];
@@ -81,6 +81,13 @@ export function bend([ax, ay]: Pt, [bx, by]: Pt): Pt {
 export function along(a: Pt, c: Pt, b: Pt, t: number): Pt {
   const u = 1 - t;
   return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
+}
+
+/** Everybody in the same town as home stands round its arrow, not on it. How far each one moves, in pins. The left is for the town's name. */
+const ROUND = [-45, 45, 0, 90, -90, 135, -135];
+export function besideHome(pins: { id: string; at: Spot }[], home: Spot | null): Map<string, Pt> {
+  const near = pins.filter((p) => home && milesApart(p.at, home) < 5);
+  return new Map(near.map((p, i) => { const turn = (ROUND[i % ROUND.length] * Math.PI) / 180, far = 1.35 + Math.floor(i / ROUND.length); return [p.id, [Math.cos(turn) * far, Math.sin(turn) * far]]; }));
 }
 
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

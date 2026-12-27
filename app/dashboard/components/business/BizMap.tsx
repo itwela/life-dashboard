@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Spot } from "@/convex/bizLogic";
-import { along, bend, fit, hold, onScreen, placeOn, SIGNS, townOf, type At, type Box, type Pt, type Sheet, type View } from "./logic";
+import { along, bend, besideHome, fit, hold, onScreen, placeOn, SIGNS, townOf, type At, type Box, type Pt, type Sheet, type View } from "./logic";
 
 export interface Pin { id: string; code: string; name: string; at: At; live: boolean }
 /** The view it is heading for: where a place will be on the screen, and how big the screen is. */
@@ -113,7 +113,7 @@ export default function BizMap({ sheet, home, pins, picked, caption, focus, free
       const move = (id: string, [x, y]: Pt) => { const n = spots.current.get(id); if (n) n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; };
       const a = home && put(home), size = spots.current.get(pins[0]?.id ?? "")?.offsetWidth ?? 0;
       // Pins on top of each other step apart. The one picked stays where it is.
-      const at = pins.map((p) => ({ p, x: put(p.at)[0], y: put(p.at)[1] }));
+      const beside = besideHome(pins, home), at = pins.map((p) => { const [x, y] = put(p.at), [dx, dy] = beside.get(p.id) ?? [0, 0]; return { p, x: x + dx * size, y: y + dy * size }; });
       for (let round = 0; round < 6; round++) for (const [i, m] of at.entries()) for (const n of at.slice(i + 1)) {
         const [dx, dy] = [n.x - m.x || 0.01, n.y - m.y || 0.01], far = Math.hypot(dx, dy), by = size + 2 - far;
         if (by <= 0) continue;
@@ -122,9 +122,10 @@ export default function BizMap({ sheet, home, pins, picked, caption, focus, free
       }
       for (const m of at) move(m.p.id, [m.x, m.y]);
       if (a) { move("home", a); move("home-name", a); }
-      if (to) move("ring", put(to.at));
+      const picked = at.find((m) => m.p === to), line = !!a && !!to && !beside.has(to.id);
+      if (picked) move("ring", [picked.x, picked.y]);
       const busy = [...at.map((m): Pt => [m.x, m.y]), ...(a ? [a, [a[0] - size * 1.2, a[1]] as Pt] : [])];
-      if (a && to) { const b = put(to.at), c = bend(a, b); for (let i = 1; i < 16; i++) busy.push(along(a, c, b, i / 16)); }
+      if (line) { const b = put(to.at), c = bend(a, b); for (let i = 1; i < 16; i++) busy.push(along(a, c, b, i / 16)); }
       // A town whose name would end up half under something isn't named.
       const mine = el.getBoundingClientRect(), covers = [...(el.closest(".biz")?.querySelectorAll(".biz-top, .biz-menu, .biz-who, .biz-mini, .biz-hints, .biz-zoom") ?? [])].map((n) => n.getBoundingClientRect());
       const clear = ([x, y]: Pt) => covers.every((r) => x + mine.left + size * 1.5 < r.left || x + mine.left - size * 1.5 > r.right || y + mine.top + size * 0.5 < r.top || y + mine.top - size * 0.5 > r.bottom);
@@ -137,8 +138,8 @@ export default function BizMap({ sheet, home, pins, picked, caption, focus, free
         if (show) { move(`sign ${name}`, p); busy.push(p); }
       }
       const svg = route.current!;
-      svg.toggleAttribute("hidden", !a || !to);
-      if (!a || !to) return;
+      svg.toggleAttribute("hidden", !line);
+      if (!line) return;
       const b = put(to.at), c = bend(a, b);
       // It draws itself: as much of the curve as `drawn` says, from home on.
       const points = Array.from({ length: 41 }, (_, i) => along(a, c, b, (i / 40) * s.drawn).map((n) => n.toFixed(1)).join(" ")).join("L");
