@@ -251,3 +251,8 @@ test("an estimate adds up what has one, and says how many don't", () => {
   const plans = [{ part: "oil", costLow: 10, costHigh: 20 }, { part: "recalls", costLow: 0 }, { part: "lights" }];
   expect(estimate(plans, ["oil", "recalls", "lights", "belt"])).toEqual({ low: 10, high: 20, priced: 2, unpriced: 2 });
 });
+
+test("the fluids bar shows the worst of them, by name", () => {
+  const plans = [{ part: "coolant", flaggedOn: "2030-01-02" }, { part: "transmission", atMiles: 900_000 }];
+  expect(bars(records({ plans }), TODAY).find((b) => b.name === "Fluids")).toMatchObject({ part: "coolant", state: "now", says: expect.stringMatching(/^Coolant: /) });
+});

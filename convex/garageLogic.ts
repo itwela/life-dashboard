@@ -32,7 +32,7 @@ export const PARTS = [
   { id: "leaks", area: "engine", name: "Leaks and axle boots" },
   { id: "cabin-filter", area: "filters", name: "Cabin air filter" },
   { id: "engine-filter", area: "filters", name: "Engine air filter" },
-  { id: "fluids", area: "fluids", name: "All fluids", covers: ["coolant", "transmission", "brake-fluid"] },
+  { id: "fluids", area: "fluids", name: "All fluids together", covers: ["coolant", "transmission", "brake-fluid"] },
   { id: "coolant", area: "fluids", name: "Coolant" },
   { id: "transmission", area: "fluids", name: "Transmission fluid" },
   { id: "brake-fluid", area: "fluids", name: "Brake fluid" },
@@ -219,13 +219,17 @@ export function dueNext<W extends Work>(records: Records<W>, today: string): Wea
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || Number(b.part === "recalls") - Number(a.part === "recalls") || (a.left ?? 1) - (b.left ?? 1));
 }
 
-/** The bars on the shop's wall. Filters share one: the worse of the two. */
+/** The bars on the shop's wall. Filters share one, and so do fluids: the worst of them. */
 export function bars<W extends Work>(records: Records<W>, today: string): (Wear<W> & { name: string })[] {
   const of = (part: PartId, name: string) => ({ ...wearOf(records, part, today), name });
-  const filters = [of("cabin-filter", "Filters"), of("engine-filter", "Filters")].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.left ?? 1) - (b.left ?? 1));
-  const both = filters.every((f) => f.state === filters[0].state && f.says === filters[0].says);
-  const one = { ...filters[0], says: both || filters[0].state === "none" ? filters[0].says : `${filters[0].part === "cabin-filter" ? "Cabin" : "Engine"}: ${filters[0].says}` };
-  return [of("oil", "Oil life"), of("tires-front", "Front tires"), of("tires-rear", "Rear tires"), one, of("fluids", "Fluids")];
+  const worst = (name: string, parts: [PartId, string][]) => {
+    const all = parts.map(([part, short]) => ({ ...of(part, name), short })).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.left ?? 1) - (b.left ?? 1));
+    const { short, ...first } = all[0], same = all.every((w) => w.state === first.state && w.says === first.says);
+    return same || first.state === "none" ? first : { ...first, says: `${short}: ${first.says}` };
+  };
+  return [of("oil", "Oil life"), of("tires-front", "Front tires"), of("tires-rear", "Rear tires"),
+    worst("Filters", [["cabin-filter", "Cabin"], ["engine-filter", "Engine"]]),
+    worst("Fluids", [["fluids", "All"], ["coolant", "Coolant"], ["transmission", "Transmission"], ["brake-fluid", "Brake fluid"]])];
 }
 
 // ── The car itself ───────────────────────────────────────────────────────────
