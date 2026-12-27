@@ -8,6 +8,7 @@ import { daysBetween, fromDayKey, toDayKey } from "./memberLogic";
 export const AREAS = [
   { id: "tires", name: "Tires" },
   { id: "oil", name: "Oil" },
+  { id: "engine", name: "Engine" },
   { id: "filters", name: "Filters" },
   { id: "fluids", name: "Fluids" },
   { id: "brakes", name: "Brakes" },
@@ -23,7 +24,11 @@ export const PARTS = [
   { id: "tires-front", area: "tires", name: "Front tires" },
   { id: "tires-rear", area: "tires", name: "Rear tires" },
   { id: "alignment", area: "tires", name: "Alignment and rotation" },
+  { id: "suspension", area: "tires", name: "Suspension and steering" },
   { id: "oil", area: "oil", name: "Engine oil and oil filter" },
+  { id: "spark-plugs", area: "engine", name: "Spark plugs" },
+  { id: "belt", area: "engine", name: "Drive belt and water pump" },
+  { id: "leaks", area: "engine", name: "Leaks and axle boots" },
   { id: "cabin-filter", area: "filters", name: "Cabin air filter" },
   { id: "engine-filter", area: "filters", name: "Engine air filter" },
   { id: "fluids", area: "fluids", name: "All fluids", covers: ["coolant", "transmission", "brake-fluid"] },
@@ -40,6 +45,7 @@ export const PARTS = [
   { id: "cabin", area: "inside", name: "Seats and cabin" },
   { id: "air", area: "inside", name: "Heat and air" },
   { id: "inspection", area: "checks", name: "Emissions and inspection" },
+  { id: "recalls", area: "checks", name: "Recalls" },
   { id: "other", area: "checks", name: "Anything else" },
 ] as const satisfies readonly { id: string; area: AreaId; name: string; covers?: readonly string[] }[];
 export type PartId = (typeof PARTS)[number]["id"];
@@ -197,7 +203,8 @@ const ORDER: Record<State, number> = { now: 0, soon: 1, fine: 2, open: 3, none: 
 export function dueNext<W extends Work>(records: Records<W>, today: string): Wear<W>[] {
   return PARTS.map((p) => wearOf(records, p.id, today))
     .filter((w) => w.state === "now" || w.state === "soon" || w.state === "fine")
-    .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.left ?? 1) - (b.left ?? 1));
+    // A recall is about safety, so among things equally due it goes first.
+    .sort((a, b) => ORDER[a.state] - ORDER[b.state] || Number(b.part === "recalls") - Number(a.part === "recalls") || (a.left ?? 1) - (b.left ?? 1));
 }
 
 /** The bars on the shop's wall. Filters share one: the worse of the two. */

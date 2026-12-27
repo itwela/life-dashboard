@@ -20,8 +20,8 @@ export type Section = PartId | "due" | "log" | "miles" | "paint" | "car" | "cars
 
 /** The tabs along the top and what is under each. Every part is in exactly one of them. */
 export const TABS: { name: string; rows: Section[] }[] = [
-  { name: "Service", rows: ["due", "oil", "engine-filter", "cabin-filter", "fluids", "coolant", "transmission", "brake-fluid", "brakes-front", "brakes-rear", "battery", "alternator", "inspection", "other"] },
-  { name: "Wheels", rows: ["tires-front", "tires-rear", "alignment"] },
+  { name: "Service", rows: ["due", "oil", "engine-filter", "cabin-filter", "fluids", "coolant", "transmission", "brake-fluid", "brakes-front", "brakes-rear", "battery", "alternator", "spark-plugs", "belt", "leaks", "inspection", "recalls", "other"] },
+  { name: "Wheels", rows: ["tires-front", "tires-rear", "alignment", "suspension"] },
   { name: "Bodywork", rows: ["paint", "panels", "glass", "lights"] },
   { name: "Interior", rows: ["cabin", "air"] },
   { name: "History", rows: ["log", "miles"] },

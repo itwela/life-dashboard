@@ -52,7 +52,11 @@ export const SPOTS: Record<Place, Spot> = {
   "tires-front": WHEEL_FRONT,
   "tires-rear": WHEEL_REAR,
   alignment: { at: [1.2, 0.45, 0], yaw: -8, pitch: 5, fit: [2.6, 1.3] },
+  suspension: { ...WHEEL_FRONT, yaw: -38, pitch: 4, fit: [1.7, 0.95] },
   oil: BONNET,
+  "spark-plugs": { ...BONNET, yaw: 0, pitch: 44 },
+  belt: { at: [1.6, 0.78, 0.3], yaw: 44, pitch: 34, fit: [2.0, 1.0] },
+  leaks: { at: [1.4, 0.3, 0], yaw: -30, pitch: 3, fit: [2.6, 1.2] },
   "engine-filter": { ...BONNET, yaw: -48, pitch: 31 },
   "cabin-filter": { at: [0.75, 1.08, 0.25], yaw: 24, pitch: 22, fit: [1.9, 1.0] },
   fluids: { ...BONNET, yaw: 32 },
@@ -69,6 +73,7 @@ export const SPOTS: Record<Place, Spot> = {
   cabin: { at: [0.62, 0.93, -0.12], yaw: 172, pitch: 13, fit: [1.4, 0.8], far: 1.0 },
   air: { at: [0.7, 0.9, 0.05], yaw: 186, pitch: 12, fit: [1.4, 0.8], far: 0.85 },
   inspection: { at: [-1.9, 0.6, -0.2], yaw: -156, pitch: 9, fit: [2.4, 1.2] },
+  recalls: { at: [0.2, 0.9, 0], yaw: -70, pitch: 14, fit: [3.2, 1.4] },
   other: { at: [0, 0.66, 0], yaw: -118, pitch: 12, fit: [4.7, 1.9] },
 };
 

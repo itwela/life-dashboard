@@ -2,6 +2,8 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
+import { TABS } from "../app/dashboard/components/garage/logic";
+import { SPOTS } from "../app/dashboard/components/garage/bodies";
 import { addMonths, bars, carTitle, clash, cleanVin, dueNext, PARTS, sayDays, sayMiles, spent, wearOf, workOn, type Records } from "../convex/garageLogic";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
@@ -228,4 +230,19 @@ describe("saving", () => {
     const g = await me.query(api.garage.getGarage, {});
     expect([g.cars.length, g.work.length, g.miles.length, g.plans.length]).toEqual([1, 1, 1, 1]);
   });
+});
+
+describe("every part has a place", () => {
+  test("is under exactly one tab, and the camera knows where to look", () => {
+    const rows = TABS.flatMap((t) => t.rows);
+    for (const p of PARTS) {
+      expect(rows.filter((r) => r === p.id)).toHaveLength(1);
+      expect(SPOTS[p.id]).toBeDefined();
+    }
+  });
+});
+
+test("a recall goes above everything else that is due", () => {
+  const plans = [{ part: "oil", flaggedOn: "2030-01-02" }, { part: "cabin-filter", flaggedOn: "2030-04-02" }, { part: "recalls", flaggedOn: "2030-04-03" }];
+  expect(dueNext(records({ plans }), TODAY)[0].part).toBe("recalls");
 });
