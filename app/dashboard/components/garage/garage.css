@@ -25,9 +25,9 @@
 .gar-3d canvas:active { cursor: grabbing; }
 .gar-stage:not([data-state="ready"]) .gar-3d { opacity: 0; }
 .gar-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 12% 50%; }
-.gar-stage > p { position: absolute; z-index: 1; left: 50%; top: 46%; transform: translateX(-50%); width: max-content; max-width: 84%; padding: 8px 14px; background: rgba(var(--gar-night), 0.92); font-size: 14px; text-align: center; }
+.gar-stage > p { position: absolute; z-index: 1; left: 50%; top: 13%; transform: translateX(-50%); width: max-content; max-width: 84%; padding: 8px 14px; background: rgba(var(--gar-night), 0.92); font-size: 14px; text-align: center; }
 .gar-shade { position: absolute; inset: 0; pointer-events: none; background:
-  linear-gradient(90deg, rgba(var(--gar-night), 0.93), rgba(var(--gar-night), 0.74) 11%, rgba(var(--gar-night), 0.36) 25%, transparent 40%),
+  linear-gradient(90deg, rgba(var(--gar-night), 0.93), rgba(var(--gar-night), 0.82) calc(200 * var(--u)), rgba(var(--gar-night), 0.6) calc(420 * var(--u)), transparent calc(680 * var(--u))),
   linear-gradient(0deg, rgba(var(--gar-night), 0.86), rgba(var(--gar-night), 0.4) 9%, transparent 24%),
   radial-gradient(calc(330 * var(--u)) calc(120 * var(--u)) at 100% 0, rgba(var(--gar-night), 0.85), transparent),
   linear-gradient(180deg, rgba(var(--gar-night), 0.55), transparent 17%); }
@@ -67,7 +67,8 @@
 .gar-rows > button { position: relative; display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(52 * var(--u)); padding: 0 calc(14 * var(--u)); font-family: var(--font-ui), sans-serif; font-weight: 400; text-transform: none; letter-spacing: 0; outline-offset: -2px; }
 .gar-rows > button::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.2) 45%, transparent); }
 .gar-rows > button > span { flex: 1; min-width: 0; }
-.gar-rows > button > em { flex: none; color: var(--gar-grey); font-size: 0.72em; }
+.gar-rows > button > em { flex: none; color: #dcdae6; font-size: 0.74em; }
+.gar-rows > button:not([aria-current]) { text-shadow: 0 0 5px rgb(var(--gar-night)), 0 1px 3px rgb(var(--gar-night)); }
 .gar-rows > button:hover { background: linear-gradient(90deg, rgba(255, 255, 255, 0.13), transparent); }
 .gar-rows > button[aria-current] { background: linear-gradient(90deg, #fff 52%, rgba(255, 255, 255, 0.72) 74%, rgba(255, 255, 255, 0.22)); color: var(--gar-dark); }
 .gar-rows > button[aria-current]::after { background: rgba(255, 255, 255, 0.5); }
@@ -105,7 +106,7 @@
 .gar-card { position: absolute; right: var(--edge); bottom: calc(74 * var(--u)); width: calc(348 * var(--u)); font-size: calc(20 * var(--u)); }
 .gar-dots { display: flex; align-items: center; justify-content: flex-end; margin-bottom: calc(4 * var(--u)); }
 .gar-dots > button:not(.gar-key) { display: grid; place-items: center; width: 20px; height: 28px; }
-.gar-dots > button:not(.gar-key)::before { content: ""; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.gar-dots > button:not(.gar-key)::before { content: ""; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, 0.55); box-shadow: 0 0 0 2px rgba(23, 21, 31, 0.6); }
 .gar-dots > button[aria-pressed="true"]::before { width: calc(12 * var(--u)); height: calc(12 * var(--u)); background: #fff; }
 .gar-dots > .gar-key { margin-left: 8px; border-radius: 50%; font-size: 0.86em; }
 .gar .gar-name { position: relative; display: grid; gap: 2px; width: 100%; min-height: calc(60 * var(--u)); align-content: center; padding: calc(8 * var(--u)) calc(11 * var(--u)); background: var(--gar-card); }
@@ -174,6 +175,8 @@
   .gar-says > p { font-size: 14.5px; line-height: 1.35; }
   .gar-says > .gar-go { display: block; flex: none; }
   .gar-card { inset: auto 0 0; z-index: 2; width: auto; font-size: 19px; }
+  .gar-stage > img { height: 54%; object-position: 58% 50%; }
+  .gar-stage[data-state="still"] > p { top: 118px; }
   .gar-dots { position: absolute; right: 12px; bottom: 0; height: 54px; margin: 0; z-index: 1; pointer-events: none; }
   .gar-dots > .gar-key { display: none; }
   .gar .gar-name { min-height: 54px; padding: 6px 90px 6px 16px; order: 9; }

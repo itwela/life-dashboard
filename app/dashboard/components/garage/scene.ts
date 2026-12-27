@@ -31,7 +31,8 @@ const LIGHT = {
 const still = (v: { value: number; to: number; speed: number }) => Math.abs(v.to - v.value) < 4e-4 && Math.abs(v.speed) < 2e-3;
 
 export interface Shop {
-  show(body: Body, paint: string): Promise<void>;
+  /** Puts a car on the floor in place of the last one, or none. */
+  show(body: Body | null, paint: string): Promise<void>;
   paint(hex: string): void;
   look(spot: Spot, jump?: boolean): void;
   night(on: boolean): void;
@@ -173,6 +174,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     pmrem.dispose();
     halo.visible = true;
     floorUniforms.plain.value = 0;
+    floorUniforms.car.value = car ? 1 : 0;
     flat.glow.color.setRGB(0.92, 0.98, 1.04).multiplyScalar(light.lamps);
     if (car) car.visible = was!;
   }
@@ -310,6 +312,12 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   const shop: Shop = {
     async show(body, paint) {
       const mine = ++asked;
+      if (!body) {
+        if (car) { scene.remove(car); empty(car); }
+        car = coat = null;
+        floorUniforms.car.value = 0;
+        return wake();
+      }
       const next = await load(body.file);
       if (shut || mine !== asked) return empty(next);
       together(next);

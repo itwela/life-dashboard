@@ -443,7 +443,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
             Holiday photos, darkened and cropped: {HOLIDAY_PHOTOS.map(([name, by, page, licence], i) => <Fragment key={name}>{i > 0 && ", "}{name} by <a href={`https://commons.wikimedia.org/wiki/File:${page}`} target="_blank" rel="noopener noreferrer">{by}</a> (<a href={`https://creativecommons.org/licenses/by/${licence}/`} target="_blank" rel="noopener noreferrer">CC BY {licence}</a>)</Fragment>)}.
             The rest are in the public domain, from Rawpixel, StockSnap, the Smithsonian, the White House and US Customs and Border Protection.
             Class icons from <a href="https://phosphoricons.com" target="_blank" rel="noopener noreferrer">Phosphor Icons</a>, and book covers from <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer">Open Library</a> and Apple Books.
-            The Garage&apos;s workshop is a photo by <a href="https://polyhaven.com/a/autoshop_01" target="_blank" rel="noopener noreferrer">Oliksiy Yakovlyev</a> from Poly Haven, in the public domain.
+            The street outside the Garage is a photo by <a href="https://polyhaven.com/a/wide_street_02" target="_blank" rel="noopener noreferrer">Sergej Majboroda</a> from Poly Haven, in the public domain.
             {BODIES.map(({ credit: c }) => c && <Fragment key={c.link}> Its car is &ldquo;<a href={c.link} target="_blank" rel="noopener noreferrer">{c.title}</a>&rdquo; by {c.by} (<a href={c.licenceLink} target="_blank" rel="noopener noreferrer">{c.licence}</a>), {c.changes}.</Fragment>)}
           </p>
         </div>

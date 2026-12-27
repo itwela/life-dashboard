@@ -67,7 +67,7 @@ export default function Stage({ shop, body, paint, spot, night, open, ready, edg
   useEffect(() => {
     if (first.current === id) return;
     first.current = id;
-    if (body) shop.current?.show(body, now.current.paint).then(() => { setState("ready"); now.current.ready(); }, () => setState("still"));
+    shop.current?.show(body, now.current.paint).then(() => { setState("ready"); now.current.ready(); }, () => setState("still"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useEffect(() => shop.current?.paint(paint), [paint, shop]);
