@@ -81,7 +81,7 @@ export const SPOTS: Record<Place, Spot> = {
 export const BODIES: Body[] = [
   {
     id: "corolla-le-2014",
-    name: "2014 Toyota Corolla LE",
+    name: "2014 Toyota Corolla L",
     file: "/garage/corolla-2014-his.glb",
     still: { day: "/garage/corolla-his-day.webp", night: "/garage/corolla-his-night.webp" },
     credit: {
