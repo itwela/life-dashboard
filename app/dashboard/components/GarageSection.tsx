@@ -251,7 +251,9 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
   };
 
   const shown = page ?? (isLaptop ? 1 : 0);
-  const cost = spent(records.work), close = () => setDialog(null);
+  const cost = spent(records.work), toCome = estimate(records.plans, pressed);
+  const toLog = () => { setTab(TABS.findIndex((t) => t.rows.includes("log"))); enter("log"); };
+  const close = () => setDialog(null);
   const first = due.find((w) => pressing(w.state));
 
   return (
@@ -284,7 +286,17 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
           )}
         </header>
 
-        {car && <div className="gar-cash" title={cost.unpriced ? `What the logged work cost, ${cost.unpriced} without a price` : "What the logged work cost"}>{cost.priced > 0 && <Cash><Amount>{cardAmount(cost.total)}</Amount></Cash>}<MoneyEye of="what the car has cost" /></div>}
+        {car && (
+          <div className="gar-cash">
+            {cost.priced > 0 && (
+              <button type="button" onClick={toLog} aria-label="Spent so far. Open the work log" title={cost.unpriced ? `${cost.unpriced} logged without a price, so it was more than this` : "Open the work log"}>
+                <span>Spent so far</span><Cash><Amount>{cardAmount(cost.total)}</Amount></Cash>
+              </button>
+            )}
+            <MoneyEye of="what the car has cost" />
+            {toCome.priced > 0 && <p>Due now or soon <b>{capital(guessOf(pressed))}</b></p>}
+          </div>
+        )}
 
         {garage === undefined ? <p className="gar-none">Looking up your cars</p> : !car ? (
           <div className="gar-none"><p>No car in here yet.</p><button type="button" className="gar-go" onClick={() => setDialog({ is: "car" })}>Add your car</button></div>
