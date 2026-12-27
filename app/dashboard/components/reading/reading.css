@@ -11,11 +11,13 @@
 .jk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.22) 1.6%, rgba(0, 0, 0, 0.17) 3.6%, transparent 7%), linear-gradient(115deg, rgba(255, 255, 255, 0.13), transparent 42%); }
 
 /* ── Held up ───────────────────────────────────────────────────────────────── */
-.hb { --thick: 13cqmin; container-type: size; flex: 1 1 15em; min-height: 11em; max-height: 34em; display: grid; place-items: center; perspective: 1500px; touch-action: pan-y; cursor: grab; user-select: none; }
+.hb { --thick: 13cqmin; container-type: size; flex: 1 1 15em; min-height: 11em; max-height: 34em; display: grid; place-items: center; perspective: 1500px; touch-action: pan-y; cursor: grab; user-select: none; animation: hb-in 260ms ease-out; }
 .hb[data-held] { cursor: grabbing; }
 .hb-book { position: relative; height: min(88cqh, 120cqw); aspect-ratio: 2 / 3; transform-style: preserve-3d; transform: rotateX(4deg) rotateY(var(--turn)); transition: transform 760ms var(--os-ease); animation: hb-up 420ms var(--os-ease); }
 .hb[data-held] .hb-book { transition: none; }
-@keyframes hb-up { from { opacity: 0; transform: translateY(5%) rotateX(4deg) rotateY(-14deg); } }
+/* It fades on the box around it: fading the book itself flattens it, and the spine only jumped in once that ended. */
+@keyframes hb-up { from { transform: translateY(5%) rotateX(4deg) rotateY(var(--turn)); } }
+@keyframes hb-in { from { opacity: 0; } }
 .hb-book > div { position: absolute; backface-visibility: hidden; }
 .hb-front { inset: 0; transform: translateZ(calc(var(--thick) / 2)); }
 .hb-front .jk { box-shadow: none; }

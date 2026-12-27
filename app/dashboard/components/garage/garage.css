@@ -41,6 +41,11 @@
 .gar-top { position: absolute; top: calc(24 * var(--u)); left: var(--edge); right: calc(250 * var(--u)); pointer-events: none; }
 .gar-top > * { pointer-events: auto; }
 .gar-top h2 { width: max-content; margin: 0; font-size: calc(30 * var(--u)); }
+.gar-head { display: flex; align-items: center; gap: calc(12 * var(--u)); }
+.gar .gar-back, .gar-crumb > svg { width: calc(38 * var(--u)); height: calc(38 * var(--u)); border-radius: 50%; background: rgba(var(--gar-night), 0.62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+.gar .gar-back { flex: none; display: grid; place-items: center; }
+.gar-back svg { width: 72%; height: 72%; margin-right: 6%; }
+.gar-back:hover, .gar-crumb:hover > svg { background: var(--gar-white); color: var(--gar-dark); }
 .gar-tabs { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(9 * var(--u)); font-size: calc(21 * var(--u)); }
 .gar-tabs [role="tablist"] { display: flex; gap: calc(3 * var(--u)); min-width: 0; overflow-x: auto; padding: 0 4px; }
 .gar-tabs [role="tab"] { flex: none; padding: calc(3.5 * var(--u)) calc(15 * var(--u)); transform: skewX(-7deg); background: rgba(var(--gar-night), 0.62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
@@ -49,8 +54,8 @@
 .gar-tabs [role="tab"][aria-selected="true"] { background: var(--gar-white); color: var(--gar-dark); }
 .gar-mark { flex: none; display: inline-block; width: 0.5em; height: 0.5em; transform: rotate(45deg); background: var(--gar-yellow); box-shadow: 0 0 0 1.5px var(--gar-dark), 0 0 0 2.5px rgba(255, 211, 77, 0.55); }
 .gar .gar-key, .gar kbd { display: inline-grid; place-items: center; flex: none; min-width: 1.32em; height: 1.32em; padding: 0 0.28em; border-radius: 0.3em; background: var(--gar-white); color: var(--gar-dark); box-shadow: 0 0 0 1.5px var(--gar-dark); font: 700 0.8em/1 var(--font-hud), sans-serif; text-transform: none; text-align: center; }
-.gar .gar-crumb { display: grid; justify-items: start; font-size: calc(30 * var(--u)); }
-.gar-crumb > svg { display: none; }
+.gar .gar-crumb { display: grid; grid-template-columns: auto auto; justify-items: start; align-items: center; column-gap: calc(12 * var(--u)); font-size: calc(30 * var(--u)); }
+.gar-crumb > svg { grid-row: 1 / 3; padding: 14%; }
 .gar-crumb > span { color: var(--gar-grey); }
 .gar-crumb > b { font-size: 1.12em; }
 
@@ -150,8 +155,8 @@
   .gar-tabs > .gar-key { display: none; }
   .gar-tabs [role="tablist"] { gap: 4px; padding: 0 16px 0 3px; }
   .gar-tabs [role="tab"] { min-height: 44px; padding: 0 15px; }
-  .gar .gar-crumb { grid-template: auto auto / 34px auto; align-items: center; min-height: 52px; margin-left: -8px; font-size: 21px; }
-  .gar-crumb > svg { display: block; grid-row: 1 / 3; width: 30px; height: 30px; }
+  .gar .gar-back, .gar-crumb > svg { width: 44px; height: 44px; }
+  .gar .gar-crumb { min-height: 52px; font-size: 21px; }
   .gar-crumb > b { font-size: 1.25em; }
   .gar-cash { top: max(8px, env(safe-area-inset-top)); right: 10px; min-height: 44px; }
   .gar-cash .cash { font-size: 25px; }

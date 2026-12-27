@@ -253,7 +253,10 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
           {section ? (
             <button type="button" className="gar-crumb" onClick={back} aria-label={`Back to ${TABS[tab].name}`}><ChevronLeft aria-hidden /><span>{TABS[tab].name} /</span><b>{sectionName(section)}</b></button>
           ) : (
-            <h2>{SHOP_NAME}</h2>
+            <div className="gar-head">
+              <button type="button" className="gar-back" onClick={leave} aria-label="Back to home" title="Back to home"><ChevronLeft aria-hidden /></button>
+              <h2>{SHOP_NAME}</h2>
+            </div>
           )}
           {car && !section && (
             <div className="gar-tabs">

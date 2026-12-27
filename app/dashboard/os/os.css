@@ -103,6 +103,8 @@
 }
 .os-icon[data-square] .os-icon-face { border-radius: 26%; box-shadow: none; }
 .os-icon svg { width: 60%; height: 60%; display: block; }
+.os-icon[data-big] svg { width: 80%; height: 80%; }
+.os-icon[data-big][data-square] svg { width: 88%; height: 88%; }
 .os-dot {
   position: absolute; top: -2%; left: -2%; width: 26%; height: 26%; min-width: 8px; min-height: 8px;
   border-radius: 50%; background: var(--os-red);
@@ -295,7 +297,8 @@
 .os-prompts { display: none; align-items: center; gap: 16px; margin-right: 14px; }
 .os-prompts button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--os-ink); font-family: var(--font-hud), sans-serif; font-weight: 700; font-size: 15.5px; line-height: 1; text-transform: uppercase; white-space: nowrap; }
 .os-prompts kbd { display: grid; place-items: center; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; background: var(--os-ink); color: var(--os-win); font: 700 11.5px/1 var(--font-ui), sans-serif; text-transform: none; }
-@media (min-width: 1440px) { .os-prompts { display: flex; } }
+/* Below this there is no room for them beside every app; the keys still work. */
+@media (min-width: 1600px) { .os-prompts { display: flex; } }
 .os-bar-left, .os-bar-tray { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .os-bar-tray { justify-content: flex-end; }
 .os-bar-left > button, .os-bar-tray > button { display: grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; }

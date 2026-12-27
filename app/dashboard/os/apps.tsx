@@ -14,6 +14,8 @@ export interface AppDef {
   /** Solid glyph on a 24-unit box, drawn in currentColor unless it carries its own colours. */
   glyph: ReactNode;
   glyphColor?: string;
+  /** Fills more of its tile than the rest do. */
+  big?: boolean;
   /** Needs the whole window, so the app list folds down to a rail of icons. */
   wide?: boolean;
 }
@@ -59,8 +61,9 @@ export const APPS: AppDef[] = [
     glyph: <path d="M13.6 2.3 4.8 13.1c-.5.6 0 1.5.7 1.5h5l-1.2 6.5c-.2 1 1 1.5 1.6.8l8.5-11c.5-.7 0-1.5-.7-1.5h-4.6l1.1-6.3c.2-.9-1-1.5-1.6-.8Z" />,
   },
   {
-    id: "garage", name: "Garage", wide: true, fill: "linear-gradient(160deg,#3E6B7D,#17303C)",
-    glyph: <path fillRule="evenodd" d="M12 2.8c.4 0 .8.1 1.1.3l7.4 4.6c.6.4 1 1 1 1.800V19.500a1.200 1.200 0 0 1-2.400 0V9.900L12 5.500 4.900 9.900v9.600a1.200 1.200 0 0 1-2.400 0V9.500c0-.700.400-1.400 1-1.800l7.400-4.600c.300-.200.700-.300 1.100-.300ZM9.300 10.200h5.400c.700 0 1.300.400 1.500 1.100l.800 2.200c.700.300 1.100 1 1.100 1.700v4c0 .600-.500 1.100-1.100 1.100h-.700c-.600 0-1.100-.500-1.100-1.100v-.500H8.800v.500c0 .600-.500 1.100-1.100 1.100H7c-.600 0-1.100-.500-1.100-1.100v-4c0-.700.400-1.400 1.100-1.700l.800-2.200c.200-.700.800-1.100 1.500-1.100Zm.200 1.700-.500 1.500h6l-.500-1.500h-5Zm-1.200 3.300a.950.950 0 1 0 0 1.900.950.950 0 0 0 0-1.900Zm7.400 0a.950.950 0 1 0 0 1.900.950.950 0 0 0 0-1.900Z" />,
+    // The way the game marks a mod shop on its map: a car inside a black gear, on a pale tile. Our own drawing.
+    id: "garage", name: "Garage", wide: true, fill: "#F6DDD8", big: true,
+    glyph: <><path fill="#17111C" d="M8.28 2.82L9.40 0.39L14.60 0.39L15.72 2.82L15.86 2.88L18.38 1.95L22.05 5.62L21.12 8.14L21.18 8.28L23.61 9.40L23.61 14.60L21.18 15.72L21.12 15.86L22.05 18.38L18.38 22.05L15.86 21.12L15.72 21.18L14.60 23.61L9.40 23.61L8.28 21.18L8.14 21.12L5.62 22.05L1.95 18.38L2.88 15.86L2.82 15.72L0.39 14.60L0.39 9.40L2.82 8.28L2.88 8.14L1.95 5.62L5.62 1.95L8.14 2.88Z" /><path fill="#F6DDD8" fillRule="evenodd" d="M8.9 7.1h6.200c.700 0 1.300.450 1.500 1.100l.900 2.600c.700.350 1.200 1.050 1.200 1.900v3.900c0 .500-.400.900-.900.900h-1c-.500 0-.900-.400-.900-.900v-.700H8.100v.700c0 .500-.400.900-.900.900h-1c-.500 0-.900-.400-.900-.900v-3.900c0-.850.500-1.550 1.200-1.900l.900-2.600c.200-.650.800-1.100 1.500-1.100Zm.350 1.500-.750 2.100h7l-.750-2.100h-5.500ZM7.900 12.200a1.050 1.050 0 1 0 0 2.100 1.050 1.050 0 0 0 0-2.100Zm8.200 0a1.050 1.050 0 1 0 0 2.100 1.050 1.050 0 0 0 0-2.100Z" /></>,
   },
   {
     id: "records", name: "Records", fill: "linear-gradient(160deg,#7B8798,#4B5567)",
@@ -88,13 +91,13 @@ export const APPS: AppDef[] = [
 
 export const APP: Record<AppId, AppDef> = Object.fromEntries(APPS.map((a) => [a.id, a])) as Record<AppId, AppDef>;
 
-/** Kept on the laptop's taskbar. Everything else is one step away in search and in the app list. */
-export const PINNED: AppId[] = ["reminders", "checkin", "calendar", "todos", "finances", "fitness", "school", "sayless"];
+/** Kept on the laptop's taskbar: all of them, his ask. */
+export const PINNED: AppId[] = ["reminders", "checkin", "calendar", "todos", "finances", "fitness", "school", "sayless", "garage", "reading", "projects", "records", "settings"];
 
 export function AppIcon({ id, size, square = false, dot = false }: { id: AppId; size?: number; square?: boolean; dot?: boolean }) {
   const app = APP[id];
   return (
-    <span className="os-icon" data-square={square || undefined} style={size ? { width: size, height: size } : undefined}>
+    <span className="os-icon" data-square={square || undefined} data-big={app.big || undefined} style={size ? { width: size, height: size } : undefined}>
       <span className="os-icon-face" style={{ background: app.fill }}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>{app.glyph}</svg>
       </span>
