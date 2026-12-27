@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera,
+  ACESFilmicToneMapping, AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
   PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer, WebGLRenderTarget,
   type Material, type MeshPhysicalMaterial, type Object3D, type Texture,
 } from "three";
@@ -24,8 +24,8 @@ const EMBLEM = 4.15;
 
 /** How the same room is shown by day and by night. `lamps`: what the tubes and the bar look like, and what the paint sees of them. */
 const LIGHT = {
-  day: { room: 1.45, floor: 1.6, street: 3.4, lamps: 6, seen: 16, halo: 0.85, exposure: 1.0 },
-  night: { room: 2.3, floor: 2.3, street: 0.035, lamps: 6, seen: 15, halo: 1, exposure: 1.0 },
+  day: { room: 2.3, floor: 2.3, street: 4.2, lamps: 6, seen: 16, halo: 0.85, exposure: 1.0 },
+  night: { room: 1.35, floor: 1.35, street: 0.035, lamps: 6, seen: 15, halo: 1, exposure: 1.0 },
 };
 
 const still = (v: { value: number; to: number; speed: number }) => Math.abs(v.to - v.value) < 4e-4 && Math.abs(v.speed) < 2e-3;
@@ -69,13 +69,13 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     if (shut) { t.dispose(); throw new Error("closed"); }
     t.colorSpace = SRGBColorSpace;
     t.flipY = upright;
-    t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    t.anisotropy = Math.min(options.small ? 8 : 16, gl.capabilities.getMaxAnisotropy());
     kept.push(t);
     return t;
   }
   const room = new Group();
   room.rotation.y = TURN;
-  const flat = { room: new MeshBasicMaterial(), street: new MeshBasicMaterial({ side: DoubleSide }), glow: new MeshBasicMaterial() };
+  const flat = { room: new MeshBasicMaterial(), street: new MeshBasicMaterial({ side: DoubleSide }), glow: new MeshBasicMaterial(), parked: new MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0 }) };
   const haze = document.createElement("canvas");
   haze.width = 128;
   haze.height = 256;
@@ -109,14 +109,14 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   // ── The floor: pale epoxy with the emblem on it, the car's shade, and a mirror of the shop ──
   const mirror = new WebGLRenderTarget(16, 16, { type: HalfFloatType, minFilter: LinearFilter, generateMipmaps: false, samples: options.small ? 0 : 2 });
   const mirrorCamera = new PerspectiveCamera(), mirrorAt = new Matrix4();
-  const floorUniforms = { ground: { value: null as Texture | null }, emblem: { value: null as Texture | null }, gain: { value: light.floor }, mirror: { value: mirror.texture }, mirrorAt: { value: mirrorAt }, car: { value: 0 }, texel: { value: 1 / 512 } };
+  const floorUniforms = { ground: { value: null as Texture | null }, emblem: { value: null as Texture | null }, gain: { value: light.floor }, mirror: { value: mirror.texture }, mirrorAt: { value: mirrorAt }, car: { value: 0 }, plain: { value: 0 }, texel: { value: 1 / 512 } };
   const wide = GROUND.x[1] - GROUND.x[0], deep = GROUND.z[1] - GROUND.z[0];
   const floor = new Mesh(
     new PlaneGeometry(wide, deep).rotateX(-Math.PI / 2).translate((GROUND.x[0] + GROUND.x[1]) / 2, 0, (GROUND.z[0] + GROUND.z[1]) / 2),
     new ShaderMaterial({
       uniforms: floorUniforms,
       vertexShader: `uniform mat4 mirrorAt; varying vec3 at; varying vec2 spot; varying vec4 seen; void main() { spot = uv; vec4 p = modelMatrix * vec4(position, 1.0); at = p.xyz; seen = mirrorAt * p; gl_Position = projectionMatrix * viewMatrix * p; }`,
-      fragmentShader: `varying vec3 at; varying vec2 spot; varying vec4 seen; uniform sampler2D ground, emblem, mirror; uniform float gain, car, texel;
+      fragmentShader: `varying vec3 at; varying vec2 spot; varying vec4 seen; uniform sampler2D ground, emblem, mirror; uniform float gain, car, plain, texel;
         float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
         float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -124,21 +124,22 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
           vec3 look = normalize(at - cameraPosition);
           vec2 on = at.zx / ${(EMBLEM * 2).toFixed(2)} + 0.5;
           vec4 sign = texture2D(emblem, on);
-          sign.a *= step(length(at.xz), ${(EMBLEM * 0.997).toFixed(3)});
+          sign.a *= step(length(at.xz), ${(EMBLEM * 0.997).toFixed(3)}) * (1.0 - plain);
           float scuff = noise(at.xz * 2.3) * 0.6 + noise(at.xz * 9.0) * 0.4;
           vec3 stone = mix(vec3(0.60, 0.62, 0.62), sign.rgb / max(sign.a, 0.01), sign.a) * (0.94 + 0.1 * scuff);
           // Shade under the car: soft at its edges, dark where the tires touch.
           float under = box(at.xz, vec2(2.12, 0.80), 0.35);
-          float shade = mix(1.0, 0.05 + 0.95 * smoothstep(-0.42, 0.75, under), car);
+          float shade = mix(1.0, 0.03 + 0.97 * pow(smoothstep(-0.25, 1.25, under), 0.8), car);
           vec2 foot = vec2(abs(at.x + 0.015) - 1.35, abs(at.z) - 0.79);
-          shade *= 1.0 - 0.85 * car * exp(-dot(foot * vec2(5.0, 8.0), foot * vec2(5.0, 8.0)));
+          shade *= 1.0 - 0.9 * car * exp(-dot(foot * vec2(3.6, 5.5), foot * vec2(3.6, 5.5)));
           vec3 colour = stone * texture2D(ground, spot).rgb * 2.0 * gain * shade;
           vec2 uv = seen.xy / seen.w;
           vec3 other = vec3(0.0);
-          float blur = 1.0 + 1.3 * scuff, jitter = hash(at.xz * 731.0) - 0.5;
-          for (int i = -3; i <= 3; i++) other += texture2D(mirror, uv + vec2(jitter * 1.2, (float(i) + jitter) * 1.9) * texel * blur).rgb * (1.0 - abs(float(i)) * 0.18);
+          float blur = 2.2 + 0.8 * scuff, jitter = hash(at.xz * 731.0) - 0.5;
+          // Held to what a screen can show, or the lamps would leave single white dots.
+          for (int i = -4; i <= 4; i++) other += min(texture2D(mirror, uv + vec2(jitter * 0.5, float(i) + jitter * 0.8) * texel * blur).rgb, vec3(1.6)) * (1.0 - abs(float(i)) * 0.19);
           float graze = pow(1.0 - clamp(-look.y, 0.0, 1.0), 3.0);
-          colour = mix(colour, other / 4.84, clamp(0.05 + 0.62 * graze, 0.0, 0.7) * (0.85 + 0.15 * scuff));
+          colour = mix(colour, other / 5.2, clamp(0.05 + 0.62 * graze, 0.0, 0.7) * (0.85 + 0.15 * scuff));
           gl_FragColor = vec4(colour, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -154,7 +155,8 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     const pmrem = new PMREMGenerator(gl), was = car?.visible;
     if (car) car.visible = false;
     halo.visible = false;
-    floorUniforms.car.value = 1;
+    // The paint sees a plain pale floor, or the emblem would stain a silver car red and yellow.
+    floorUniforms.car.value = floorUniforms.plain.value = 1;
     flat.glow.color.setRGB(0.92, 0.98, 1.04).multiplyScalar(light.seen);
     // One long soft light over the car draws the clean line along its shoulders.
     const over = new Mesh(new PlaneGeometry(3.6, 0.5).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: new Color(1, 1.03, 1.08).multiplyScalar(options.night ? 9 : 12) }));
@@ -165,11 +167,12 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     over.geometry.dispose();
     over.material.dispose();
     scene.environment = next.texture;
-    scene.environmentIntensity = options.night ? 1.1 : 1.3;
+    scene.environmentIntensity = options.night ? 1.05 : 1.45;
     around?.dispose();
     around = next;
     pmrem.dispose();
     halo.visible = true;
+    floorUniforms.plain.value = 0;
     flat.glow.color.setRGB(0.92, 0.98, 1.04).multiplyScalar(light.lamps);
     if (car) car.visible = was!;
   }
@@ -182,6 +185,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
 
   /** Far enough back that what the spot asks for fits in the part of the screen that is free. */
   function distance(s: Spot) {
+    if (s.far) return s.far;
     const wide = Math.max(80, w - edges.left - edges.right), tall = Math.max(80, h - edges.top - edges.bottom);
     return Math.min(15, Math.max((s.fit[0] * h) / wide, (s.fit[1] * h) / tall) / (2 * Math.tan((FOV * Math.PI) / 360)));
   }
@@ -357,7 +361,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     zoom(way) { zoomTo(zoom * (way > 0 ? 0.85 : 1 / 0.85)); },
     snap(at) {
       if (!car || broken || shut) return null;
-      const size = 192, flat = Math.cos((at.pitch * Math.PI) / 180), far = Math.min(7, (Math.min(at.fit[0], 3.4) * 0.8) / (2 * Math.tan((FOV * Math.PI) / 360)));
+      const size = 192, flat = Math.cos((at.pitch * Math.PI) / 180), far = at.far ?? Math.min(7, (Math.min(at.fit[0], 3.4) * 0.8) / (2 * Math.tan((FOV * Math.PI) / 360)));
       const eye = new PerspectiveCamera(FOV, 1, 0.1, 60), yaw = (at.yaw * Math.PI) / 180;
       eye.position.set(at.at[0] + Math.cos(yaw) * flat * far, Math.max(0.16, at.at[1] + Math.sin((at.pitch * Math.PI) / 180) * far), at.at[2] + Math.sin(yaw) * flat * far);
       eye.lookAt(...at.at);
@@ -437,7 +441,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoomTo(zoom * Math.exp(Math.sign(e.deltaY) * Math.min(60, Math.abs(e.deltaY)) * 0.0022)); }, { ...on, passive: false });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (shut) return; broken = true; options.lost(); }, on);
 
-  Promise.all([load("/garage/room.glb"), picture("street"), picture("emblem", true), pair(options.night)]).then(([model, street, emblem]) => {
+  Promise.all([load("/garage/room.glb"), picture("street"), picture(options.small ? "emblem-small" : "emblem", true), pair(options.night)]).then(([model, street, emblem]) => {
     if (shut) return empty(model);
     flat.street.map = street;
     floorUniforms.emblem.value = emblem;

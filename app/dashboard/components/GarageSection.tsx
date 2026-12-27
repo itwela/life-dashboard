@@ -9,7 +9,7 @@ import { bars, carTitle, dueNext, isPart, partName, readings, sayDate, sayMiles,
 import { Amount, Cash, MoneyEye, MoneyShown, OwnEye } from "@/components/money/Money";
 import { useIsLaptop, useShortcuts } from "../os/hooks";
 import { cardAmount, coverAmounts } from "./bank/logic";
-import { bodyOf, NO_PAINT, PAINTS, spotOf, type Place } from "./garage/bodies";
+import { bodyOf, NO_PAINT, PAINTS, SHOP_NAME, spotOf, type Place } from "./garage/bodies";
 import { CarForm, MilesForm, PlanForm, WorkForm, type Say } from "./garage/forms";
 import { recordsOf, sectionName, TABS, tag, type Car, type Garage, type Job, type Miles, type Section } from "./garage/logic";
 import type { Shop } from "./garage/scene";
@@ -47,7 +47,6 @@ interface Tile {
 
 type Dialog = { is: "work"; part?: PartId; job?: Job } | { is: "miles"; reading?: Miles } | { is: "plan"; part: PartId } | { is: "car"; car?: Car };
 
-const SHOP = "Itwela’s Garage";
 const EMPTY: Garage = { cars: [], work: [], miles: [], plans: [] };
 const KEPT = "garage-car";
 const PAGES = ["Name only", "Condition", "Facts"];
@@ -254,7 +253,7 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
           {section ? (
             <button type="button" className="gar-crumb" onClick={back} aria-label={`Back to ${TABS[tab].name}`}><ChevronLeft aria-hidden /><span>{TABS[tab].name} /</span><b>{sectionName(section)}</b></button>
           ) : (
-            <h2>{SHOP}</h2>
+            <h2>{SHOP_NAME}</h2>
           )}
           {car && !section && (
             <div className="gar-tabs">
@@ -297,11 +296,10 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
             {tile ? (
               <div className="gar-what" aria-live="polite">
                 {tile.price}
-                <h3>{tile.name}</h3>
+                <div><h3>{tile.name}</h3><p className="gar-count" aria-hidden><b>{picked + 1}</b> / {tiles.length}</p></div>
                 {tile.sub && <p>{tile.sub}</p>}
               </div>
             ) : <div className="gar-what"><h3>Nothing planned</h3><p>Open a part and set when it&apos;s due.</p></div>}
-            {tiles.length > 0 && <p className="gar-count" aria-hidden><b>{picked + 1}</b> / {tiles.length}</p>}
             <div className="gar-tiles hide-scrollbar" ref={strip}>
               {tiles.map((t, i) => {
                 const picture = t.place && pictures[`${look} ${t.place}`];

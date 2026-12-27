@@ -1,10 +1,10 @@
 """The shop the cars stand in: modelled here, lit in Cycles, and baked into two pictures so that the page
 only has to show them. Once for the day, with the sun in the open bay, and once for the night.
 
-  blender -b --factory-startup -P room.py -- <signs folder> <street .hdr> <out folder> [quick]
+  blender -b --factory-startup -P room.py -- <signs folder> <street .hdr> <a car .glb for the lift> <out folder> [quick]
 
 Metres, x toward the car's nose, y to its left, z up, in the room's own frame: the page turns the whole
-room a little round the car. Out: room.glb (parts "room", "street", "glow"), room-day/night.png and
+room a little round the car. Out: room.glb (parts "room", "street", "glow", "parked"), room-day/night.png and
 floor-day/night.png. The floor's emblem is laid on by the page, so it stays sharp.
 """
 import math
@@ -14,7 +14,7 @@ import sys
 import bpy
 import numpy as np
 
-SIGNS, SKY, OUT, *REST = sys.argv[sys.argv.index("--") + 1:]
+SIGNS, SKY, PARKED, OUT, *REST = sys.argv[sys.argv.index("--") + 1:]
 QUICK = bool(REST)
 random.seed(4)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -225,26 +225,40 @@ def lift(x, y, high=3.6):
 
 
 lift(LX, LY)
-# A low dark shape of a car, cut from cross sections.
-stations = [(-2.25, 0.42, 0.55, 0.62), (-2.1, 0.3, 0.78, 0.8), (-1.5, 0.22, 0.92, 0.9), (-0.9, 0.2, 1.0, 0.92), (-0.2, 0.2, 1.02, 0.93), (0.7, 0.2, 0.92, 0.93), (1.5, 0.22, 0.78, 0.9), (2.05, 0.3, 0.62, 0.8), (2.25, 0.4, 0.5, 0.6)]
-roof = [(-1.7, 0.93, 0.6), (-0.95, 1.22, 0.56), (-0.1, 1.29, 0.56), (0.55, 1.2, 0.55), (1.35, 0.8, 0.62)]
-LIFTED = 0.28
-v, f = [], []
-for u, lo, hi, w in stations:
-    v += [(LX + s * a * w, LY + u, z + LIFTED) for s, a, z in ((-1, 0.9, lo), (-1, 1, lo + (hi - lo) * 0.55), (-1, 0.86, hi), (1, 0.86, hi), (1, 1, lo + (hi - lo) * 0.55), (1, 0.9, lo))]
-for i in range(len(stations) - 1):
-    f += [(i * 6 + k, i * 6 + (k + 1) % 6, i * 6 + 6 + (k + 1) % 6, i * 6 + 6 + k) for k in range(6)]
-f += [tuple(range(6))[::-1], tuple(range(len(v) - 6, len(v)))]
-shape = [mesh("dark car", v, f, paint("car", (0.02, 0.021, 0.025)), fine=0.8)]
-v, f = [], []
-for u, z, w in roof:
-    v += [(LX - w - 0.18, LY + u, 0.86 + LIFTED), (LX - w, LY + u, z + LIFTED), (LX + w, LY + u, z + LIFTED), (LX + w + 0.18, LY + u, 0.86 + LIFTED)]
-for i in range(len(roof) - 1):
-    f += [(i * 4 + k, i * 4 + k + 1, i * 4 + 5 + k, i * 4 + 4 + k) for k in range(3)]
-shape.append(mesh("dark roof", v, f, BLACK, fine=0.8))
-for u in (-1.4, 1.38):
-    for s in (-1, 1):
-        tire(LX + s * 0.83, LY + u, LIFTED - 0.02, False, 0.33, 0.24, 0 if s > 0 else math.pi, RIM)
+# The stand-in sedan, thinned out and all in black. It keeps its shine: the page lights it, not the bake.
+bpy.ops.import_scene.gltf(filepath=PARKED)
+pieces = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+SHADES = {"paint": 0.014, "rubber": 0.006, "cover": 0.16, "steel": 0.08, "chrome": 0.2, "clear": 0.25, "red": 0.03}
+bpy.ops.object.select_all(action="DESELECT")
+for o in pieces:
+    o.data = o.data.copy()
+    o.data.transform(o.matrix_world)
+    o.parent = None
+    o.matrix_world.identity()
+    names = [m.name.lower() if m else "" for m in o.data.materials]
+    print("@@ parked", o.name, names, len(o.data.polygons))
+    tone = [next((v for k, v in SHADES.items() if k in n), 0.008) for n in names] or [0.01]
+    at = np.empty(len(o.data.polygons), np.int32)
+    o.data.polygons.foreach_get("material_index", at)
+    for a in list(o.data.color_attributes):
+        o.data.color_attributes.remove(a)
+    ink = o.data.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
+    for p in o.data.polygons:
+        for i in p.loop_indices:
+            ink.data[i].color = (*[tone[at[p.index]]] * 3, 1)
+    thin = o.modifiers.new("thin", "DECIMATE")
+    thin.ratio = min(1, max(0.12, 500 / max(1, len(o.data.polygons))))
+    o.select_set(True)
+bpy.context.view_layer.objects.active = pieces[0]
+bpy.ops.object.convert(target="MESH")
+bpy.ops.object.join()
+parked = bpy.context.object
+parked.name = parked.data.name = "parked"
+turn = -math.pi / 2 + 0.06
+parked.data.transform(__import__("mathutils").Matrix.Translation((LX, LY, 0.3)) @ __import__("mathutils").Matrix.Rotation(turn, 4, "Z"))
+parked.data.materials.clear()
+parked.data.materials.append(BLACK)
+print("@@ parked car", len(parked.data.polygons))
 
 # Loose on the floor in front of it.
 tire(-3.5, -7.6, 0)
@@ -330,7 +344,7 @@ for a in (0.4, 2.5, 4.6):
     tube((*BAR, 0.42), (BAR[0] + 0.42 * math.cos(a), BAR[1] + 0.42 * math.sin(a), 0.02), 0.012, BLACK, 5)
 
 # ── Outside ── a drive in the sun, and past it the street on a curved screen.
-fence = [box(-10.4, 7.9, 0, 6.2, 0.2, 2.6, PALE, 0.3), box(-9.2, 0.6, 0, 3.6, 0.25, 4.6, paint("side", (0.6, 0.62, 0.62)), 0.3)]
+fence = [box(-10.4, 7.9, 0, 6.2, 0.2, 2.6, PALE, 0.3), box(-9.4, 0.6, 0, 3.6, 0.25, 4.6, paint("side", (0.6, 0.62, 0.62)), 0.3)]
 
 cx, cy = X0 + 1, (BAY[0] + BAY[1]) / 2
 v, f, uv = [], [], []
@@ -502,13 +516,13 @@ for name, t in THEMES.items():
 
 # ── Out ── only what the page needs: three parts, their one set of places in the picture.
 room.data.uv_layers.remove(room.data.uv_layers["art"])
-for o, n in ((room, "room"), (glow, "glow"), (street, "street")):
+for o, n in ((room, "room"), (glow, "glow"), (street, "street"), (parked, "parked")):
     m = bpy.data.materials.new(n)
     o.data.materials.clear()
     o.data.materials.append(m)
 bpy.ops.object.select_all(action="DESELECT")
 street.hide_render = False
-for o in (room, glow, street):
+for o in (room, glow, street, parked):
     o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=f"{OUT}/room.glb", use_selection=True, export_yup=True, export_normals=False, export_materials="EXPORT")
+bpy.ops.export_scene.gltf(filepath=f"{OUT}/room.glb", use_selection=True, export_yup=True, export_normals=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_materials="EXPORT")
 print("@@ done")

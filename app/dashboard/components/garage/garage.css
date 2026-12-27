@@ -13,7 +13,10 @@
 .gar button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
 .gar p { margin: 0; }
 .gar :is(h2, h3, .gar-tabs, .gar-crumb, .gar-card, .gar-hints, .gar-go) { font-family: var(--font-hud), sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.015em; line-height: 1.1; }
-.gar :focus-visible { outline: 2px solid var(--gar-yellow); outline-offset: 2px; }
+.os .gar button:focus-visible { outline: 2px solid var(--gar-yellow); outline-offset: 2px; }
+/* The lit row, tab and tile already say where he is. */
+.os .gar :is(.gar-rows > button[aria-current], [role="tab"][aria-selected="true"]):focus-visible { outline: 0; }
+.os .gar .gar-tiles > [aria-current]:focus-visible { outline: calc(3 * var(--u)) solid #fff; outline-offset: 0; }
 
 /* ── The stage ── */
 .gar-stage, .gar-3d { position: absolute; inset: 0; }
@@ -26,10 +29,12 @@
 .gar-shade { position: absolute; inset: 0; pointer-events: none; background:
   linear-gradient(90deg, rgba(var(--gar-night), 0.93), rgba(var(--gar-night), 0.74) 11%, rgba(var(--gar-night), 0.36) 25%, transparent 40%),
   linear-gradient(0deg, rgba(var(--gar-night), 0.86), rgba(var(--gar-night), 0.4) 9%, transparent 24%),
+  radial-gradient(calc(330 * var(--u)) calc(120 * var(--u)) at 100% 0, rgba(var(--gar-night), 0.85), transparent),
   linear-gradient(180deg, rgba(var(--gar-night), 0.55), transparent 17%); }
 .gar[data-inside] .gar-shade { background:
   radial-gradient(75% 85% at 0 100%, rgba(var(--gar-night), 0.97), rgba(var(--gar-night), 0.62) 42%, transparent),
   linear-gradient(0deg, rgba(var(--gar-night), 0.8), transparent 20%),
+  radial-gradient(calc(330 * var(--u)) calc(120 * var(--u)) at 100% 0, rgba(var(--gar-night), 0.85), transparent),
   radial-gradient(45% 40% at 0 0, rgba(var(--gar-night), 0.9), transparent); }
 
 /* ── Name, tabs, breadcrumb ── */
@@ -81,11 +86,12 @@
 .gar-what .cash { font-size: calc(36 * var(--u)); line-height: 1.1; }
 .gar-what h3 { margin: 0; font-size: calc(28 * var(--u)); text-wrap: balance; }
 .gar-what p { font-size: 0.86em; color: #dcdae6; }
-.gar-pick > .gar-count { width: calc(5 * 100 * var(--u)); margin-top: calc(-22 * var(--u)); text-align: right; font-size: 0.86em; }
+.gar-what > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; max-width: calc(500 * var(--u)); }
+.gar-what .gar-count { flex: none; font-size: 0.86em; }
 .gar-tiles { display: flex; gap: calc(7 * var(--u)); margin: calc(9 * var(--u)) -4px 0; padding: 4px; overflow-x: auto; }
-.gar-tiles > * { position: relative; flex: none; display: grid; place-items: center; width: calc(94 * var(--u)); aspect-ratio: 1; background: #3a3750 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
-.gar-tiles > [aria-current] { outline: calc(3 * var(--u)) solid #fff; outline-offset: 0; }
-.gar-tiles > [data-colour] { background: linear-gradient(135deg, color-mix(in srgb, var(--c) 62%, #fff), var(--c) 46%, color-mix(in srgb, var(--c) 78%, #000)); }
+.gar .gar-tiles > * { position: relative; flex: none; display: grid; place-items: center; width: calc(94 * var(--u)); aspect-ratio: 1; background: #3a3750 center / cover; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.gar .gar-tiles > [aria-current] { outline: calc(3 * var(--u)) solid #fff; outline-offset: 0; }
+.gar .gar-tiles > [data-colour] { background: linear-gradient(135deg, color-mix(in srgb, var(--c) 62%, #fff), var(--c) 46%, color-mix(in srgb, var(--c) 78%, #000)); }
 .gar-tiles > button > span { position: absolute; inset: auto 0 0; padding: 3px 5px; overflow: hidden; background: rgba(13, 12, 20, 0.76); font-size: max(11px, calc(13 * var(--u))); line-height: 1.25; white-space: nowrap; text-align: center; }
 .gar-tiles span[data-state="now"] { color: var(--gar-yellow); }
 .gar-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -161,9 +167,9 @@
   .gar-what h3 { font-size: 25px; }
   .gar-what .cash { font-size: 30px; }
   .gar-what p { font-size: 15px; }
-  .gar-pick > .gar-count { width: auto; margin: -18px 16px 0; font-size: 14px; }
+  .gar-what > div { max-width: none; }
   .gar-tiles { margin: 6px 0 0; padding: 4px 16px; gap: 8px; }
-  .gar-tiles > * { width: 88px; }
+  .gar .gar-tiles > * { width: 88px; }
   .gar-says { justify-content: space-between; gap: 14px; min-height: 58px; margin: 4px 0 0; padding: 0 16px; }
   .gar-says > p { font-size: 14.5px; line-height: 1.35; }
   .gar-says > .gar-go { display: block; flex: none; }
@@ -173,8 +179,8 @@
   .gar .gar-name { min-height: 54px; padding: 6px 90px 6px 16px; order: 9; }
   .gar-name > i { right: 86px; }
   .gar-card { display: flex; flex-direction: column; }
-  .gar-card :is(ul, dl) { padding: 16px; gap: 14px; background: rgba(48, 44, 72, 0.98); backdrop-filter: none; }
-  .gar-card > p { padding: 11px 16px; }
+  .gar-card :is(ul, dl) { padding: 16px; gap: 14px; background: #302c48; backdrop-filter: none; }
+  .gar-card > :is(p, small) { padding: 11px 16px; background: var(--gar-dark); }
   .gar .gar-vin { min-height: 44px; margin: -10px 0; }
   .gar-next, .gar-hints { display: none; }
   .gar-none { top: 50%; padding-right: 16px; }

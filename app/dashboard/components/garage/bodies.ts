@@ -1,5 +1,8 @@
 import type { PartId } from "@/convex/garageLogic";
 
+/** What the garage is called. It is also painted on the floor and the walls: after a change, make those again (scripts/garage/signs.mjs, then room.py). */
+export const SHOP_NAME = "Itwela’s Garage";
+
 /**
  * The cars the shop can show. To swap a model, put the new file in public/garage and change `file`
  * here: scripts/garage says how one is made. Give a changed file a new name, since browsers keep the
@@ -29,14 +32,16 @@ export interface Spot {
   yaw: number;
   /** Degrees above level. */
   pitch: number;
+  /** How far off, for a look from inside the car. Otherwise far enough that `fit` fits. */
+  far?: number;
   /** Metres that have to fit across and up. */
   fit: [number, number];
 }
 
 export type Place = PartId | "home" | "paint" | "odometer" | "all";
 
-const WHEEL_FRONT: Spot = { at: [1.34, 0.36, -0.82], yaw: -62, pitch: 7, fit: [1.7, 1.0] };
-const WHEEL_REAR: Spot = { at: [-1.36, 0.36, -0.82], yaw: -116, pitch: 7, fit: [1.7, 1.0] };
+const WHEEL_FRONT: Spot = { at: [1.34, 0.36, -0.82], yaw: -58, pitch: 9, fit: [2.5, 1.25] };
+const WHEEL_REAR: Spot = { at: [-1.36, 0.36, -0.82], yaw: -122, pitch: 9, fit: [2.5, 1.25] };
 const BONNET: Spot = { at: [1.45, 0.82, 0], yaw: -26, pitch: 27, fit: [2.5, 1.3] };
 
 export const SPOTS: Record<Place, Spot> = {
@@ -61,8 +66,8 @@ export const SPOTS: Record<Place, Spot> = {
   lights: { at: [1.95, 0.74, -0.58], yaw: -30, pitch: 8, fit: [1.5, 0.8] },
   panels: { at: [0, 0.66, 0], yaw: -90, pitch: 5, fit: [4.8, 1.8] },
   glass: { at: [0.75, 1.12, 0], yaw: -18, pitch: 17, fit: [2.1, 1.0] },
-  cabin: { at: [-0.05, 1.0, -0.4], yaw: -84, pitch: 14, fit: [2.2, 1.0] },
-  air: { at: [0.55, 1.02, 0], yaw: -42, pitch: 24, fit: [1.9, 1.0] },
+  cabin: { at: [0.62, 0.93, -0.12], yaw: 172, pitch: 13, fit: [1.4, 0.8], far: 1.0 },
+  air: { at: [0.7, 0.9, 0.05], yaw: 186, pitch: 12, fit: [1.4, 0.8], far: 0.85 },
   inspection: { at: [-1.9, 0.6, -0.2], yaw: -156, pitch: 9, fit: [2.4, 1.2] },
   other: { at: [0, 0.66, 0], yaw: -118, pitch: 12, fit: [4.7, 1.9] },
 };
