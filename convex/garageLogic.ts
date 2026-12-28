@@ -79,9 +79,9 @@ export function sayDays(days: number): string {
   return many(Math.floor(days / 365.25), "year");
 }
 
-/** "Dec 26", with the year when it isn't this one. */
-export const sayDate = (day: string, today: string) =>
-  fromDayKey(day).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
+/** "Dec 26, 2026". Always with the year: a car's records go back years. */
+export const sayDate = (day: string) =>
+  fromDayKey(day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /** The same day so many months on. January 31 and a month is the end of February. */
 export function addMonths(day: string, months: number): string {
@@ -111,14 +111,14 @@ export function readings({ work, miles }: Pick<Records, "work" | "miles">): Read
 const DAY_MILES = 1_500;
 
 /** Why a reading can't be right next to the ones already there, or null. Estimates only count when nothing in their range fits. */
-export function clash(all: readonly Reading[], next: Reading, today: string): string | null {
+export function clash(all: readonly Reading[], next: Reading): string | null {
   const loose = (r: Reading) => !!r.about && r.upTo === undefined;
   if (loose(next)) return null;
   for (const r of all) {
     if (loose(r)) continue;
     const [first, last] = r.date < next.date ? [r, next] : [next, r], over = first.miles - (last.upTo ?? last.miles);
     const sameDay = r.date === next.date && Math.max(over, last.miles - (first.upTo ?? first.miles)) > DAY_MILES;
-    if (sameDay || (r.date !== next.date && over > 0)) return `The odometer was at ${sayMiles(r)} on ${sayDate(r.date, today)}. Check the number or the date.`;
+    if (sameDay || (r.date !== next.date && over > 0)) return `The odometer was at ${sayMiles(r)} on ${sayDate(r.date)}. Check the number or the date.`;
   }
   return null;
 }
@@ -162,7 +162,7 @@ export function wearOf<W extends Work>(records: Records<W>, part: string, today:
   const base = { part, ...(last && { last }) };
 
   if (plan?.flaggedOn && !(last && last.date >= plan.flaggedOn)) {
-    return { ...base, state: "now", left: 0, says: `Flagged ${sayDate(plan.flaggedOn, today)}, not done yet` };
+    return { ...base, state: "now", left: 0, says: `Flagged ${sayDate(plan.flaggedOn)}, not done yet` };
   }
 
   // Each limit on its own: how much of it is left, and how near that is. The nearest one counts.
@@ -187,7 +187,7 @@ export function wearOf<W extends Work>(records: Records<W>, part: string, today:
   if (plan?.everyMonths && last) {
     const due = addMonths(last.date, plan.everyMonths), togo = daysBetween(today, due);
     limits.push(togo <= 0
-      ? { left: 0, over: true, near: true, says: togo === 0 ? "Due today" : `Due since ${sayDate(due, today)}` }
+      ? { left: 0, over: true, near: true, says: togo === 0 ? "Due today" : `Due since ${sayDate(due)}` }
       : { left: Math.min(1, togo / daysBetween(last.date, due)), over: false, near: togo <= SOON_DAYS, says: `${sayDays(togo)} left` });
   }
   if (plan?.everyMiles && last && lastMiles !== undefined && now) {

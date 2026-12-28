@@ -97,7 +97,7 @@ async function carOf(ctx: { db: MutationCtx["db"] }, id: Id<"cars">) {
 async function checkOdometer(ctx: MutationCtx, car: Id<"cars">, next: { date: string; miles: number; upTo?: number; about?: boolean }, except?: string) {
   const [work, miles] = await Promise.all([rows(ctx, "carWork", car), rows(ctx, "carMiles", car)]);
   const others = { work: work.filter((w) => w._id !== except), miles: miles.filter((m) => m._id !== except) };
-  const why = clash(readings(others), next, next.date);
+  const why = clash(readings(others), next);
   if (why) throw new Error(why);
 }
 

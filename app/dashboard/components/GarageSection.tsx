@@ -89,7 +89,7 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
   const [tried, setTried] = useState<string | null>(null);
   const savePaint = useMutation(api.garage.saveCar);
 
-  const day = (d: string) => sayDate(d, today);
+  const day = sayDate;
   const now = readings(records)[0];
   const due = useMemo(() => dueNext(records, today), [records, today]);
   const body = car ? bodyOf(car.body) : null;

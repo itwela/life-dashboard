@@ -46,7 +46,7 @@ describe("how a part is doing", () => {
     expect(wear.says).toBe("3 months left");
     expect(wear.left).toBeCloseTo(92 / 181);
     expect(wearOf(records({ work: [oil()], plans }), "oil", "2030-08-20")).toMatchObject({ state: "now", says: "Due today" });
-    expect(wearOf(records({ work: [oil()], plans }), "oil", "2030-09-01").says).toBe("Due since Aug 20");
+    expect(wearOf(records({ work: [oil()], plans }), "oil", "2030-09-01").says).toBe("Due since Aug 20, 2030");
   });
 
   test("a mileage it is due at", () => {
@@ -64,7 +64,7 @@ describe("how a part is doing", () => {
 
   test("a flag from a shop stands until the part is done", () => {
     const plans = [{ part: "cabin-filter", flaggedOn: "2030-04-02" }];
-    expect(wearOf(records({ plans }), "cabin-filter", TODAY)).toMatchObject({ state: "now", left: 0, says: "Flagged Apr 2, not done yet" });
+    expect(wearOf(records({ plans }), "cabin-filter", TODAY)).toMatchObject({ state: "now", left: 0, says: "Flagged Apr 2, 2030, not done yet" });
     expect(wearOf(records({ plans, work: [{ date: "2030-01-02", parts: ["cabin-filter"] }] }), "cabin-filter", TODAY).state).toBe("now");
     expect(wearOf(records({ plans, work: [{ date: "2030-04-20", parts: ["cabin-filter"] }] }), "cabin-filter", TODAY).state).toBe("open");
   });
@@ -82,7 +82,7 @@ describe("how a part is doing", () => {
       plans: [{ part: "fluids", atMiles: 90_000 }, { part: "oil", everyMiles: 5_000 }, { part: "cabin-filter", flaggedOn: "2030-04-02" }],
     });
     expect(dueNext(r, TODAY).map((w) => [w.part, w.state])).toEqual([["cabin-filter", "now"], ["oil", "soon"], ["fluids", "fine"]]);
-    expect(bars(r, TODAY).find((b) => b.name === "Filters")).toMatchObject({ left: 0, says: "Cabin: Flagged Apr 2, not done yet" });
+    expect(bars(r, TODAY).find((b) => b.name === "Filters")).toMatchObject({ left: 0, says: "Cabin: Flagged Apr 2, 2030, not done yet" });
   });
 });
 
@@ -107,15 +107,15 @@ describe("numbers and days in words", () => {
 
 test("an odometer only goes up", () => {
   const all = [{ date: "2030-03-01", miles: 41_000 }, { date: "2030-05-01", miles: 43_000, upTo: 44_000 }, { date: "2030-04-01", miles: 90_000, about: true }];
-  expect(clash(all, { date: "2030-04-10", miles: 42_000 }, TODAY)).toBeNull();
-  expect(clash(all, { date: "2030-04-10", miles: 40_000 }, TODAY)).toMatch(/41,000 mi on Mar 1/);
-  expect(clash(all, { date: "2030-04-10", miles: 44_500 }, TODAY)).toMatch(/43,000 to 44,000 mi on May 1/);
-  expect(clash(all, { date: "2030-06-01", miles: 43_500 }, TODAY)).toBeNull();
-  expect(clash(all, { date: "2030-06-01", miles: 10, about: true }, TODAY)).toBeNull();
+  expect(clash(all, { date: "2030-04-10", miles: 42_000 })).toBeNull();
+  expect(clash(all, { date: "2030-04-10", miles: 40_000 })).toMatch(/41,000 mi on Mar 1, 2030/);
+  expect(clash(all, { date: "2030-04-10", miles: 44_500 })).toMatch(/43,000 to 44,000 mi on May 1, 2030/);
+  expect(clash(all, { date: "2030-06-01", miles: 43_500 })).toBeNull();
+  expect(clash(all, { date: "2030-06-01", miles: 10, about: true })).toBeNull();
   // The same day: a long drive is fine, a slip of the finger isn't.
-  expect(clash(all, { date: "2030-03-01", miles: 41_600 }, TODAY)).toBeNull();
-  expect(clash(all, { date: "2030-03-01", miles: 4_100 }, TODAY)).toMatch(/41,000 mi on Mar 1/);
-  expect(clash(all, { date: "2030-05-01", miles: 440_000 }, TODAY)).toMatch(/43,000 to 44,000 mi on May 1/);
+  expect(clash(all, { date: "2030-03-01", miles: 41_600 })).toBeNull();
+  expect(clash(all, { date: "2030-03-01", miles: 4_100 })).toMatch(/41,000 mi on Mar 1, 2030/);
+  expect(clash(all, { date: "2030-05-01", miles: 440_000 })).toMatch(/43,000 to 44,000 mi on May 1, 2030/);
 });
 
 describe("saving", () => {

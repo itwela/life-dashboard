@@ -66,7 +66,7 @@ export function WorkForm({ car, records, today, part, job, say, close }: { car: 
     if (m === undefined) return setError("The mileage has to be a number.");
     if (c === undefined) return setError("The cost has to be a number.");
     if (m !== null) {
-      const why = clash(readings({ work: records.work.filter((w) => w._id !== job?._id), miles: records.miles }), { date, miles: m, about }, today);
+      const why = clash(readings({ work: records.work.filter((w) => w._id !== job?._id), miles: records.miles }), { date, miles: m, about });
       if (why) return setError(why);
     }
     void run(() => save({
@@ -116,7 +116,7 @@ export function MilesForm({ car, records, today, reading, say, close }: { car: C
     if (u === undefined || (u !== null && u <= m)) return setError("The second number has to be higher than the first.");
     if (!date) return setError("Pick the day you read it.");
     const next = { date, miles: m, ...(about && { about }), ...(u !== null && { upTo: u }) };
-    const why = clash(readings({ work: records.work, miles: records.miles.filter((r) => r._id !== reading?._id) }), next, today);
+    const why = clash(readings({ work: records.work, miles: records.miles.filter((r) => r._id !== reading?._id) }), next);
     if (why) return setError(why);
     void run(() => save({ ...(reading && { id: reading._id }), car: car._id, date, miles: m, upTo: u, about }));
   }
