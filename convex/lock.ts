@@ -1,13 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { cutAll } from "./lib/connected";
 import { isOpen, lockScreenMutation, lockScreenQuery, requireOwner, signInRow } from "./lib/owner";
 import { OPEN_MS, QUIET_MS, TRIES, pinTrouble, waitAfter } from "./lockLogic";
 
 // The PIN on the whole dashboard. lib/owner.ts turns every other function down until the
 // browser asking has given it, so the data never leaves the server for a locked page.
 
-type Tried = { ok: true } | { ok: false; left: number; waitUntil: number | null };
+export type Tried = { ok: true } | { ok: false; left: number; waitUntil: number | null };
 
 /** The row that counts for every sign-in that has never got in. */
 const NEW_ONES = "";
@@ -23,7 +24,7 @@ async function hashOf(pin: string, salt: string): Promise<string> {
 }
 
 /** Which of his sign-ins this is. Each browser he signs in on is one, and locks on its own. */
-async function signInId(ctx: MutationCtx): Promise<string> {
+export async function signInId(ctx: MutationCtx): Promise<string> {
   const { sid } = await requireOwner(ctx);
   if (typeof sid !== "string" || !sid) throw new ConvexError("This sign-in can't be told apart from the others.");
   return sid;
@@ -36,7 +37,7 @@ async function signInId(ctx: MutationCtx): Promise<string> {
  *
  * A wrong PIN is an answer, never an error: an error would undo the count.
  */
-async function tryPin(ctx: MutationCtx, sid: string, pin: string): Promise<Tried> {
+export async function tryPin(ctx: MutationCtx, sid: string, pin: string): Promise<Tried> {
   const lock = await ctx.db.query("lock").first();
   if (!lock) return { ok: true };
   const row = (await signInRow(ctx.db, sid)) ?? (await signInRow(ctx.db, NEW_ONES)) ?? (await ctx.db.get(await ctx.db.insert("signIns", { sid: NEW_ONES, openUntil: 0, misses: 0, waitUntil: 0 })))!;
@@ -94,7 +95,8 @@ export const choose = lockScreenMutation({
     const lock = await ctx.db.query("lock").first();
     if (lock) await ctx.db.patch(lock._id, kept);
     else await ctx.db.insert("lock", kept);
-    // Everywhere else has to give the new one.
+    // Everywhere else has to give the new one, and every AI has to be connected again.
+    await cutAll(ctx);
     for (const row of await ctx.db.query("signIns").collect()) if (row.openUntil) await ctx.db.patch(row._id, { openUntil: 0 });
     await letIn(ctx, sid);
     return { ok: true };
@@ -144,6 +146,7 @@ export const expire = internalMutation({
 export const forget = internalMutation({
   args: {},
   handler: async (ctx) => {
+    await cutAll(ctx);
     for (const row of await ctx.db.query("lock").collect()) await ctx.db.delete(row._id);
     for (const row of await ctx.db.query("signIns").collect()) await ctx.db.delete(row._id);
   },

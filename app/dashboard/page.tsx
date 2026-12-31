@@ -23,8 +23,6 @@ import { recordsOf } from "./components/garage/logic";
 import TodosSection from "./components/TodosSection";
 import RecordsSection from "./components/RecordsSection";
 import AvatarEditor from "./components/AvatarEditor";
-import AIAssistant, { useSayLess } from "./components/AIAssistant";
-import { lastWords } from "./components/sayless/logic";
 import CheckInView from "./components/CheckInView";
 import CalendarView from "@/components/CalendarView";
 import DailyBriefingPanel from "./components/DailyBriefingPanel";
@@ -36,6 +34,7 @@ import { inARow, sessionsOf, thisWeek, type FuelSession } from "./components/fit
 import { APP, APPS, AppIcon, type AppId } from "./os/apps";
 import { clockText, dayKeyOf, useClock, useIsLaptop, useShortcuts } from "./os/hooks";
 import Laptop, { type Prompt } from "./os/Laptop";
+import ConnectedAIs from "./os/ConnectedAIs";
 import LockScreen from "./os/LockScreen";
 import { useLock } from "./os/useLock";
 import Phone from "./os/Phone";
@@ -136,7 +135,6 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   const isLaptop = useIsLaptop();
   const now = useClock();
   const searchRef = useRef<HTMLInputElement>(null);
-  const sayLess = useSayLess(now.getTime());
   const { leave, failed: signOutFailed } = useSignOut();
   const money = useMoneyEye();
   const [cashOpen, setCashOpen] = useState(false);
@@ -354,7 +352,6 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       garage: !garage?.cars.length ? "No car yet" : carsDue ? `${carsDue} due now` : garage.cars.length > 1 ? plural(garage.cars.length, "car") : garage.cars[0].name,
       business: nextMove?.title ?? (business?.businesses.map((b) => b.name).join(", ") || "Nothing here yet"),
       records: `${documents.length} on file`,
-      sayless: lastWords(sayLess.turns, money.shown) ?? "Tell it anything",
       reminders: reminders.length ? plural(reminders.length, "notification") : "Nothing waiting",
       settings: isDark ? "Night" : "Day",
     },
@@ -414,7 +411,6 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
       {shownApp === "records"  && <RecordsSection isDark={isDark} documents={documents} generateUploadUrl={generateUploadUrl} saveDocument={saveDocument} updateDocument={updateDocument} deleteDocument={deleteDocument} />}
       {shownApp === "checkin"  && <CheckInView />}
       {shownApp === "calendar" && <CalendarView rules={moneyRules} openBank={() => open("finances")} onCheckIn={() => open("checkin")} />}
-      {shownApp === "sayless"  && <AIAssistant log={sayLess} open={open} />}
       {shownApp === "reminders" && (
         <div className="os-rem-app">
           <div>
@@ -443,6 +439,7 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
           <button type="button" onClick={lock}>Lock now <em><ChevronRight size={17} /></em></button>
           <button type="button" onClick={() => void leave()}>Sign out <em><ChevronRight size={17} /></em></button>
           {signOutFailed && <p role="alert" style={{ color: "var(--os-bad)" }}>{SIGN_OUT_FAILED}</p>}
+          <ConnectedAIs now={now.getTime()} />
           <p>
             Laptop wallpapers from Unsplash: downtown Miami by <a href="https://unsplash.com/photos/-oIZoJtD0Ac" target="_blank" rel="noopener noreferrer">Austin Hervias</a> by day
             and <a href="https://unsplash.com/photos/SHMLtIv2dDQ" target="_blank" rel="noopener noreferrer">Rolando Yera</a> at dusk.

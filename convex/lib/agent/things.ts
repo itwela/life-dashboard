@@ -1,8 +1,10 @@
 import { api, internal } from "../../_generated/api";
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
+import type { FunctionReturnType } from "convex/server";
 import { liveName, type LiveAccount } from "../../bankLogic";
 import { asStatus, bareTitle, eventStatus, type EventStatus } from "../../calendarLogic";
+import { partName, sayMiles } from "../../garageLogic";
 import { addDays } from "../../memberLogic";
 import { nowIn, sayDay, type Now } from "../when";
 import * as apart from "./apart";
@@ -16,8 +18,8 @@ export type Patch<D> = { [K in keyof D]?: D[K] | null };
  */
 export interface Kind<D extends { _id: string }> {
   /** The app it is in, as the page names it. */
-  app: "calendar" | "todos" | "fitness" | "checkin" | "reading" | "projects" | "school" | "finances";
-  /** Starts the short names the model uses, like c4. */
+  app: "calendar" | "todos" | "fitness" | "checkin" | "reading" | "projects" | "school" | "finances" | "garage" | "business";
+  /** Starts the short names an AI uses, like c_4k2x9d0a. */
   letter: string;
   many: string;
   list(ctx: ActionCtx): Promise<D[]>;
@@ -39,7 +41,10 @@ export interface Kind<D extends { _id: string }> {
 export type Event = Doc<"calendarEvents"> & { state: EventStatus };
 export type Bank = LiveAccount & { _id: string };
 
-/** Everything the assistant can work with. */
+type Garage = FunctionReturnType<typeof api.garage.getGarage>;
+type Business = FunctionReturnType<typeof api.biz.getAll>;
+
+/** Everything an AI can work with. */
 export interface Things {
   event: Event;
   todo: Doc<"todos">;
@@ -56,6 +61,15 @@ export interface Things {
   account: Doc<"accounts">;
   bank: Bank;
   series: Doc<"recurringEvents">;
+  car: Garage["cars"][number];
+  work: Garage["work"][number];
+  miles: Garage["miles"][number];
+  carPlan: Garage["plans"][number];
+  biz: Business["businesses"][number];
+  person: Business["people"][number];
+  paper: Business["papers"][number];
+  move: Business["moves"][number];
+  phone: Business["phones"][number];
 }
 export type KindName = keyof Things;
 
@@ -72,6 +86,12 @@ export const daysOf = (e: { date: string; endDate?: string }, today: string) =>
 /** The day a workout was, where he is. */
 export const dayOf = (at: number, now: Now) => nowIn(now.zone, at).day;
 
+/** Anything in Business goes off the page, and comes back, the same way. */
+const offAndOn = <D extends { _id: Id<"bizPeople" | "bizPapers" | "bizMoves" | "bizPhones"> }>() => ({
+  remove: (ctx: ActionCtx, { _id: id }: D) => ctx.runMutation(api.biz.setGone, { id, gone: true }),
+  restore: async (ctx: ActionCtx, { _id: id }: D): Promise<string> => { await ctx.runMutation(api.biz.setGone, { id, gone: false }); return id; },
+});
+
 export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
   event: {
     app: "calendar", letter: "c", many: "calendar items",
@@ -86,7 +106,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
       if (state) await ctx.runMutation(api.dashboard.setCalendarEventStatus, { id, status: state });
     },
     remove: (ctx, { _id: id }) => ctx.runMutation(api.dashboard.deleteCalendarEvent, { id }),
-    restore: (ctx, { state, ...e }) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "calendarEvents", row: { ...row(e), ...asStatus(state) } } }),
+    restore: (ctx, { state, ...e }) => ctx.runMutation(internal.changes.putBack, { thing: { table: "calendarEvents", row: { ...row(e), ...asStatus(state) } } }),
   },
   todo: {
     app: "todos", letter: "t", many: "to-dos",
@@ -101,7 +121,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
       if (dueDate !== undefined || priority !== undefined || notes !== undefined) await ctx.runMutation(api.memberData.setTodoMeta, { id, dueDate, notes, priority: priority === null ? "medium" : priority });
     },
     remove: (ctx, { _id: id }) => ctx.runMutation(api.dashboard.deleteTodo, { id }),
-    restore: (ctx, t) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "todos", row: row(t) } }),
+    restore: (ctx, t) => ctx.runMutation(internal.changes.putBack, { thing: { table: "todos", row: row(t) } }),
   },
   workout: {
     app: "fitness", letter: "w", many: "workouts",
@@ -158,7 +178,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
     },
     remove: (ctx, { _id: id }) => ctx.runMutation(api.dashboard.deleteProject, { id }),
     // Its own picture was deleted with it, so it comes back with a stock one.
-    restore: (ctx, { picture: _gone, ...p }) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "projects", row: row(p) } }),
+    restore: (ctx, { picture: _gone, ...p }) => ctx.runMutation(internal.changes.putBack, { thing: { table: "projects", row: row(p) } }),
   },
   course: {
     app: "school", letter: "k", many: "classes",
@@ -187,7 +207,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
     apart: { notes: apart.lines },
     write: (ctx, { _id: id }, { name, target, current, notes }) => ctx.runMutation(api.savingsGoals.updateSavingsGoal, { id, name: name ?? undefined, target, current: current ?? undefined, notes }),
     remove: (ctx, { _id: id }) => ctx.runMutation(api.savingsGoals.deleteSavingsGoal, { id }),
-    restore: (ctx, g) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "savingsGoals", row: row(g) } }),
+    restore: (ctx, g) => ctx.runMutation(internal.changes.putBack, { thing: { table: "savingsGoals", row: row(g) } }),
   },
   rule: {
     app: "finances", letter: "j", many: "jobs and bills",
@@ -199,7 +219,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
       return ctx.runMutation(api.money.saveRule, { id, kind, name, match, amount, per, from });
     },
     remove: (ctx, { _id: id }) => ctx.runMutation(api.money.deleteRule, { id }),
-    restore: (ctx, r) => ctx.runMutation(internal.assistant.putBack, { thing: { table: "moneyRules", row: row(r) } }),
+    restore: (ctx, r) => ctx.runMutation(internal.changes.putBack, { thing: { table: "moneyRules", row: row(r) } }),
   },
   // Accounts are never deleted. Both kinds are only taken off the dashboard, or shown again.
   account: {
@@ -225,5 +245,74 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
       // Its days are only filled in while it is on. The button on the page does the same.
       if (active) await ctx.runMutation(api.memberData.materializeRecurring, { from: today, to: addDays(today, 364), id });
     },
+  },
+
+  // The Garage and Business never delete a row. What goes off is marked, and comes back as it was.
+  car: { app: "garage", letter: "v", many: "cars", list: async (ctx) => (await ctx.runQuery(api.garage.getGarage, {})).cars, short: (c) => c.name },
+  work: {
+    app: "garage", letter: "q", many: "car jobs",
+    list: async (ctx) => (await ctx.runQuery(api.garage.getGarage, {})).work,
+    short: (w) => w.title,
+    full: (w, now) => `${w.title}, ${sayDay(w.date, now.day)}`,
+    whole: [["miles", "about"]],
+    apart: { notes: apart.lines },
+    write: (ctx, { _id: id, car, ...d }, { title, date, parts, miles, about, cost, shop, notes }) =>
+      ctx.runMutation(api.garage.saveWork, { id, car, title: title ?? d.title, date: date ?? d.date, parts: parts ?? d.parts, miles, about, cost, shop, notes }),
+    remove: (ctx, { _id: id }) => ctx.runMutation(api.garage.setGone, { id, gone: true }),
+    restore: async (ctx, { _id: id }) => { await ctx.runMutation(api.garage.setGone, { id, gone: false }); return id; },
+  },
+  miles: {
+    app: "garage", letter: "o", many: "mileage readings",
+    list: async (ctx) => (await ctx.runQuery(api.garage.getGarage, {})).miles,
+    short: (m) => sayMiles(m),
+    full: (m, now) => `${sayMiles(m)}, ${sayDay(m.date, now.day)}`,
+    whole: [["miles", "upTo", "about"]],
+    write(ctx, d, patch) {
+      const { _id: id, car, date, miles, upTo, about } = merged(d, patch);
+      return ctx.runMutation(api.garage.saveMiles, { id, car, date, miles, upTo, about });
+    },
+    remove: (ctx, { _id: id }) => ctx.runMutation(api.garage.setGone, { id, gone: true }),
+    restore: async (ctx, { _id: id }) => { await ctx.runMutation(api.garage.setGone, { id, gone: false }); return id; },
+  },
+  carPlan: {
+    app: "garage", letter: "u", many: "car plans",
+    list: async (ctx) => (await ctx.runQuery(api.garage.getGarage, {})).plans,
+    short: (p) => `when ${partName(p.part).toLowerCase()} is due`,
+    whole: [["atMiles", "setOn"], ["costLow", "costHigh"]],
+    write: (ctx, { car, part }, { everyMiles, everyMonths, atMiles, setOn, flaggedOn, costLow, costHigh, note }) =>
+      ctx.runMutation(api.garage.savePlan, { car, part, everyMiles, everyMonths, atMiles, setOn, flaggedOn, costLow, costHigh, note }),
+  },
+  biz: { app: "business", letter: "z", many: "businesses", list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).businesses, short: (b) => b.name },
+  person: {
+    app: "business", letter: "h", many: "people",
+    list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).people,
+    short: (p) => p.name,
+    write: (ctx, { _id: id, biz }, { name, hint, what, about, link, pays }) => ctx.runMutation(api.biz.savePerson, { id, biz, name: name ?? undefined, hint, what, about, link, pays }),
+    ...offAndOn<Things["person"]>(),
+  },
+  paper: {
+    app: "business", letter: "f", many: "papers",
+    list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).papers,
+    short: (p) => p.title,
+    write: (ctx, { _id: id, biz }, { title, state, hint, note }) => ctx.runMutation(api.biz.savePaper, { id, biz, title: title ?? undefined, state: state ?? undefined, hint, note }),
+    ...offAndOn<Things["paper"]>(),
+  },
+  move: {
+    app: "business", letter: "s", many: "next steps",
+    list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).moves,
+    short: (m) => m.title,
+    // When it was done is a moment. All that is kept of it here is whether it was.
+    write: (ctx, { _id: id, biz }, { title, note, doneAt }) => ctx.runMutation(api.biz.saveMove, { id, biz, title: title ?? undefined, note, done: doneAt === undefined ? undefined : doneAt !== null }),
+    apart: { doneAt: (was, made, now) => (!made === !now ? was : undefined) },
+    ...offAndOn<Things["move"]>(),
+  },
+  phone: {
+    app: "business", letter: "i", many: "phones",
+    list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).phones,
+    short: (p) => p.model,
+    apart: { notes: apart.lines },
+    write: (ctx, { _id: id, biz }, { model, grade, storage, paid, boughtOn, soldFor, soldOn, soldTo, notes }) =>
+      ctx.runMutation(api.biz.savePhone, { id, biz, model: model ?? undefined, grade, storage, paid, boughtOn, soldFor, soldOn, soldTo, notes }),
+    ...offAndOn<Things["phone"]>(),
   },
 };

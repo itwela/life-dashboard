@@ -49,7 +49,16 @@ function Field({ typed, typing }: { typed: number; typing?: boolean }) {
   );
 }
 
-function Pin({ state, lock, done }: { state: "locked" | "choose" | "change" } & Pick<Props, "lock" | "done">) {
+interface PinProps {
+  state: "locked" | "choose" | "change";
+  lock: Pick<Lock, "open" | "choose" | "waitUntil">;
+  done: () => void;
+  /** A way out without the PIN, for a page that has one. */
+  cancel?: () => void;
+}
+
+/** Takes the PIN, on the keys or the keyboard. */
+export function Pin({ state, lock, done, cancel = state === "change" ? done : undefined }: PinProps) {
   const [step, setStep] = useState<"now" | "new" | "again">(state === "choose" ? "new" : "now");
   const [said, setSaid] = useState("");
   const [missed, setMissed] = useState(false);
@@ -122,14 +131,14 @@ function Pin({ state, lock, done }: { state: "locked" | "choose" | "change" } & 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape" && state === "change") return done();
+      if (e.key === "Escape" && cancel) return cancel();
       if (!/^(\d|Backspace)$/.test(e.key)) return;
       e.preventDefault();
       latest.current(e.key);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state, done]);
+  }, [cancel]);
 
   const ask = step === "again" ? "Type it again" : step === "new" ? (state === "choose" ? "Choose a PIN" : "Now your new PIN") : state === "change" ? "Your PIN now" : "Enter your PIN";
   const back = new Date(until);
@@ -148,7 +157,7 @@ function Pin({ state, lock, done }: { state: "locked" | "choose" | "change" } & 
           </button>
         ))}
       </div>
-      {state === "change" && <button type="button" className="os-lock-cancel" onClick={done}>Cancel</button>}
+      {cancel && <button type="button" className="os-lock-cancel" onClick={cancel}>Cancel</button>}
     </>
   );
 }

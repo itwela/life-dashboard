@@ -190,7 +190,7 @@ export default function WorkoutsSection({ now, today, sessions, plan, missedDays
               {markError && <p role="alert" className="fit-error">That didn&rsquo;t save. Try again.</p>}
               {plan.length ? (
                 <div className="fit-next"><span>Coming up</span>{planned(plan, today, 1, 14).map((day) => <i key={day}>{dateOf(day, { weekday: "short" })}<b>{dateOf(day, { day: "numeric" })}</b></i>)}</div>
-              ) : <p className="fit-none">No workout days picked yet. Tell Say Less which days you train.</p>}
+              ) : <p className="fit-none">No workout days picked yet. Tell a connected AI which days you train.</p>}
             </div>
             <div className="os-window" role="img" aria-label={`${inMonth} workout days in the last 30`}>
               <span>Last 30 days <b>{inMonth}</b></span>

@@ -193,7 +193,7 @@ export function AppRow({ id, preview, dot, selected, onClick }: { id: AppId; pre
   );
 }
 
-const HOME_ROWS: AppId[] = ["projects", "reading", "records", "sayless"];
+const HOME_ROWS: AppId[] = ["projects", "reading", "records", "business"];
 
 export function RowsWidget({ data, open }: WidgetProps) {
   return (

@@ -2,6 +2,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { addMcp } from "./mcp";
 
 const http = httpRouter();
 
@@ -77,5 +78,7 @@ http.route({
     return reply(200, { success: true });
   }),
 });
+
+addMcp(http);
 
 export default http;

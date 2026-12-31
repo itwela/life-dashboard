@@ -369,7 +369,6 @@ describe("the allowance", () => {
     modelSays("ok");
     for (let i = 0; i < 30; i++) expect(await t.mutation(internal.aiUsage.reserve, {})).toBe(true);
     expect((await owner.action(api.aiAssistant.polishJournal, { journal: "x" })).text).toBeNull();
-    expect((await owner.action(api.aiAssistant.chat, { message: "x" })).text).toMatch(/lot of requests/);
     expect(fetch).not.toHaveBeenCalled();
   });
 });

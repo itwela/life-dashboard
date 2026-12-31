@@ -10,12 +10,6 @@ body {
   background: #0b0d13;
 }
 
-/* Typing dots. scaleY is composited, so the dots' layout box never changes. */
-@keyframes voice-wave {
-  0%, 100% { transform: scaleY(0.4); }
-  50%      { transform: scaleY(1); }
-}
-
 /* Scrollbars */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 28%, transparent) transparent; }
 .hide-scrollbar { scrollbar-width: none; }

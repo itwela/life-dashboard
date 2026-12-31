@@ -2,23 +2,28 @@ import { api, internal } from "../../_generated/api";
 import { formatDollars } from "../../bankLogic";
 import { named, ownTime, sameThing, timeOf, timeText, titleWords, withTime, type EventStatus } from "../../calendarLogic";
 import { addDays } from "../../memberLogic";
+import { PARTS, partName, sayMiles } from "../../garageLogic";
+import { GRADES } from "../../bizLogic";
 import { amount, clock, count, day, fields, flag, list, oneOf, orNone, readInput, startOf, text, type Shape } from "../shape";
+import { SCOPE } from "../../mcpLogic";
 import { checkLink, JOURNAL, MONEY, NOTES } from "../validate";
 import { moveEnd, msAt, repeatDays, sayDay, WEEKDAYS } from "../when";
 import { eventLine, look, LOOKS, STATE } from "./look";
+import { picture, RULES } from "./prompt";
 import type { Session } from "./session";
 import { dayOf, daysOf, KINDS, type Event, type Patch, type Things } from "./things";
 
 /**
- * Everything the assistant can do. The descriptions are read by the model, so they are part of
- * how well it works. Each tool gives back a line per thing saved, or says what was wrong so the
- * model can put it right.
+ * Everything a connected AI can do. The descriptions are read by the AI, so they are part of how
+ * well it works. Each tool gives back a line per thing saved, or says what was wrong so the AI can
+ * put it right.
  */
 interface Tool<I> {
+  title: string;
   description: string;
   input: Shape<I>;
-  /** What he sees while it is at it. */
-  doing(input: I): string;
+  /** reads: changes nothing. takesOff: something may be gone after it. Any other only adds and changes, and can be undone. */
+  does?: "reads" | "takesOff";
   run(s: Session, input: I): Promise<string>;
 }
 /** Lets a tool's `run` know what its `input` gives. */
@@ -27,7 +32,7 @@ const tool = <I>(t: Tool<I>): Tool<unknown> => t;
 const MANY = 200;
 const STATES = Object.keys(STATE) as EventStatus[];
 const id = text("Short name of the one to change. Leave it out for a new one", 20);
-const names = (what: string) => list(text(undefined, 20), 1, 100, `Short names of ${what}, like ["c4", "c7"]. "c4-c9" is all of c4 to c9`);
+const names = (what: string) => list(text(undefined, 20), 1, 100, `Short names of ${what}, like ["c_4k2x9d0a"], exactly as they were shown`);
 const notes = text("Goes under any notes that are there", NOTES);
 const replace_notes = orNone(text("Only to rewrite the notes that are there. null takes them off", NOTES));
 const again = flag("Only when there really is a second one of these");
@@ -83,18 +88,54 @@ const BOOK = { want_to_read: "up next", reading: "reading", completed: "finished
 const CLASS = { not_started: "not started", in_progress: "taking it now", completed: "completed" } as const;
 const ACCOUNTS = ["checking", "savings", "investment", "debt", "other"] as const;
 
+/** The one they mean: by its name or short name, or the only one there is. */
+async function theOne<K extends "car" | "biz">(s: Session, kind: K, given?: string): Promise<Things[K]> {
+  const all = await s.list(kind), { many } = KINDS[kind];
+  const called = (d: Things[K]) => KINDS[kind].short(d, s.now);
+  if (!all.length) throw new Error(`there are no ${many} on the dashboard yet. One is added on the page`);
+  if (!given) {
+    if (all.length > 1) throw new Error(`say which one: ${all.map(called).join(", ")}`);
+    return all[0];
+  }
+  const found = all.filter((d) => s.ref(kind, d._id) === given || sameThing(called(d), given));
+  const near = found.length ? found : all.filter((d) => alike(called(d), given));
+  if (near.length !== 1) throw new Error(`which one is "${startOf(given, 40)}"? There is ${all.map(called).join(", ")}`);
+  return near[0];
+}
+
+/** For the kinds whose save doesn't say which row it made. */
+async function newId(s: Session, kind: "paper", before: { _id: string }[]): Promise<string[]> {
+  s.forget(kind);
+  return (await s.list(kind)).filter((d) => !before.some((b) => b._id === d._id)).map((d) => d._id);
+}
+
+const PART_IDS = PARTS.map((p) => p.id);
+const partsAre = PARTS.map((p) => `${p.id}: ${p.name}`).join(". ");
+const which = (what: string) => text(`Which ${what}, by name. Leave it out when there is only one`, 200);
+const PAPER = { have: "have it", fix: "needs fixing", need: "still needed" } as const;
+
 export const TOOLS: Record<string, Tool<unknown>> = {
+  overview: tool({
+    title: "See the dashboard",
+    does: "reads",
+    description: "Start here, once, before anything else in a chat about their life dashboard. Gives the date and time where they are, the calendar around today, open to-dos with their lists, what counts as a job or a bill, the latest changes, and how things are done here.",
+    input: fields({}, {}),
+    run: async (s) => `${RULES}\n\n${await picture(s)}`,
+  }),
+
   look: tool({
-    description: "Look something up. You get a line for each thing, starting with the short name other tools take. What came with the message doesn't need looking up. Use this for other days, searches, details, balances and totals.",
+    title: "Look something up",
+    does: "reads",
+    description: "Look something up. You get a line for each thing, starting with the short name other tools take. Use this for searches, other days, details, balances and totals. What overview just showed doesn't need looking up.",
     input: fields(
       { at: oneOf(Object.keys(LOOKS), Object.entries(LOOKS).map(([name, l]) => `${name}: ${l.what}`).join(". ")) },
       { words: text("Only the ones with all of these words in them", 100), from: day("First day"), to: day("Last day") },
     ),
-    doing: ({ at }) => LOOKS[at].doing,
     run: (s, { at, ...query }) => look(s, at, query),
   }),
 
   add_to_calendar: tool({
+    title: "Add to the calendar",
     description: "Put things on the calendar, all in one go. Something that is already there on that day isn't added twice.",
     input: fields({
       items: list(fields({
@@ -115,7 +156,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
         again,
       }), 1, 40),
     }, {}),
-    doing: () => "Adding to your calendar",
     async run(s, { items }) {
       const there = await s.list("event");
       const already: string[] = [];
@@ -147,6 +187,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   change_calendar: tool({
+    title: "Change the calendar",
     description: "Change things on the calendar: move them, rename them, set the time, mark how they went. Whatever you leave out stays as it is. A new start keeps the length unless you give an end.",
     input: fields({ ids: names("the calendar items") }, {
       status: oneOf(STATES, "didnt_hit: started and didn't finish. skipped: never did it. cancelled: it was called off"),
@@ -161,7 +202,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
       link: orNone(text("null takes it off", 2_000)),
       money: orNone(money),
     }),
-    doing: () => "Changing your calendar",
     async run(s, { ids, status, day: to, move_days, last_day, start, end, all_day, title, note, replace_note, link, money }) {
       const events = await s.only("event", ids);
       if (to && move_days) throw new Error("give day or move_days, not both");
@@ -219,6 +259,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_todos: tool({
+    title: "Save to-dos",
     description: "Add to-dos, or change, check off or reopen ones that are there (with id). Leaving a field out keeps it.",
     input: fields({
       items: list(fields({}, {
@@ -229,7 +270,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
         notes, replace_notes, done: flag("true checks it off, false opens it again"), again,
       }), 1, 40),
     }, {}),
-    doing: () => "Updating your to-dos",
     async run(s, { items }) {
       const lines: string[] = [];
       for (const { id, text, list, due, priority, notes, replace_notes, done, again } of items) {
@@ -258,6 +298,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_workouts: tool({
+    title: "Log workouts",
     description: "Log exercise they did in Fitness, or fix one that is logged (with id). For things already done, never plans.",
     input: fields({
       items: list(fields({}, {
@@ -267,7 +308,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
         notes, replace_notes, again,
       }), 1, 20),
     }, {}),
-    doing: () => "Logging it in Fitness",
     async run(s, { items }) {
       const { day: today, zone } = s.now;
       const lines: string[] = [];
@@ -297,13 +337,13 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   workout_plan: tool({
+    title: "Set workout days",
     description: "Set which days of the week are workout days, or mark planned days as missed.",
     input: fields({}, {
       days: list(oneOf(WEEKDAYS), 0, 7, "All the workout days there are from now on"),
       missed: list(day(), 1, 31, "Days they missed"),
       not_missed: list(day(), 1, 31, "Days that are marked missed and weren't"),
     }),
-    doing: () => "Updating your workout days",
     async run(s, { days, missed = [], not_missed = [] }) {
       const lines: string[] = [];
       if (days) {
@@ -328,6 +368,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   check_in: tool({
+    title: "Save a check-in",
     description: "Save how they feel, or something for their journal. There is one check-in a day, and this adds to the one that is there.",
     input: fields({}, {
       day: day("Today when left out"),
@@ -336,7 +377,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
       journal: text("In their own words, as they said it", JOURNAL),
       tags: list(text(undefined, 100), 1, 10, "Only when they give tags"),
     }),
-    doing: () => "Saving your check-in",
     async run(s, { day, time_of_day, feelings, journal, tags }) {
       const date = day ?? s.now.day;
       if (date > s.now.day) throw new Error(`${date} hasn't come yet`);
@@ -357,6 +397,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_books: tool({
+    title: "Save books",
     description: "Add books to Reading, or change ones that are there: by id, or by a title that is already on the shelf.",
     input: fields({
       items: list(fields({}, {
@@ -364,7 +405,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
         status: oneOf(["want_to_read", "reading", "completed"], "want_to_read when nothing was said"), notes, replace_notes, again,
       }), 1, 30),
     }, {}),
-    doing: () => "Updating your reading",
     async run(s, { items }) {
       const lines: string[] = [];
       for (const { id, title, author, status, notes, replace_notes, again } of items) {
@@ -388,12 +428,12 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_project: tool({
+    title: "Save a project",
     description: "Add a project, or change one (with id).",
     input: fields({}, {
       id, name: text(), description: orNone(text("What it is. null takes it off", NOTES)),
       status: oneOf(["active", "paused", "shipped"]), revenue: dollars("All it has made so far"), notes, replace_notes, again,
     }),
-    doing: () => "Updating your projects",
     async run(s, { id, again, name, description, status, revenue, notes, replace_notes }) {
       const project = await meant(s, "project", { id, again }, name);
       if (!project) {
@@ -407,12 +447,12 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_class: tool({
+    title: "Save a class",
     description: "Add a class, or change one (with id), like when it is started or passed. Credits earned are added up from the completed classes.",
     input: fields({}, {
       id, name: text("The class, with its code if it has one"), credits: amount("Credit units", 0, 1_000),
       status: oneOf(["not_started", "in_progress", "completed"]), notes, replace_notes, again,
     }),
-    doing: () => "Updating your classes",
     async run(s, { id, again, name, credits, status, notes, replace_notes }) {
       const course = await meant(s, "course", { id, again }, name);
       if (!course) {
@@ -427,12 +467,12 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_degree: tool({
+    title: "Change the degree",
     description: "Change the numbers for the whole degree. Leaving one out keeps it. Credits earned are added up from the completed classes, so a class is what to change for those.",
     input: fields({}, {
       total: amount("Credits the degree takes", 0, 10_000),
       terms_done: count("Terms finished", 0, 1_000), terms_total: count("Terms in all", 0, 1_000),
     }),
-    doing: () => "Updating your degree",
     async run(s, { total, terms_done, terms_total }) {
       const patch = given({ totalCU: total, termsCompleted: terms_done, termsTotal: terms_total });
       needSomething(patch);
@@ -445,12 +485,12 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_goal: tool({
+    title: "Save a savings goal",
     description: "Add a savings goal, or change one (with id), like when money goes into it.",
     input: fields({}, {
       id, name: text(), target: orNone(dollars("What it takes to reach it. null when that isn't known")),
       saved: dollars("All that is saved for it now"), put_in: amount("Dollars just added to what is saved. Negative takes some out", -MONEY, MONEY), notes, replace_notes, again,
     }),
-    doing: () => "Updating your goals",
     async run(s, { id, again, name, target, saved, put_in, notes, replace_notes }) {
       if (saved !== undefined && put_in !== undefined) throw new Error("give saved or put_in, not both");
       const goal = await meant(s, "goal", { id, again }, name);
@@ -467,6 +507,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_accounts: tool({
+    title: "Save balances",
     description: "Save balances they tell you, or a new account. All of them go in one call. It updates an account with the same name, and asks when it could be more than one: pass that question on. A debt's balance is what they owe, above zero. Never guess the type.",
     input: fields({
       accounts: list(fields({ name: text(undefined, 200), balance: amount("In dollars, exactly as they said it", -MONEY, MONEY) }, {
@@ -474,15 +515,11 @@ export const TOOLS: Record<string, Tool<unknown>> = {
         investmentType: oneOf(["brokerage", "401k", "ira", "crypto", "other"], "Only with the type investment"),
       }), 1, 25),
     }, {}),
-    doing: () => "Saving your balances",
     async run(s, { accounts }) {
       for (const a of accounts) {
         if (a.investmentType && a.type !== "investment") throw new Error("investmentType only goes with the type investment");
-        // Said twice in one message, it isn't clear which amount is right.
-        if (s.balances.some((b) => b.name === a.name.toLowerCase() && (!a.type || !b.type || (a.type === b.type && a.investmentType === b.investmentType)))) throw new Error(`${a.name} already got a balance in this message. Ask which one is right`);
       }
       const lines = await s.ctx.runMutation(internal.dashboard.upsertAccountsFromDump, { accounts });
-      s.balances.push(...accounts.map((a) => ({ ...a, name: a.name.toLowerCase() })));
       return lines.map((line) => {
         const how = line.startsWith("Added ") ? "added" : line.startsWith("Updated ") && "changed";
         return how ? s.saved({ app: "finances", kind: "account", how, ids: [], text: line }) : line;
@@ -491,6 +528,7 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   save_job_or_bill: tool({
+    title: "Save a job or bill",
     description: "Add a job or a bill, or change one (with id). Every calendar item with its words in the title counts for it. For a raise or a new price give the new amount and from, the day it starts: earlier days keep the old amount.",
     input: fields({}, {
       id, kind: oneOf(["income", "charge"], "income for a job, charge for a bill"), name: text("What to call it", 200),
@@ -498,7 +536,6 @@ export const TOOLS: Record<string, Tool<unknown>> = {
       amount: dollars("What it pays or costs. Leave it out when it isn't known"), per: oneOf(["hour", "item"], "Paid by the hour, or the same each time"),
       from: day("The day this amount starts"),
     }),
-    doing: () => "Updating your jobs and bills",
     async run(s, { id, kind, name, words, amount, per, from }) {
       const today = s.now.day;
       if (id) {
@@ -528,9 +565,9 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   pause_repeating: tool({
+    title: "Pause something that repeats",
     description: "Give a weekly show or series a break, which takes its coming days off the calendar until it is back, or bring it back. Look at repeating for its id.",
-    input: fields({ id: text("Its short name, like r1", 20), paused: flag("true for a break, false when it is back") }, {}),
-    doing: () => "Changing your calendar",
+    input: fields({ id: text("Its short name", 20), paused: flag("true for a break, false when it is back") }, {}),
     async run(s, { id, paused }) {
       const [series] = await s.only("series", [id]);
       if (series.active === !paused) return `${series.title} is already ${paused ? "on a break" : "on"}.`;
@@ -538,15 +575,200 @@ export const TOOLS: Record<string, Tool<unknown>> = {
     },
   }),
 
+  save_car_work: tool({
+    title: "Save work on a car",
+    description: "Log something done to a car in the Garage, like an oil change or new tires, or fix one that is logged (with id). For work already done, never plans.",
+    input: fields({}, {
+      id, car: which("car"), title: text("What was done, short"), day: day("The day it was done"),
+      parts: list(oneOf(PART_IDS), 1, 20, `Every part it was for. ${partsAre}`),
+      miles: orNone(amount("What the odometer said. Leave it out when it wasn't said", 0, 2_000_000)), about: flag("true when that mileage is an estimate"),
+      cost: orNone(amount("What it cost in all, in dollars", 0, 1_000_000)), shop: orNone(text("Where it was done")),
+      charge_on_calendar: flag("true also puts the cost on the calendar that day, as money going out. For something they just paid, not for old records"),
+      notes, replace_notes, again,
+    }),
+    async run(s, { id, car, title, day, parts, miles, about, cost, shop, charge_on_calendar, notes, replace_notes, again }) {
+      const today = s.now.day;
+      if (day && day > today) throw new Error(`${day} hasn't come yet. A plan goes on the calendar`);
+      const what = (old?: Things["work"]) => said(
+        old && title && `now called ${title}`, old && day && `on ${sayDay(day, today)}`, old && parts && parts.map(partName).join(" and "),
+        miles === null ? "mileage taken off" : miles !== undefined && `at ${sayMiles({ miles, about: about ?? old?.about })}`,
+        cost === null ? "cost taken off" : cost !== undefined && formatDollars(cost), shop === null ? "shop taken off" : shop, old && saidNotes(old.notes, notes, replace_notes));
+      const lines: string[] = [];
+      let done: { title: string; date: string };
+      if (id) {
+        const [work] = await s.only("work", [id]);
+        const patch = given({ title, date: day, parts, miles, about: miles === undefined ? about : !!about || null, cost, shop, notes: noted(work.notes, notes, replace_notes) });
+        if (Object.keys(patch).length || !charge_on_calendar) {
+          needSomething(patch);
+          lines.push(await s.change("work", [work], () => patch, () => `Changed ${work.title}: ${what(work) || "mileage marked"}`));
+        }
+        done = { title: title ?? work.title, date: day ?? work.date };
+        if (cost === undefined) cost = work.cost;
+      } else {
+        const its = await theOne(s, "car", car);
+        if (!title || !day || !parts) throw new Error("a new one needs its title, day and parts");
+        const same = again ? undefined : (await s.list("work")).find((w) => w.car === its._id && w.date === day && (sameThing(w.title, title) || alike(w.title, title)));
+        if (same) throw new Error(`${s.ref("work", same._id)} | ${same.title} is already there on that day. Change that one, or use again: true for a second one`);
+        const made = await s.ctx.runMutation(api.garage.saveWork, { car: its._id, title, date: day, parts, miles, about, cost, shop, notes: noted(undefined, notes, replace_notes) });
+        lines.push(s.added("work", [made], `Added ${said(title, sayDay(day, today), `on ${its.name}`, what())}`));
+        done = { title, date: day };
+      }
+      if (charge_on_calendar) {
+        if (!cost) throw new Error("the calendar needs a cost to show");
+        const there = (await s.list("event")).find((e) => e.date === done.date && e.money?.kind === "charge" && (e.money.amount === cost || alike(e.title, done.title)));
+        if (there) lines.push(`Not added to the calendar, because it is already there: ${eventLine(s, there)}`);
+        else {
+          const row = { date: done.date, title: `🚗 ${done.title}`, status: "done" as const, money: { kind: "charge" as const, amount: cost } };
+          const { ids } = await s.ctx.runMutation(internal.dashboard.addCalendarEventsBulk, { events: [row] });
+          lines.push(s.added("event", ids, `Added ${said(row.title, sayDay(done.date, today), moneyText(row.money))}`));
+        }
+      }
+      return lines.join("\n");
+    },
+  }),
+
+  log_miles: tool({
+    title: "Log the odometer",
+    description: "Log what a car's odometer says. A reading that was wrong is taken off with remove, then logged again.",
+    input: fields({ miles: amount("What it says", 0, 2_000_000) }, {
+      car: which("car"), day: day("Today when left out"), up_to: amount("Only when it is somewhere between miles and this", 0, 2_000_000), about: flag("true for an estimate, not read off the dash"),
+    }),
+    async run(s, { miles, car, day, up_to, about }) {
+      const date = day ?? s.now.day;
+      if (date > s.now.day) throw new Error(`${date} hasn't come yet`);
+      const its = await theOne(s, "car", car);
+      if ((await s.list("miles")).some((m) => m.car === its._id && m.date === date && m.miles === miles && m.upTo === up_to)) return "That is already logged.";
+      const made = await s.ctx.runMutation(api.garage.saveMiles, { car: its._id, date, miles, upTo: up_to, about });
+      return s.added("miles", [made], `Added ${sayMiles({ miles, upTo: up_to, about })} on ${its.name}, ${sayDay(date, s.now.day)}`);
+    },
+  }),
+
+  save_car_plan: tool({
+    title: "Set when a car part is due",
+    description: "Set when one part of a car is due next, flag it as needing work, or save what it should cost. Whatever is left out stays. null takes it off. Never make up an interval: use what they or a mechanic said.",
+    input: fields({ part: oneOf(PART_IDS, partsAre) }, {
+      car: which("car"), every_miles: orNone(amount("Due again this many miles after it was last done", 1, 2_000_000)), every_months: orNone(count("Due again this many months after", 1, 600)),
+      at_miles: orNone(amount("Due when the odometer gets here", 1, 2_000_000)), flagged_on: orNone(day("The day someone said it needs doing")),
+      cost_low: orNone(amount("What it should cost, in dollars", 0, 1_000_000)), cost_high: orNone(amount("The most it should cost", 0, 1_000_000)), note: orNone(text(undefined, 2_000)),
+    }),
+    async run(s, { part, car, every_miles, every_months, at_miles, flagged_on, cost_low, cost_high, note }) {
+      const its = await theOne(s, "car", car);
+      const patch = given({ everyMiles: every_miles, everyMonths: every_months, atMiles: at_miles, setOn: at_miles === undefined ? undefined : at_miles === null ? null : s.now.day, flaggedOn: flagged_on, costLow: cost_low, costHigh: cost_high, note });
+      needSomething(patch);
+      const miles = (n: number) => sayMiles({ miles: n });
+      const what = said(
+        every_miles === null ? "no set miles" : every_miles && `every ${miles(every_miles)}`, every_months === null ? "no set months" : every_months && `every ${every_months} months`,
+        at_miles === null ? "no due mileage" : at_miles && `due at ${miles(at_miles)}`, flagged_on === null ? "flag taken off" : flagged_on && `flagged ${sayDay(flagged_on, s.now.day)}`,
+        (cost_low !== undefined || cost_high !== undefined) && "cost changed", field("note", note));
+      const old = (await s.list("carPlan")).find((p) => p.car === its._id && p.part === part);
+      const name = `when ${partName(part).toLowerCase()} is due`;
+      if (old) return await s.change("carPlan", [old], () => patch, () => `Changed ${name}: ${what}`);
+      return s.added("carPlan", [await s.ctx.runMutation(api.garage.savePlan, { car: its._id, part, ...patch })], `Set ${name}: ${what}`);
+    },
+  }),
+
+  save_next_step: tool({
+    title: "Save a next step for a business",
+    description: "Add what to do next for one of their businesses, or change it or check it off (with id). A thing to get done that isn't about a business is a to-do.",
+    input: fields({}, { id, business: which("business"), title: text("What to do, short", 120), done: flag("true checks it off, false opens it again"), notes: text("Goes under any note that is there", 2_000), replace_notes: orNone(text("Only to rewrite the note. null takes it off", 2_000)), again }),
+    async run(s, { id, business, title, done, notes, replace_notes, again }) {
+      if (id) {
+        const [move] = await s.only("move", [id]);
+        const patch = given({ title, note: noted(move.note, notes, replace_notes), doneAt: done === undefined ? undefined : done ? Date.now() : null });
+        needSomething(patch);
+        return await s.change("move", [move], () => patch, () => `Changed ${move.title}: ${said(title && `now ${title}`, done !== undefined && (done ? "done" : "not done"), saidNotes(move.note, notes, replace_notes))}`);
+      }
+      if (!title) throw new Error("a new one needs a title");
+      const biz = await theOne(s, "biz", business);
+      const same = again ? undefined : (await s.list("move")).find((m) => m.biz === biz._id && !m.doneAt && sameThing(m.title, title));
+      if (same) return `Not added, because it is already there: ${s.ref("move", same._id)} | ${same.title}.`;
+      const made = await s.ctx.runMutation(api.biz.saveMove, { biz: biz._id, title, note: noted(undefined, notes, replace_notes), done });
+      return s.added("move", [made], `Added ${said(title, `for ${biz.name}`, done && "done")}`);
+    },
+  }),
+
+  save_person: tool({
+    title: "Save a person or company in Business",
+    description: "Add someone one of their businesses deals with, like a client, supplier or buyer, or change one (with id). Whatever is left out stays. null takes it off.",
+    input: fields({}, {
+      id, business: which("business"), name: text(undefined, 120), what: orNone(text("What they are to the business, in a few words", 80)), hint: orNone(text("One short line to remember them by", 80)),
+      about: orNone(text("More about them", 600)), link: orNone(text("Their web address", 2_000)), pays: orNone(flag("true when money comes from them")), again,
+    }),
+    async run(s, { id, business, again, ...rest }) {
+      const patch = given(rest), { name } = rest;
+      if (id) {
+        const [person] = await s.only("person", [id]);
+        needSomething(patch);
+        return await s.change("person", [person], () => patch, () => `Changed ${person.name}: ${said(name && `now called ${name}`, field("what they are", rest.what, person.what), field("hint", rest.hint, person.hint), field("about", rest.about, person.about), field("link", rest.link, person.link), rest.pays !== undefined && (rest.pays ? "pays" : "doesn't pay"))}`);
+      }
+      if (!name) throw new Error("a new one needs a name");
+      const biz = await theOne(s, "biz", business);
+      const same = again ? undefined : (await s.list("person")).find((p) => p.biz === biz._id && alike(p.name, name));
+      if (same) throw new Error(`${s.ref("person", same._id)} | ${same.name} is already there. Use its id to change it, or again: true when this is a different one`);
+      return s.added("person", [await s.ctx.runMutation(api.biz.savePerson, { biz: biz._id, ...patch })], `Added ${name} to ${biz.name}`);
+    },
+  }),
+
+  save_paper: tool({
+    title: "Save a business paper",
+    description: "Keep track of a license, permit, contract or other paper one of their businesses has or needs, or change one (with id). The file itself is added on the page.",
+    input: fields({}, {
+      id, business: which("business"), title: text("What it is", 120), state: oneOf(["have", "fix", "need"], "have: they have it. fix: something about it has to be put right. need: they don't have it yet"),
+      hint: orNone(text("A few words under its name", 80)), notes: text("Goes under any note that is there", 2_000), replace_notes: orNone(text("Only to rewrite the note. null takes it off", 2_000)),
+    }),
+    async run(s, { id, business, title, state, hint, notes, replace_notes }) {
+      if (id) {
+        const [paper] = await s.only("paper", [id]);
+        const patch = given({ title, state, hint, note: noted(paper.note, notes, replace_notes) });
+        needSomething(patch);
+        return await s.change("paper", [paper], () => patch, () => `Changed ${paper.title}: ${said(title && `now called ${title}`, state && PAPER[state], field("hint", hint, paper.hint), saidNotes(paper.note, notes, replace_notes))}`);
+      }
+      if (!title) throw new Error("a new one needs a title");
+      const biz = await theOne(s, "biz", business), before = await s.list("paper");
+      const same = before.find((p) => p.biz === biz._id && sameThing(p.title, title));
+      if (same) throw new Error(`${s.ref("paper", same._id)} | ${same.title} is already there. Use its id to change it`);
+      const saved = await s.ctx.runMutation(api.biz.savePaper, { biz: biz._id, title, state, hint, note: noted(undefined, notes, replace_notes) });
+      if (!saved.ok) throw new Error("it couldn't be saved");
+      return s.added("paper", await newId(s, "paper", before), `Added ${said(title, `for ${biz.name}`, PAPER[state ?? "need"])}`);
+    },
+  }),
+
+  save_phone: tool({
+    title: "Save a phone being flipped",
+    description: "Add a phone they bought to sell on, or change one (with id), like when it is sold. null takes a field off.",
+    input: fields({}, {
+      id, business: which("business"), model: text("As the buyers' price lists write it, like \"iPhone 14 Pro\". Look at business to see how", 120), grade: oneOf(GRADES, "Its condition"),
+      storage: orNone(text("Like 256 GB", 40)), paid: orNone(dollars("What they paid for it")), bought_on: orNone(day()), sold_for: orNone(dollars("What it sold for")), sold_on: orNone(day("Leave it out while they still have it")),
+      sold_to: orNone(text(undefined, 120)), notes, replace_notes,
+    }),
+    async run(s, { id, business, model, grade, storage, paid, bought_on, sold_for, sold_on, sold_to, notes, replace_notes }) {
+      const today = s.now.day;
+      if ((bought_on && bought_on > today) || (sold_on && sold_on > today)) throw new Error("that day hasn't come yet");
+      const more = { model, grade, storage, paid, boughtOn: bought_on, soldFor: sold_for, soldOn: sold_on, soldTo: sold_to };
+      const what = said(grade, storage, paid != null && `${formatDollars(paid)} paid`, sold_on === null ? "not sold" : sold_on && `sold ${sayDay(sold_on, today)}`, sold_for != null && `for ${formatDollars(sold_for)}`, sold_to && `to ${sold_to}`);
+      if (id) {
+        const [phone] = await s.only("phone", [id]);
+        const patch = given({ ...more, notes: noted(phone.notes, notes, replace_notes) });
+        needSomething(patch);
+        return await s.change("phone", [phone], () => patch, () => `Changed ${phone.model}: ${said(model && `now ${model}`, what, saidNotes(phone.notes, notes, replace_notes)) || "details taken off"}`);
+      }
+      if (!model) throw new Error("a new one needs its model");
+      const flips = (await s.list("biz")).filter((b) => b.kind === "flip");
+      const biz = business || flips.length !== 1 ? await theOne(s, "biz", business) : flips[0];
+      return s.added("phone", [await s.ctx.runMutation(api.biz.savePhone, { biz: biz._id, ...given(more), notes: noted(undefined, notes, replace_notes) })], `Added ${said(model, what)}`);
+    },
+  }),
+
   remove: tool({
-    description: "Take things off for good: calendar items, to-dos, projects, goals, jobs and bills. Accounts are only taken off the dashboard. Only when they clearly ask for it. Everything that goes, goes in one call.",
-    input: fields({ ids: names("what goes") }, {}),
-    doing: () => "Taking it off",
-    async run(s, { ids }) {
+    title: "Take things off",
+    does: "takesOff",
+    description: "Take things off the dashboard: calendar items, to-dos, projects, goals, jobs and bills, accounts, car jobs, mileage readings, and people, papers, next steps and phones in Business. Only when they clearly ask for it. Everything that goes, goes in one call.",
+    input: fields({ ids: names("what goes") }, { confirmed: flag("Only for more than 10 things, and only after they answered yes to exactly these") }),
+    async run(s, { ids, confirmed }) {
       const picked = await s.pick(ids);
       const fixed = picked.find((p) => !KINDS[p.kind].remove);
       if (fixed) throw new Error(`${KINDS[fixed.kind].many} can't be taken off from here`);
-      s.checkMany(picked.length);
+      s.checkMany(picked.length, confirmed);
       // A few are listed one by one, so that any of them can come back alone.
       if (picked.length <= 10) {
         const lines: string[] = [];
@@ -561,9 +783,10 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 
   undo: tool({
-    description: "Put changes from this chat back the way they were: what you changed goes back, what you took off returns, what you added goes away. What was changed after it stays. Each change has a number.",
-    input: fields({ changes: list(count("The number after \"change\"", 1, 10_000), 1, 100) }, {}),
-    doing: () => "Putting it back",
+    title: "Undo changes",
+    does: "takesOff",
+    description: "Put changes back the way they were: what was changed goes back, what was taken off returns, what was added goes away. What was changed after it stays. It works for changes any connected AI made, in any chat. Each has a number, which look at changes lists too.",
+    input: fields({ changes: list(count("The number after \"change\"", 1, 10_000_000), 1, 100) }, {}),
     async run(s, { changes }) {
       const lines: string[] = [];
       // Newest first, so changes on top of each other come off in order.
@@ -573,28 +796,32 @@ export const TOOLS: Record<string, Tool<unknown>> = {
   }),
 };
 
-/** The tools as the model is told about them. */
-export const TOOL_LIST = Object.entries(TOOLS).map(([name, { description, input }]) => ({ type: "function" as const, function: { name, description, parameters: input.json } }));
+/** The tools as an AI is told about them. */
+export const TOOL_LIST = Object.entries(TOOLS).map(([name, { title, description, input, does }]) => {
+  const securitySchemes = [{ type: "oauth2", scopes: [SCOPE] }];
+  return {
+    name, title, description, inputSchema: input.json,
+    annotations: { title, readOnlyHint: does === "reads", destructiveHint: does === "takesOff", idempotentHint: does === "reads", openWorldHint: false },
+    securitySchemes, _meta: { securitySchemes },
+  };
+});
 
-/** What he sees while a tool runs. */
-export function doingWith(name: string, written: string): string {
-  try {
-    return TOOLS[name].doing(readInput(TOOLS[name].input, written));
-  } catch {
-    return "Working on it";
-  }
-}
-
-/** Uses a tool and gives what the model hears back. A mistake is told to it, so it can put it right. */
-export async function useTool(s: Session, name: string, written: string): Promise<string> {
-  const before = s.did.length;
-  s.forget();
+/** Uses a tool and gives what the AI hears back. A mistake is told to it, so it can put it right. */
+export async function useTool(s: Session, by: string, name: string, written: string): Promise<{ text: string; failed: boolean }> {
+  let text: string, failed = false;
   try {
     if (!Object.hasOwn(TOOLS, name)) throw new Error(`there is no tool called ${startOf(name, 60)}`);
-    return await TOOLS[name].run(s, readInput(TOOLS[name].input, written));
+    text = await TOOLS[name].run(s, readInput(TOOLS[name].input, written));
   } catch (e) {
     const why = startOf((e instanceof Error ? e.message : "it didn't work").split("\n")[0].replace(/^(Uncaught )?(Error: )+/, ""), 600);
-    const saved = s.since(before);
-    return `Error: ${why}. ${saved.length ? `Before that, this was saved, and nothing else:\n${saved.join("\n")}` : "Nothing was saved by this call."}`;
+    const saved = s.lines();
+    text = `Error: ${why}. ${saved.length ? `Before that, this was saved, and nothing else:\n${saved.join("\n")}` : "Nothing was saved by this call."}`;
+    failed = true;
+  }
+  try {
+    return { text: await s.note(by, text), failed };
+  } catch {
+    // It is on the dashboard all the same, so the AI has to hear that and not try it again.
+    return { text: `${text.replace(/ \| change \u0000\d+\u0000/g, "")}\nThis was saved, but it couldn't be put in the list of changes, so undo can't take it back.`, failed };
   }
 }

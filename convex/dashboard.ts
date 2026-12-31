@@ -74,7 +74,7 @@ export const getWorkouts = ownerQuery({
   },
 });
 
-/** All of them, for Say Less. The page only shows the newest. */
+/** All of them, for the connected AIs. The page only shows the newest. */
 export const getAllWorkouts = internalQuery({
   args: {},
   handler: async (ctx) => await ctx.db.query("workouts").withIndex("by_date").order("desc").collect(),
@@ -488,7 +488,7 @@ export const addTransaction = ownerMutation({
   },
 });
 
-/** The day something was started or finished. It follows the status, unless it is given: Say Less puts the old one back that way, and null means there was none. */
+/** The day something was started or finished. It follows the status, unless it is given: undoing a change puts the old one back that way, and null means there was none. */
 const dateArg = v.optional(v.union(v.null(), v.number()));
 const dateOr = (given: number | null | undefined, otherwise: number | undefined) => (given === undefined ? otherwise : given ?? undefined);
 const checkDates = (dates: Record<string, number | null | undefined>) => {

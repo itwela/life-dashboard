@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { eventStatus } from "../convex/calendarLogic";
 import { KINDS } from "../convex/lib/agent/things";
-import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
+import { CLERK_ISSUER, MCP_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -14,54 +14,80 @@ const today = "2030-05-20";
 
 const setup = () => {
   const t = convexTest(schema, modules);
-  return { t, owner: t.withIdentity({ subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER }) };
+  return { t, owner: Object.assign(t.withIdentity({ subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER }), { t }) };
 };
 type Owner = ReturnType<typeof setup>["owner"];
 
 type Call = [tool: string, input: unknown];
 type Step = string | Call[] | ((shown: string) => Call[] | Promise<Call[]>);
-interface Sent { model: string; messages: { role: string; content: unknown; tool_calls?: unknown; tool_call_id?: string; reasoning_details?: unknown }[]; [key: string]: unknown }
 
-/** Everything in a request the model reads, as one text. */
-const shownIn = (sent: Sent) => sent.messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)?.replaceAll("\\n", "\n"))).join("\n");
+/** What the AI in these tests does, step by step, and what it was answered to each message. */
+let steps: Step[] = [];
+let heard: string[][] = [];
+/** The chat so far: every answer it got. It starts with the overview, like the instructions say. */
+let chat = "";
+/** The number of the newest change before the last message. */
+let before = 0;
 
-/** Stands in for the model: each step is the tools it uses, or what it answers. Gives back what it was sent. */
-function model(...steps: Step[]): Sent[] {
-  const sent: Sent[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
-    const request = JSON.parse(init.body) as Sent;
-    sent.push(request);
-    const step = steps.shift() ?? "Done.";
-    if (typeof step === "string") return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: step } }] });
-    const calls = typeof step === "function" ? await step(shownIn(request)) : step;
-    return Response.json({ choices: [{ finish_reason: "tool_calls", message: {
-      role: "assistant", content: null, reasoning_details: [{ type: "reasoning.encrypted", data: `kept-${sent.length}` }],
-      tool_calls: calls.map(([name, input], i) => ({ id: `call_${sent.length}_${i}`, type: "function", function: { name, arguments: typeof input === "string" ? input : JSON.stringify(input) } })),
-    } }] });
-  }));
-  return sent;
+/** Stands in for the AI: each step is the tools it uses, or what it says, which ends its turn. */
+function model(...next: Step[]): string[][] {
+  steps = next;
+  return (heard = []);
 }
 
-/** The short name the model was given for the line with these words in it. */
+/** "c1" is the first calendar item it was shown, and "c1-c3" the first three. The real names are in the text. */
+const real = (input: unknown): unknown => {
+  if (typeof input === "string" && /^[a-z]\d+$/.test(input)) return [...new Set([...chat.matchAll(new RegExp(`(?:^|\\n)(${input[0]}_[a-z0-9]{8}) \\|`, "g"))].map((m) => m[1]))][Number(input.slice(1)) - 1] ?? input;
+  if (Array.isArray(input)) return input.flatMap((x) => {
+    const range = typeof x === "string" && /^([a-z])(\d+)-[a-z](\d+)$/.exec(x);
+    return range ? Array.from({ length: +range[3] - +range[2] + 1 }, (_, i) => real(`${range[1]}${+range[2] + i}`)) : [real(x)];
+  });
+  return input && typeof input === "object" ? Object.fromEntries(Object.entries(input).map(([k, v]) => [k, ["id", "ids", "items"].includes(k) ? real(v) : v])) : input;
+};
+
+/** The short name it was given for the line with these words in it. */
 function nameOf(shown: string, words: string): string {
-  const line = shown.split("\n").reverse().find((l) => /^\s*-?\s*[a-z]\d+ \|/.test(l) && l.includes(words));
+  const line = shown.split("\n").reverse().find((l) => /^\s*-?\s*[a-z]_[a-z0-9]{8} \|/.test(l) && l.includes(words));
   if (!line) throw new Error(`Nothing with "${words}" was shown`);
-  return /([a-z]\d+) \|/.exec(line)![1];
+  return /([a-z]_[a-z0-9]{8}) \|/.exec(line)![1];
 }
 
-/** The number of the change with these words in it, from what was saved earlier in the chat. */
+/** The number of the newest change with these words in it. */
 function changeOf(shown: string, words: string): number {
-  const line = shown.split("\n").reverse().find((l) => / \| change \d+$/.test(l) && l.includes(words));
-  if (!line) throw new Error(`No change with "${words}" was shown`);
-  return Number(/(\d+)$/.exec(line)![1]);
+  const all = shown.split("\n").flatMap((l) => { const n = / \| change (\d+)( \| by .*)?$/.exec(l); return n && l.includes(words) ? [Number(n[1])] : []; });
+  if (!all.length) throw new Error(`No change with "${words}" was shown`);
+  return Math.max(...all);
 }
 
-const say = (owner: Owner, message = "x", more: { zone?: string; photos?: string[] } = {}) => owner.action(api.aiAssistant.chat, { message, ...more });
+const use = (owner: Owner, name: string, input: unknown, by = "Claude") =>
+  owner.t.withIdentity({ subject: OWNER_CLERK_USER_ID, issuer: MCP_ISSUER }).action(api.mcpRun.run, { by, name, input: typeof input === "string" ? input : JSON.stringify(input) });
+
+/** He says something, and the AI does its next steps until it answers. */
+async function say(owner: Owner, _message = "x"): Promise<string> {
+  const mine: string[] = [];
+  heard.push(mine);
+  before = (await owner.t.run((ctx) => ctx.db.query("changes").withIndex("by_n").order("desc").first()))?.n ?? 0;
+  chat = (await use(owner, "overview", {})).text;
+  while (steps.length) {
+    const step = steps.shift()!;
+    if (typeof step === "string") return step;
+    const calls = typeof step === "function" ? await step(chat) : step;
+    for (const [name, input] of calls) {
+      const { text } = await use(owner, name, real(input));
+      mine.push(text);
+      chat += `\n${text}`;
+    }
+  }
+  return "Done.";
+}
 const calendar = async (owner: Owner) => (await owner.query(api.dashboard.getCalendarEvents, {})).map(({ _id, _creationTime, source, ...e }) => e);
 const add = (owner: Owner, date: string, title: string, more: { note?: string; endDate?: string; link?: string; money?: { kind: "income" | "charge" | "none"; amount?: number } } = {}) => owner.mutation(api.dashboard.addCalendarEvent, { date, title, ...more });
-/** What the tools answered in the last request. */
-const answers = (sent: Sent[]) => sent.at(-1)!.messages.filter((m) => m.role === "tool").map((m) => m.content as string);
-const lines = async (owner: Owner) => (await owner.query(api.assistant.thread, {})).at(-1)!.did.map((d) => `${d.app}: ${d.text}`);
+/** What the tools answered to the last message. */
+const answers = (sent: string[][]) => sent.at(-1)!;
+/** Which changes were undone, oldest first. */
+const undone = async (owner: Owner) => (await owner.t.run((ctx) => ctx.db.query("changes").withIndex("by_n").collect())).map((c) => !!c.undone);
+/** What the last message saved. */
+const lines = async (owner: Owner) => (await owner.t.run((ctx) => ctx.db.query("changes").withIndex("by_n", (q) => q.gt("n", before)).collect())).map((d) => `${d.app}: ${d.text}`);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -79,7 +105,7 @@ describe("adding to the calendar", () => {
   test("something he did today is on today, and done", async () => {
     const { owner } = setup();
     model([["add_to_calendar", { items: [{ title: "🎳 Bowling with Sam", day: today, status: "done" }] }]], "It's on today, marked done.");
-    expect(await say(owner, "Add today i went bowling with sam on my calendar")).toEqual({ success: true, text: "It's on today, marked done." });
+    expect(await say(owner, "Add today i went bowling with sam on my calendar")).toBe("It's on today, marked done.");
     expect(await calendar(owner)).toEqual([{ date: today, title: "🎳 Bowling with Sam", status: "done", done: true }]);
     expect(await lines(owner)).toEqual(["calendar: Added 🎳 Bowling with Sam, Mon May 20, done"]);
   });
@@ -115,7 +141,7 @@ describe("adding to the calendar", () => {
     const twice = { title: "🎯 Bowling with sam", day: today };
     const sent = model([["add_to_calendar", { items: [twice, { title: "🏺 Pottery", day: today }] }]], "Done.", [["add_to_calendar", { items: [{ ...twice, again: true }] }]]);
     await say(owner);
-    expect(answers(sent)[0]).toMatch(/already there[^]*c1/);
+    expect(answers(sent)[0]).toMatch(/already there: c_[a-z0-9]{8} \|/);
     expect((await calendar(owner)).map((e) => e.title)).toEqual(["🎳 Bowling with Sam, 2:00 PM ET", "🏺 Pottery"]);
     await say(owner, "no there were two");
     expect(await calendar(owner)).toHaveLength(3);
@@ -130,8 +156,7 @@ describe("adding to the calendar", () => {
       [["add_to_calendar", { items: [{ title: "🏺 Pottery", day: "2030-05-31" }] }]],
       "Pottery is on May 31.",
     );
-    expect((await say(owner)).text).toBe("Pottery is on May 31.");
-    expect(sent).toHaveLength(5);
+    expect(await say(owner)).toBe("Pottery is on May 31.");
     const said = answers(sent);
     expect(said).toHaveLength(7);
     for (const [i, why] of [/day must be a real day/, /start/, /couldn't be read/, /no tool called make_coffee/, /https/, /at most/].entries()) expect(said[i]).toMatch(why);
@@ -170,32 +195,15 @@ describe("changing the calendar", () => {
     }
   });
 
-  test("many at once, by their names or as c1-c3", async () => {
-    const { owner } = setup();
-    for (const day of ["2030-05-21", "2030-05-22", "2030-05-23", "2030-05-24"]) await add(owner, day, "👟 Pottery shift, 5:00–9:00 PM ET");
-    model([["change_calendar", { ids: ["c1-c3"], status: "skipped" }]]);
-    await say(owner);
-    expect((await calendar(owner)).map((e) => e.outcome)).toEqual(["skipped", "skipped", "skipped", undefined]);
-    expect(await lines(owner)).toEqual(["calendar: Changed 3 calendar items: marked skipped"]);
-  });
 });
 
-describe("away from home", () => {
-  const zone = "Asia/Tokyo";
-  const lunch: Step = [["add_to_calendar", { items: [{ title: "🍜 Lunch", day: "2030-05-22", start: "14:00" }] }]];
-
-  test("a new time takes the place of the old one, and the same thing isn't added twice", async () => {
-    const { owner } = setup();
-    model(lunch, "Added.", lunch, "It's there.", (shown) => [["change_calendar", { ids: [nameOf(shown, "Lunch")], start: "15:00" }]], "Moved.");
-    for (const m of ["lunch wed at 2", "did you put lunch on?", "make it 3"]) await say(owner, m, { zone });
-    expect((await calendar(owner)).map((e) => e.title)).toEqual(["🍜 Lunch, 3:00 PM GMT+9"]);
-  });
+describe("a new name", () => {
 
   test("a new name leaves the time as it was written", async () => {
     const { owner } = setup();
     for (const title of ["🤝 Call, 1:00–2:00 PM ET", "📚 Study, 10:00–11:00 AM ET (paper due Oct 12)", "🎂 Party", "🩰 Ballet, 6:00 PM ET", "👟 Shift 5-9pm"]) await add(owner, "2030-05-22", title);
     model((shown) => [["change_calendar", { ids: [nameOf(shown, "Call")], title: "🤝 Call with Dana" }], ["change_calendar", { ids: [nameOf(shown, "Study")], title: "📚 Botany" }], ["change_calendar", { ids: [nameOf(shown, "Party")], title: "🎂 Jo's party" }], ["change_calendar", { ids: [nameOf(shown, "Ballet")], title: "🩰 Recital, 7:00 PM" }], ["change_calendar", { ids: [nameOf(shown, "Shift")], end: "22:00" }]]);
-    await say(owner, "that call is with dana", { zone: "America/Los_Angeles" });
+    await say(owner, "that call is with dana");
     expect((await calendar(owner)).map((e) => e.title)).toEqual(["🤝 Call with Dana, 1:00–2:00 PM ET", "📚 Botany, 10:00–11:00 AM ET", "🎂 Jo's party", "🩰 Recital, 7:00 PM", "👟 Shift, 5:00–10:00 PM"]);
   });
 });
@@ -279,7 +287,7 @@ describe("putting things back", () => {
     await say(owner, "put it back");
     expect(answers(sent).at(-1)).toMatch(/already/);
     expect(await calendar(owner)).toHaveLength(1);
-    expect((await owner.query(api.assistant.thread, {}))[0].did[0].undone).toBe(true);
+    expect(await undone(owner)).toEqual([true, false]);
   });
 
   test("something changed and then taken off goes all the way back", async () => {
@@ -310,10 +318,10 @@ describe("putting things back", () => {
     const { restore } = KINDS.event;
     let n = 0;
     const stop = vi.spyOn(KINDS.event, "restore").mockImplementation((ctx, e) => { if (++n === 6) throw new Error("The server went away"); return restore!(ctx, e); });
-    const off: Step = (shown) => [["remove", { ids: [...new Set([...shown.matchAll(/^(c\d+) \| .*Pottery shift/gm)].map((m) => m[1]))] }]];
+    const off: Step = (shown) => [["remove", { confirmed: true, ids: [...new Set([...shown.matchAll(/^(c_[a-z0-9]{8}) \| .*Pottery shift/gm)].map((m) => m[1]))] }]];
     const look: Step = [["look", { at: "calendar", words: "pottery shift" }]];
-    const sent = model(look, off, "Take all 12 off?", look, off, "Off.", undo("Took off 12"), undo("Took off 12"), "Back.");
-    for (const m of ["take my pottery shifts off", "yes", "undo that"]) await say(owner, m);
+    const sent = model(look, off, "Off.", undo("Took off 12"), undo("Took off 12"), "Back.");
+    for (const m of ["take my pottery shifts off", "undo that"]) await say(owner, m);
     stop.mockRestore();
     expect(answers(sent).slice(-2)).toEqual([expect.stringMatching(/went away[^]*nothing else:\n.*Put back 5 calendar items/), expect.stringMatching(/Put back 7 calendar items/)]);
     expect((await seen(owner)).sort()).toEqual(before.sort());
@@ -425,7 +433,7 @@ describe("undoing one that something came after", () => {
     await say(owner, "undo that");
     expect(await notes(owner)).toBe("Side door, code 4417\nThe part is $80 or so");
     expect(answers(sent)).toEqual([expect.stringMatching(/^Error: nothing was put back.*changed again.*note/)]);
-    expect((await owner.query(api.assistant.thread, {})).map((r) => r.did.map((d) => !!d.undone))).toEqual([[true], [false], [false], []]);
+    expect(await undone(owner)).toEqual([true, false, false]);
   });
 
   test("notes that were rewritten or taken off come back, with what was added since", async () => {
@@ -504,7 +512,7 @@ describe("undoing one that something came after", () => {
     await owner.mutation(api.dashboard.setCalendarEventStatus, { id, status: "todo" });
     await say(owner, "undo that");
     expect(answers(sent)).toEqual([expect.stringMatching(/Lunch.*that way already/)]);
-    expect((await owner.query(api.assistant.thread, {})).map((r) => r.did.map((d) => !!d.undone))).toEqual([[true], []]);
+    expect(await undone(owner)).toEqual([true]);
   });
 
   test("in any order, all of it undone is how it began, and an undo can be undone", async () => {
@@ -527,45 +535,17 @@ describe("undoing one that something came after", () => {
 });
 
 describe("taking things off", () => {
-  test("more than ten waits for his yes, which has to come in another message", async () => {
+  test("more than ten waits for his yes", async () => {
     const { owner } = setup();
     for (let i = 10; i < 22; i++) await add(owner, `2030-06-${i}`, "👟 Pottery shift");
     const look: Step = [["look", { at: "calendar", words: "pottery shift" }]];
-    const remove: Step = (shown) => [["remove", { ids: [...new Set([...shown.matchAll(/^(c\d+) \| .*Pottery shift/gm)].map((m) => m[1]))] }]];
-    const sent = model(look, remove, remove, "Take all 12 off?", look, remove, "All 12 are off.");
+    const remove = (more: object): Step => (shown) => [["remove", { ...more, ids: [...new Set([...shown.matchAll(/^(c_[a-z0-9]{8}) \| .*Pottery shift/gm)].map((m) => m[1]))] }]];
+    const sent = model(look, remove({}), "Take all 12 off?", look, remove({ confirmed: true }), "All 12 are off.");
     await say(owner, "take my pottery shifts off");
-    expect(answers(sent.slice(0, 4)).slice(1).every((a) => /ask/i.test(a))).toBe(true);
+    expect(answers(sent)[1]).toMatch(/^Error.*12.*ask/i);
     expect(await calendar(owner)).toHaveLength(12);
     await say(owner, "yes");
     expect(await calendar(owner)).toHaveLength(0);
-  });
-
-  test("something he had already sent when it asked isn't his yes", async () => {
-    const { owner } = setup();
-    for (let i = 10; i < 22; i++) await add(owner, `2030-06-${i}`, "👟 Pottery shift");
-    let go = () => {};
-    const held = new Promise<void>((done) => { go = done; });
-    const all = (shown: string): Call[] => [["remove", { ids: [...new Set([...shown.matchAll(/^(c\d+) \| .*Pottery shift/gm)].map((m) => m[1]))] }]];
-    const look: Call[] = [["look", { at: "calendar", words: "pottery shift" }]];
-    model(async () => { await held; return look; }, all, "Take all 12 off?", look, all, "Take all 12 off?", look, all, "All 12 are off.");
-    const one = say(owner, "take my pottery shifts off");
-    await vi.waitFor(async () => expect(await owner.query(api.assistant.thread, {})).toHaveLength(1));
-    const two = say(owner, "and what else is on in june");
-    await vi.waitFor(async () => expect(await owner.query(api.assistant.thread, {})).toHaveLength(2));
-    go();
-    await Promise.all([one, two]);
-    expect(await calendar(owner)).toHaveLength(12);
-    await say(owner, "yes");
-    expect(await calendar(owner)).toHaveLength(0);
-  });
-
-  test("ten here and ten there is still more than ten", async () => {
-    const { owner } = setup();
-    for (let i = 10; i < 30; i++) await add(owner, `2030-06-${i}`, "👟 Pottery shift");
-    const some = (from: number): Step => (shown) => [["remove", { ids: [...shown.matchAll(/^(c\d+) \| .*Pottery shift/gm)].map((m) => m[1]).slice(from, from + 10) }]];
-    model([["look", { at: "calendar", words: "shift" }]], some(0), some(10));
-    await say(owner);
-    expect(await calendar(owner)).toHaveLength(10);
   });
 
   test("a name it was never given does nothing", async () => {
@@ -682,7 +662,7 @@ describe("fitness", () => {
     expect(await lines(owner)).toEqual(["fitness: Added Pickleball, Mon May 20", "fitness: Added Running, Sat May 18, 30 min"]);
     await say(owner, "it was 45 min");
     expect((await saved())[0]).toEqual(["2030-05-20T16:00:00.000Z", "Pickleball", 45, "With Sam"]);
-    expect(shownIn(sent[2])).toMatch(/w\d+ \| Added Pickleball/);
+    expect(chat).toMatch(/w_[a-z0-9]{8} \| Added Pickleball/);
   });
 
   test("workout days, and days that were missed", async () => {
@@ -796,7 +776,7 @@ describe("a book that is on the shelf already", () => {
     expect(await books(owner)).toEqual([["The Kiln", "Robin Moss (signed copy)", "completed"], ["Clay Days", "Ana Potter", "reading"]]);
     // Only a new author: that has to be about this one for sure.
     await say(owner, "the kiln is by robin t moss");
-    expect(answers(sent)[0]).toMatch(/b\d+ \| The Kiln.*Robin Moss \(signed copy\).*id/);
+    expect(answers(sent)[0]).toMatch(/b_[a-z0-9]{8} \| The Kiln.*Robin Moss \(signed copy\).*id/);
     expect((await books(owner))[0][1]).toBe("Robin Moss (signed copy)");
   });
 
@@ -936,7 +916,7 @@ describe("goals, jobs and bills", () => {
   });
 });
 
-describe("what the model is shown", () => {
+describe("what an AI is shown", () => {
   test("what is cut short doesn't end in half an emoji", async () => {
     const { owner } = setup();
     for (let i = 0; i < 6; i++) await owner.mutation(api.dashboard.upsertBook, { title: `Glazes, part ${"abcdef"[i]}`, author: "Ana Potter", status: "reading", notes: `${"x".repeat(199)}🎉 more` });
@@ -944,7 +924,7 @@ describe("what the model is shown", () => {
     await say(owner, "what am i reading");
     expect(answers(sent)[0]).toContain(`${"x".repeat(199)}…`);
     // Written out, half of one is a code that stands alone.
-    expect(vi.mocked(fetch).mock.calls.at(-1)![1]!.body).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
+    expect(JSON.stringify(answers(sent))).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
   });
 
   test("the day and time where he is, the days around today and what is open, each with a short name", async () => {
@@ -952,11 +932,11 @@ describe("what the model is shown", () => {
     for (const [date, title] of [["2030-05-01", "🕰️ Long ago"], ["2030-05-19", "🏺 Pottery"], [today, "🤝 Meeting"], ["2030-05-27", "🎂 Party"], ["2030-08-01", "🚢 Far ahead"]]) await add(owner, date, title);
     await owner.mutation(api.memberData.addTodoDetailed, { text: "Buy clay", category: "Creative", dueDate: "2030-05-21" });
     await owner.mutation(api.money.saveRule, { kind: "income", name: "Pottery", match: "pottery shift", per: "hour", amount: 1234 });
-    const sent = model("Hi.");
-    await say(owner, "hi", { zone: "America/Los_Angeles" });
-    const shown = shownIn(sent[0]);
-    expect(shown).toContain("Monday, 2030-05-20, 08:00");
-    for (const line of ["c1 | 2030-05-19 | 🏺 Pottery", "c2 | 2030-05-20 | 🤝 Meeting", "c3 | 2030-05-27 | 🎂 Party", "t1 | Buy clay"]) expect(shown).toContain(line);
+    model("Hi.");
+    await say(owner, "hi");
+    const shown = chat.replace(/\b([a-z])_[a-z0-9]{8} \|/g, "$1 |");
+    expect(shown).toContain("Monday, 2030-05-20, 11:00");
+    for (const line of ["c | 2030-05-19 | 🏺 Pottery", "c | 2030-05-20 | 🤝 Meeting", "c | 2030-05-27 | 🎂 Party", "t | Buy clay"]) expect(shown).toContain(line);
     expect(shown).toContain("pottery shift");
     for (const hidden of ["Long ago", "Far ahead", "1234"]) expect(shown).not.toContain(hidden);
   });
@@ -967,7 +947,7 @@ describe("what the model is shown", () => {
     await t.run((ctx) => ctx.db.insert("bankLink", { access: "https://user:secret@bridge.simplefin.org/x", connectedAt: 1, checks: [], problems: [], accounts: [{ key: "k", bank: "First Bank", name: "Checking", type: "checking", balance: 8765, at: NOW }] }));
     const sent = model([["look", { at: "accounts" }]], "You have it covered.");
     await say(owner, "how much do i have");
-    expect(shownIn(sent[0])).not.toMatch(/4321|4,321|8765|8,765/);
+    expect((await use(owner, "overview", {})).text).not.toMatch(/4321|4,321|8765|8,765/);
     expect(answers(sent)[0]).toMatch(/4,321/);
     expect(answers(sent)[0]).toMatch(/8,765/);
     expect(JSON.stringify(sent)).not.toContain("secret");
@@ -1007,239 +987,20 @@ test("the balances it saved aren't sent along with what comes after", async () =
   await owner.mutation(api.dashboard.upsertAccount, { name: "First Bank", type: "checking", balance: 512.34 });
   const sent = model([["save_accounts", { accounts: [{ name: "First Bank", balance: 700 }] }]], "Saved.", "Hi.");
   await say(owner, "update first bank");
-  expect(answers(sent.slice(0, 2))).toEqual([expect.stringMatching(/\$512\.34 to \$700/)]);
+  expect(answers(sent)).toEqual([expect.stringMatching(/\$512\.34 to \$700/)]);
   await say(owner, "hi");
-  expect(shownIn(sent.at(-1)!)).toMatch(/Updated First Bank \(checking\) \| change 1/);
-  expect(shownIn(sent.at(-1)!)).not.toMatch(/512|700/);
-});
-
-describe("how it asks the model", () => {
-  test("which model, on what terms, and with its own words handed back untouched", async () => {
-    const { owner } = setup();
-    const sent = model([["look", { at: "projects" }], ["look", { at: "goals" }]], "Nothing yet.");
-    await say(owner);
-    expect(sent[0]).toMatchObject({ model: "anthropic/claude-sonnet-5.6", provider: { data_collection: "deny" }, max_tokens: expect.any(Number), reasoning: { effort: expect.any(String) }, tool_choice: "auto" });
-    const [, , used, first, second] = sent[1].messages;
-    expect(used).toMatchObject({ role: "assistant", content: null, reasoning_details: [{ data: "kept-1" }], tool_calls: [{ id: "call_1_0" }, { id: "call_1_1" }] });
-    expect([first, second].map((m) => [m.role, m.tool_call_id])).toEqual([["tool", "call_1_0"], ["tool", "call_1_1"]]);
-    // Nothing before the new part changes, so what was paid for once is read back cheaply.
-    expect(sent[1].messages.slice(0, 2)).toEqual(sent[0].messages);
-    expect(sent[1].tools).toEqual(sent[0].tools);
-    for (const { function: f } of sent[0].tools as { function: { name: string; parameters: { additionalProperties: unknown } } }[]) expect([f.name, f.parameters.additionalProperties]).toEqual([f.name, false]);
-  });
-
-  test("it remembers the conversation, what it saved, and nothing from before a fresh start", async () => {
-    const { owner } = setup();
-    const sent = model([["add_to_calendar", { items: [{ title: "🏺 Pottery", day: "2030-08-01" }] }]], "It's on Aug 1.", (shown) => [["change_calendar", { ids: [nameOf(shown, "Pottery")], start: "14:00" }]], "Now at 2.", "Hello.");
-    await say(owner, "pottery aug 1");
-    await say(owner, "make it 2pm");
-    const roles = sent[2].messages.map((m) => m.role);
-    expect(roles).toEqual(["system", "user", "assistant", "user"]);
-    expect(JSON.stringify(sent[2].messages[1].content)).toContain("pottery aug 1");
-    expect(sent[2].messages[2].content).toBe("It's on Aug 1.");
-    expect(await calendar(owner)).toMatchObject([{ title: "🏺 Pottery, 2:00 PM ET" }]);
-    await owner.mutation(api.assistant.startOver, {});
-    expect(await owner.query(api.assistant.thread, {})).toEqual([]);
-    await say(owner, "hey");
-    expect(sent.at(-1)!.messages.map((m) => m.role)).toEqual(["system", "user"]);
-    expect(shownIn(sent.at(-1)!)).not.toContain("It's on Aug 1");
-    expect((await owner.query(api.assistant.thread, {})).map((r) => [r.said, r.reply])).toEqual([["hey", "Hello."]]);
-  });
-
-  test("the chat so far is sent the same way each time, and marked to be read back cheaply", async () => {
-    const { owner } = setup();
-    const sent = model("One.", "Two.", "Three.");
-    for (const text of ["first", "second", "third"]) await say(owner, text);
-    type Part = { cache_control?: unknown };
-    const marked = ({ messages }: Sent) => messages.flatMap((m, i) => (Array.isArray(m.content) && (m.content as Part[]).some((p) => p.cache_control) ? [i] : []));
-    expect(sent.map(marked)).toEqual([[0], [0, 1], [0, 3]]);
-    const words = ({ messages }: Sent, n: number) => messages.slice(0, n).map((m) => (Array.isArray(m.content) ? (m.content as { type: string; text: string }[]).map(({ type, text }) => ({ type, text })) : m.content));
-    expect(words(sent[2], 2)).toEqual(words(sent[1], 2));
-  });
-
-  test("a second message waits until the first has its answer, and knows what that saved", async () => {
-    const { owner } = setup();
-    let go = () => {};
-    const held = new Promise<void>((done) => { go = done; });
-    let first = 0, second = "";
-    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
-      const shown = shownIn(JSON.parse(init.body) as Sent);
-      const say = (message: object, finish_reason = "stop") => Response.json({ choices: [{ finish_reason, message: { role: "assistant", ...message } }] });
-      if (shown.includes("<message>\nactually make it sunday")) { second = shown; return say({ content: "Sunday it is." }); }
-      if (first++) return say({ content: "The sale is on." });
-      await held;
-      return say({ tool_calls: [{ id: "a", type: "function", function: { name: "add_to_calendar", arguments: JSON.stringify({ items: [{ title: "🏺 Pottery sale", day: "2030-05-25" }] }) } }] }, "tool_calls");
-    });
-    const one = say(owner, "pottery sale saturday");
-    await vi.waitFor(async () => expect(await owner.query(api.assistant.thread, {})).toHaveLength(1));
-    const two = say(owner, "actually make it sunday");
-    // It is kept the moment it comes in, though it isn't its turn.
-    await vi.waitFor(async () => expect((await owner.query(api.assistant.thread, {})).map((r) => r.said)).toEqual(["pottery sale saturday", "actually make it sunday"]));
-    go();
-    await Promise.all([one, two]);
-    expect(second).toContain("The sale is on.");
-    expect(second).toMatch(/c\d+ \| Added 🏺 Pottery sale, Sat May 25 \| change 1/);
-    expect((await owner.query(api.assistant.thread, {})).map((r) => r.reply)).toEqual(["The sale is on.", "Sunday it is."]);
-  });
-
-  /** A model that holds each answer until it is let go, and notes when two are worked on at once. */
-  function slow() {
-    const held = new Map<string, () => void>(), running = new Set<string>(), together: string[] = [], began: string[] = [];
-    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
-      const said = /<message>\n([^]*?)\n<\/message>/.exec(shownIn(JSON.parse(init.body) as Sent))![1];
-      if (running.size) together.push(`${said} beside ${[...running]}`);
-      running.add(said);
-      began.push(said);
-      await new Promise<void>((done) => held.set(said, done));
-      running.delete(said);
-      return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: `Did ${said}.` } }] });
-    });
-    return { together, began, go: (said: string) => vi.waitFor(() => { if (!held.has(said)) throw new Error(`${said} hasn't begun`); held.get(said)!(); }) };
-  }
-  /** Long enough for a message that waits to look again, twice. */
-  const aMoment = () => new Promise((done) => setTimeout(done, 1_200));
-
-  test("it doesn't wait for ever, and none after it gets ahead of the one that is still being answered", async () => {
-    const { owner } = setup();
-    const model = slow();
-    const there = (n: number) => vi.waitFor(async () => expect(await owner.query(api.assistant.thread, {})).toHaveLength(n));
-    const one = say(owner, "one");
-    await vi.waitFor(() => expect(model.began).toEqual(["one"]));
-    vi.setSystemTime(NOW + 1_000);
-    const two = say(owner, "two");
-    await there(2);
-    vi.setSystemTime(NOW + 60_000);
-    const three = say(owner, "three");
-    await there(3);
-    vi.setSystemTime(NOW + 185_000);
-    expect(await two).toMatchObject({ success: false, text: expect.stringMatching(/still busy.*Send it again/) });
-    await aMoment();
-    expect(model.began).toEqual(["one"]);
-    await model.go("one");
-    await model.go("three");
-    expect(await one).toMatchObject({ success: true, text: "Did one." });
-    expect(await three).toMatchObject({ success: true, text: "Did three." });
-    expect(model.together).toEqual([]);
-  });
-
-  test("one that stopped halfway is only waited for until it has been silent for a while", async () => {
-    const { t, owner } = setup();
-    // It began, saved something, and then the server went away.
-    const id = await t.run((ctx) => ctx.db.insert("sayLess", { said: "a long one", photos: 0, did: [] }));
-    vi.setSystemTime(NOW + 60_000);
-    await t.mutation(internal.assistant.progress, { id, doing: "Adding to your calendar" });
-    model("Hi.");
-    vi.setSystemTime(NOW + 200_000);
-    const next = say(owner, "and lunch");
-    await vi.waitFor(async () => expect(await owner.query(api.assistant.thread, {})).toHaveLength(2));
-    await aMoment();
-    expect(fetch).not.toHaveBeenCalled();
-    vi.setSystemTime(NOW + 275_000);
-    expect(await next).toMatchObject({ success: true, text: "Hi." });
-    expect((await owner.query(api.assistant.thread, {}))[0].reply).toMatch(/never finished/);
-  });
-
-  test("no new chat while it is still busy, so what it does can be seen and undone", async () => {
-    const { owner } = setup();
-    await add(owner, "2030-05-22", "🤝 Meeting with Sam");
-    let started: boolean | undefined;
-    model(async (shown) => { started = await owner.mutation(api.assistant.startOver, {}); return [["remove", { ids: [nameOf(shown, "Sam")] }]]; }, "Took it off.");
-    await say(owner, "take sam off");
-    expect(started).toBe(false);
-    expect(await lines(owner)).toEqual(["calendar: Took off 🤝 Meeting with Sam, Wed May 22"]);
-    expect(await owner.mutation(api.assistant.startOver, {})).toBe(true);
-    expect(await owner.query(api.assistant.thread, {})).toEqual([]);
-  });
-
-  test("the page can tell its own message once it has arrived", async () => {
-    const { owner } = setup();
-    model("Hi.");
-    await owner.action(api.aiAssistant.chat, { message: "hi", key: "from-this-page" });
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ said: "hi", key: "from-this-page", reply: "Hi." }]);
-  });
-
-  test("a photo goes along with the message, and isn't kept", async () => {
-    const { t, owner } = setup();
-    const photo = "data:image/jpeg;base64,/9j/4AAQ";
-    const sent = model("Got it.");
-    expect((await say(owner, "", { photos: [photo] })).success).toBe(true);
-    expect(sent[0].messages.at(-1)!.content).toContainEqual({ type: "image_url", image_url: { url: photo } });
-    expect(JSON.stringify(await t.run((ctx) => ctx.db.query("sayLess").collect()))).not.toContain("base64");
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ said: "", photos: 1 }]);
-    for (const bad of ["https://example.com/a.jpg", "data:image/svg+xml;base64,PHN2Zz4=", "data:text/html;base64,PGI+", photo + '"x']) expect((await say(owner, "x", { photos: [bad] })).success).toBe(false);
-    expect((await say(owner, "x", { photos: Array(5).fill(photo) })).success).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
+  expect(chat).toMatch(/Updated First Bank \(checking\) \| by Claude \| change 1/);
+  expect(chat).not.toMatch(/512|700/);
+  expect((await use(owner, "look", { at: "changes" })).text).not.toMatch(/512|700/);
 });
 
 describe("when something goes wrong", () => {
-  const down = () => vi.stubGlobal("fetch", vi.fn(async () => new Response("secret provider detail", { status: 500 })));
-
-  test("a service that doesn't answer is asked once more, then it says so", async () => {
+  test("no more changes in one go than can be kept for undoing them", async () => {
     const { owner } = setup();
-    down();
-    const { success, text } = await say(owner);
-    expect(success).toBe(false);
-    expect(text).toMatch(/unavailable/);
-    expect(text).not.toContain("secret");
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ said: "x", reply: text, did: [] }]);
-  });
-
-  test("when the credit has run out it says that, and doesn't ask twice", async () => {
-    const { owner } = setup();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("no credit", { status: 402 })));
-    expect((await say(owner)).text).toMatch(/out of credit/);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  test("if it stops halfway, it says what was already saved", async () => {
-    const { owner } = setup();
-    model([["add_to_calendar", { items: [{ title: "🏺 Pottery", day: today }] }]]);
-    const first = fetch;
-    let n = 0;
-    vi.stubGlobal("fetch", vi.fn((...a: Parameters<typeof fetch>) => (n++ === 0 ? first(...a) : Promise.resolve(new Response("", { status: 503 })))));
-    const { text } = await say(owner);
-    expect(text).toMatch(/stopped partway/);
-    expect(text).toContain("Added 🏺 Pottery, Mon May 20");
-    expect(await calendar(owner)).toHaveLength(1);
-  });
-
-  test("a message the page sends again, because it never heard back, is only acted on once", async () => {
-    const { owner } = setup();
-    const sent = model([["add_to_calendar", { items: [{ title: "🏺 Pottery", day: today }] }]], "It's on.");
-    const send = () => owner.action(api.aiAssistant.chat, { message: "pottery today", key: "one" });
-    await send();
-    expect(await send()).toMatchObject({ success: true });
-    expect(sent).toHaveLength(2);
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ key: "one", reply: "It's on." }]);
-    // Not after he started a new chat either.
-    await owner.mutation(api.assistant.startOver, {});
-    await send();
-    expect(sent).toHaveLength(2);
-    expect(await owner.query(api.assistant.thread, {})).toEqual([]);
-    // The same words in a message of its own are a new message.
-    await owner.action(api.aiAssistant.chat, { message: "pottery today", key: "two" });
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ key: "two" }]);
-  });
-
-  test("if it breaks partway, it still says what was saved", async () => {
-    const { owner } = setup();
-    model([["add_to_calendar", { items: [{ title: "🏺 Pottery", day: today }] }]]);
-    const [first, broken] = [fetch, { choices: [{ finish_reason: "tool_calls", message: { role: "assistant", tool_calls: [{ id: "x" }] } }] }];
-    let asked = 0;
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (asked++ ? Response.json(broken) : first(url, init)));
-    const { success, text } = await say(owner);
-    expect([success, text]).toEqual([false, expect.stringMatching(/went wrong.*Added 🏺 Pottery/)]);
-    expect((await owner.query(api.assistant.thread, {}))[0]).toMatchObject({ reply: text, did: [{ text: "Added 🏺 Pottery, Mon May 20" }] });
-  });
-
-  test("no more changes in one message than can be kept for undoing them", async () => {
-    const { owner } = setup();
-    for (let i = 0; i < 40; i++) await add(owner, "2030-05-21", `Thing ${i}`, { note: "n".repeat(9_000) });
-    const sent = model([["change_calendar", { ids: ["c1-c20"], replace_note: null }], ["change_calendar", { ids: ["c21-c40"], replace_note: null }]]);
+    for (let i = 0; i < 40; i++) await add(owner, "2030-05-21", `Thing ${i}`, { note: "n".repeat(12_000) });
+    const sent = model([["change_calendar", { ids: ["c1-c40"], replace_note: null }], ["change_calendar", { ids: ["c1-c20"], replace_note: null }]]);
     await say(owner);
-    expect(answers(sent)).toEqual([expect.stringMatching(/^c1-c20 \| Changed 20/), expect.stringMatching(/^Error.*too much.*Nothing was saved/)]);
+    expect(answers(sent)).toEqual([expect.stringMatching(/^Error.*too much.*Nothing was saved/), expect.stringMatching(/ and 8 more \| Changed 20/)]);
     expect((await calendar(owner)).filter((e) => e.note)).toHaveLength(20);
   });
 
@@ -1250,61 +1011,9 @@ describe("when something goes wrong", () => {
     await say(owner, "add sick to my three shifts");
     expect((await calendar(owner)).filter((e) => e.note?.endsWith("Sick"))).toHaveLength(1);
     expect(await lines(owner)).toEqual(["calendar: Changed 👟 Pottery shift: note added"]);
-    expect(answers(sent)).toEqual([expect.stringMatching(/^Error: Note is too long.*Before that, this was saved, and nothing else:\nc1 \| Changed 👟 Pottery shift: note added \| change 1$/)]);
+    expect(answers(sent)).toEqual([expect.stringMatching(/^Error: Note is too long.*Before that, this was saved, and nothing else:\nc_[a-z0-9]{8} \| Changed 👟 Pottery shift: note added \| change 1$/)]);
   });
 
-  test("a step that is turned down is sent again without its private thinking", async () => {
-    const { owner } = setup();
-    const sent = model([["save_todos", { items: [{ text: "Buy clay" }] }]], "On your list.");
-    const real = fetch;
-    let n = 0;
-    vi.stubGlobal("fetch", vi.fn((...a: Parameters<typeof fetch>) => (n++ === 1 ? Promise.resolve(new Response("", { status: 400 })) : real(...a))));
-    expect((await say(owner)).text).toBe("On your list.");
-    expect(JSON.stringify(sent.at(-1))).not.toContain("kept-1");
-    expect(sent.at(-1)!.messages.at(-1)).toMatchObject({ role: "tool" });
-  });
-
-  test("a reply that was cut off runs none of its tools", async () => {
-    const { owner } = setup();
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [{ finish_reason: "length", message: { role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "add_to_calendar", arguments: JSON.stringify({ items: [{ title: "Half", day: today }] }) } }] } }] })));
-    expect((await say(owner)).success).toBe(false);
-    expect(await calendar(owner)).toEqual([]);
-  });
-
-  test("it doesn't go round forever, and has to answer in the end", async () => {
-    const { owner } = setup();
-    const sent = model(...Array.from({ length: 40 }, (): Step => [["look", { at: "goals" }]]));
-    const { text } = await say(owner);
-    expect(sent.length).toBeLessThanOrEqual(12);
-    expect(sent.at(-1)!.tool_choice).toBe("none");
-    expect(text.length).toBeGreaterThan(5);
-  });
-
-  test("an answer with no words still says what was saved", async () => {
-    const { owner } = setup();
-    model([["save_todos", { items: [{ text: "Buy clay" }] }]], " ");
-    expect((await say(owner)).text).toContain("Added Buy clay");
-  });
-
-  test("nothing at all, or far too much, never reaches the model", async () => {
-    const { owner } = setup();
-    model("Hi.");
-    expect((await say(owner, "   ")).success).toBe(false);
-    expect((await say(owner, "x".repeat(12_001))).success).toBe(false);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  test("a message whose answer never came is over after a few minutes", async () => {
-    const { t, owner } = setup();
-    await t.mutation(internal.assistant.begin, { said: "hello?", photos: 0 });
-    expect(await owner.query(api.assistant.thread, {})).toMatchObject([{ said: "hello?" }]);
-    expect((await owner.query(api.assistant.thread, {}))[0].reply).toBeUndefined();
-    model("Hi.");
-    vi.setSystemTime(NOW + 4 * 60_000);
-    await say(owner, "hello again");
-    const thread = await owner.query(api.assistant.thread, {});
-    expect(thread[0].reply).toMatch(/never finished/);
-  });
 });
 
 describe("balances he tells it", () => {
@@ -1369,15 +1078,11 @@ describe("balances he tells it", () => {
     }
   });
 
-  test("two amounts for one account save neither, in one go or in two", async () => {
+  test("two amounts for one account save neither", async () => {
     const { owner } = setup();
     const amex = (balance: number) => ({ name: "Card", type: "debt", balance });
     expect(await tell(owner, amex(5), amex(9))).toContain("I didn't save $5 or $9 for Card. You gave both.");
     expect(await saved(owner)).toEqual([]);
-    const sent = model([["save_accounts", { accounts: [amex(5)] }], ["save_accounts", { accounts: [amex(9)] }]]);
-    await say(owner);
-    expect(answers(sent)[1]).toMatch(/^Error.*already/);
-    expect(await saved(owner)).toEqual([["Card", "debt", 5]]);
   });
 
   test("a debt below zero isn't saved, and one the bank sends itself is left to the bank", async () => {
@@ -1393,4 +1098,128 @@ describe("balances he tells it", () => {
     await tell(owner, { name: "Jar", type: "other", balance: 5 });
     expect(await lines(owner)).toEqual(["finances: Added Jar (other): $5"]);
   });
+});
+
+/** The line it was given for a car, business or anything else. */
+const find = async (owner: Owner, at: string, words?: string) => (await use(owner, "look", { at, ...(words && { words }) })).text;
+
+describe("the garage", () => {
+  const garage = async () => {
+    const { t, owner } = setup();
+    const car = await owner.mutation(api.garage.saveCar, { name: "Corolla", year: 2014, make: "Toyota", vin: "1HGCM82633A004352" });
+    return { t, owner, car, all: () => owner.query(api.garage.getGarage, {}) };
+  };
+
+  test("tires he just paid for are logged, and on the calendar once", async () => {
+    const { owner, all } = await garage();
+    const tires = { title: "New front tires", day: today, parts: ["tires-front"], miles: 90_500, cost: 180, shop: "Corner Tires", charge_on_calendar: true };
+    model([["save_car_work", tires]], "Done.", [["save_car_work", tires]]);
+    await say(owner);
+    expect((await all()).work).toMatchObject([{ title: "New front tires", date: today, parts: ["tires-front"], miles: 90_500, cost: 180, shop: "Corner Tires" }]);
+    expect(await calendar(owner)).toEqual([{ date: today, title: "🚗 New front tires", status: "done", done: true, money: { kind: "charge", amount: 180 } }]);
+    await say(owner);
+    expect([(await all()).work.length, (await calendar(owner)).length]).toEqual([1, 1]);
+    const shown = await find(owner, "garage");
+    expect(shown).toMatch(/v_[a-z0-9]{8} \| Corolla \| 2014 Toyota \| 90,500 mi on 2030-05-20 \| \$180 spent/);
+    expect(shown).not.toMatch(/1HGCM|004352/);
+  });
+
+  test("changing it, undoing that, and undoing that it was logged", async () => {
+    const { owner, all } = await garage();
+    model([["save_car_work", { title: "Oil change", day: "2030-05-18", parts: ["oil"], miles: 80_000, cost: 40, notes: "0W-20" }]], "Done.",
+      (shown) => [["save_car_work", { id: nameOf(shown, "Oil change"), miles: 80_100, about: true, cost: null, notes: "New filter too" }]], "Done.",
+      (shown) => [["undo", { changes: [changeOf(shown, "Changed Oil change")] }]], "Back.",
+      (shown) => [["undo", { changes: [changeOf(shown, "Added Oil change")] }]], "Gone.");
+    await say(owner);
+    const first = (await all()).work[0];
+    await say(owner);
+    expect((await all()).work[0]).toMatchObject({ miles: 80_100, about: true, notes: "0W-20\nNew filter too", title: "Oil change", parts: ["oil"] });
+    expect((await all()).work[0].cost).toBeUndefined();
+    await say(owner);
+    expect({ ...(await all()).work[0], updatedAt: 0 }).toEqual({ ...first, updatedAt: 0 });
+    await say(owner);
+    expect((await all()).work).toEqual([]);
+  });
+
+  test("the odometer, what is due, and a number that can't be right", async () => {
+    const { owner, all } = await garage();
+    const sent = model([
+      ["log_miles", { miles: 90_500 }], ["log_miles", { miles: 90_500 }], ["log_miles", { miles: 90_000, day: "2030-05-21" }], ["log_miles", { miles: 130_000, day: "2030-05-10" }],
+      ["save_car_plan", { part: "oil", every_miles: 5_000, cost_low: 45 }], ["save_car_plan", { part: "oil", flagged_on: today }],
+    ], "Done.", (shown) => [["undo", { changes: [changeOf(shown, "flagged")] }]]);
+    await say(owner);
+    expect(answers(sent)).toEqual([expect.stringMatching(/^o_\w+ \| Added 90,500 mi on Corolla/), "That is already logged.", expect.stringMatching(/hasn't come yet/), expect.stringMatching(/^Error: The odometer was at/), expect.stringMatching(/^u_\w+ \| Set when engine oil/), expect.stringMatching(/Changed when engine oil/)]);
+    expect((await all()).miles).toHaveLength(1);
+    expect((await all()).plans).toMatchObject([{ part: "oil", everyMiles: 5_000, costLow: 45, flaggedOn: today }]);
+    expect(await find(owner, "garage")).toMatch(/Due next: Engine oil and oil filter: Flagged/);
+    await say(owner);
+    expect((await all()).plans[0].flaggedOn).toBeUndefined();
+    expect((await all()).plans[0].everyMiles).toBe(5_000);
+  });
+
+  test("with two cars it asks which, and takes a part of the name", async () => {
+    const { owner, all } = await garage();
+    await owner.mutation(api.garage.saveCar, { name: "Old Truck" });
+    const sent = model([["log_miles", { miles: 10 }], ["log_miles", { miles: 10, car: "truck" }], ["log_miles", { miles: 10, car: "boat" }]]);
+    await say(owner);
+    expect(answers(sent)).toEqual([expect.stringMatching(/say which one: Corolla, Old Truck/), expect.stringMatching(/on Old Truck/), expect.stringMatching(/which one is "boat"/)]);
+    expect((await all()).miles).toHaveLength(1);
+  });
+});
+
+describe("business", () => {
+  const business = async () => {
+    const { t, owner } = setup();
+    const biz = await owner.mutation(api.biz.saveBusiness, { name: "Clay Flips", kind: "flip" });
+    await owner.mutation(api.biz.saveFact, { biz, label: "Tax number", value: "12-3456789", secret: true });
+    await owner.mutation(api.biz.saveFact, { biz, label: "Hours", value: "9 to 5" });
+    await owner.mutation(api.biz.savePerson, { biz, name: "Blue Door", what: "Buyer", prices: [{ item: "Vase 14", good: 80 }] });
+    return { t, owner, biz, all: () => owner.query(api.biz.getAll, {}) };
+  };
+
+  test("a private fact is never sent, and prices only when someone is looked for", async () => {
+    const { owner } = await business();
+    const shown = await find(owner, "business");
+    expect(shown).toMatch(/Hours \| 9 to 5/);
+    expect(shown).toMatch(/Tax number \| private/);
+    expect(shown).not.toContain("3456789");
+    expect(shown).toMatch(/Blue Door \| Buyer \| 1 prices/);
+    expect(shown).not.toContain("$80");
+    expect(await find(owner, "business", "blue door")).toContain("Vase 14 good $80");
+    expect(await find(owner, "business", "submarine")).toMatch(/nothing/i);
+  });
+
+  test("everything it saves can be changed and undone", async () => {
+    const { owner, all } = await business();
+    const plain = async () => { const { moves, people, papers, phones } = await all(); return [moves, people, papers, phones].map((rows) => rows.map(({ updatedAt, ...r }) => r)); };
+    const begin = await plain();
+    const sent = model([
+      ["save_next_step", { title: "Call the bank" }], ["save_person", { name: "Sam's Kiln", what: "Supplier" }], ["save_paper", { title: "License", state: "need" }], ["save_phone", { model: "Vase 14", grade: "good", paid: 50 }],
+    ], "Saved.", (shown) => [
+      ["save_next_step", { id: nameOf(shown, "Call the bank"), done: true, notes: "Ask for Jo" }], ["save_person", { id: nameOf(shown, "Sam's Kiln"), about: "Open late", what: null }],
+      ["save_paper", { id: nameOf(shown, "License"), state: "have", notes: "Expires in June" }], ["save_phone", { id: nameOf(shown, "Vase 14"), sold_for: 80, sold_on: today, sold_to: "Blue Door" }],
+    ], "Changed.", (shown) => [["undo", { changes: [...shown.matchAll(/ \| change (\d+)$/gm)].map((m) => Number(m[1])).filter((n) => n > 4) }]], "Back.", (shown) => [["undo", { changes: [1, 2, 3, 4] }]]);
+    await say(owner);
+    const saved = await plain();
+    expect(await lines(owner)).toHaveLength(4);
+    await say(owner);
+    expect(answers(sent).filter((a) => a.startsWith("Error"))).toEqual([]);
+    expect(await all()).toMatchObject({ moves: [{ doneAt: expect.any(Number), note: "Ask for Jo" }], papers: [{ state: "have", note: "Expires in June" }], phones: [{ soldFor: 80, soldOn: today, paid: 50 }] });
+    await say(owner);
+    expect(await plain()).toEqual(saved);
+    await say(owner);
+    expect(await plain()).toEqual(begin);
+  });
+});
+
+test("one AI undoes what another did, and what a short name means never changes", async () => {
+  const { owner } = setup();
+  const first = await use(owner, "add_to_calendar", { items: [{ title: "🏺 Pottery", day: today }] }, "ChatGPT");
+  const name = /^(c_\w{8}) \|/.exec(first.text)![1];
+  await add(owner, "2030-05-19", "🎹 Piano");
+  expect(await find(owner, "calendar", "pottery")).toContain(`${name} | 2030-05-20 | 🏺 Pottery`);
+  expect(await find(owner, "changes")).toMatch(/Added 🏺 Pottery, Mon May 20 \| by ChatGPT \| change 1$/);
+  expect((await use(owner, "undo", { changes: [1] }, "Claude")).text).toMatch(/Took off 🏺 Pottery/);
+  expect((await calendar(owner)).map((e) => e.title)).toEqual(["🎹 Piano"]);
+  expect((await use(owner, "undo", { changes: [1] })).failed).toBe(true);
 });

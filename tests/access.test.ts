@@ -2,7 +2,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
-import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
+import { CLERK_ISSUER, MCP_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/_generated/**"], { eager: true }) as Record<string, Record<string, unknown>>;
@@ -58,7 +58,15 @@ describe("every function a browser can call", () => {
 
 // The lock screen needs these while everything else is locked. getFile still turns down every
 // file but his photo (tests/lock.test.ts).
-const LOCK_SCREEN = ["dashboard:getFile", "dashboard:getProfile", "lock:choose", "lock:open", "lock:shut", "lock:status", "lock:stay"];
+const LOCK_SCREEN = ["connections:allow", "connections:who", "dashboard:getFile", "dashboard:getProfile", "lock:choose", "lock:open", "lock:shut", "lock:status", "lock:stay"];
+
+// The server calls this one itself, with a pass he never has. The next test is about it.
+const OWN_CALLS = ["mcpRun:run"];
+test("a tool only runs for a connected AI, not for him in a browser", async () => {
+  const [, run] = publicFunctions.find(([name]) => name === OWN_CALLS[0])!;
+  await expect(run._handler(ctxFor({ subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER, sid: "sess_mac" }), {})).rejects.toThrow("Not authorized");
+  await expect(run._handler(ctxFor({ subject: "user_stranger", issuer: MCP_ISSUER }), {})).rejects.toThrow("Not authorized");
+});
 
 describe("every function a browser can call, while it is locked", () => {
   const t = convexTest(schema, import.meta.glob("../convex/**/*.ts"));
@@ -71,7 +79,7 @@ describe("every function a browser can call, while it is locked", () => {
     expect(names.filter((name) => name.startsWith("lock:")).sort()).toEqual(LOCK_SCREEN.filter((name) => name.startsWith("lock:")));
   });
 
-  test.each(publicFunctions.filter(([name]) => !LOCK_SCREEN.includes(name)))("%s is refused before it does anything", async (_name, fn) => {
+  test.each(publicFunctions.filter(([name]) => !LOCK_SCREEN.includes(name) && !OWN_CALLS.includes(name)))("%s is refused before it does anything", async (_name, fn) => {
     await ready;
     const identity = { subject: OWNER_CLERK_USER_ID, issuer: CLERK_ISSUER, sid: "sess_other" };
     // Reading the lock is all it may do. Anything else blows up with another message.

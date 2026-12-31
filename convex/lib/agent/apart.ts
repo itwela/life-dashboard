@@ -9,7 +9,7 @@ export type Kept<D> = { [F in keyof D]?: [was: D[F] | null, made?: D[F] | null] 
 /** What a field is called, where its own name wouldn't say. */
 const CALLED: Record<string, string> = {
   state: "status", date: "day", text: "name", category: "list", dueDate: "due date", exerciseType: "kind", duration: "minutes", timeOfDay: "time of day", emotions: "feelings",
-  creditUnits: "credits", totalCU: "credits in all", termsCompleted: "terms done", termsTotal: "terms in all", current: "amount saved", match: "words", active: "break",
+  creditUnits: "credits", totalCU: "credits in all", termsCompleted: "terms done", termsTotal: "terms in all", current: "amount saved", match: "words", active: "break", miles: "mileage", doneAt: "done", costLow: "cost", atMiles: "due mileage",
 };
 
 /** The way it looks to him: nothing and empty are the same, and so are the spaces around the words. */

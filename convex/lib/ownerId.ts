@@ -4,3 +4,6 @@
 // Moving to a production Clerk instance changes both.
 export const OWNER_CLERK_USER_ID = "user_3GMy9BnfSYC1M4RGNiEEzdUGYkn";
 export const CLERK_ISSUER = "https://open-weevil-11.clerk.accounts.dev";
+// The passes this app signs for itself while a connected AI uses a tool (convex/mcp.ts).
+export const MCP_ISSUER = "https://mcp.life-dashboard.invalid";
+export const MCP_AUDIENCE = "life-dashboard-tools";

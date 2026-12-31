@@ -1,6 +1,5 @@
 import type { Infer } from "convex/values";
 import { internal } from "../../_generated/api";
-import type { Doc, Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { savedThing } from "../../schema";
 import { startOf } from "../shape";
@@ -9,48 +8,59 @@ import { takeOut, type Kept } from "./apart";
 import { KINDS, type KindName, type Patch, type Things } from "./things";
 
 type Saved = Infer<typeof savedThing>;
-type Change = { saved: Saved; index: number; /** The message it was made for, unless it is this one. */ row?: Id<"sayLess"> };
+/** A change as the log keeps it. What it takes to undo it is fetched only when it is needed. */
+export type Logged = Omit<Saved, "was"> & { n: number; by: string };
 export type Picked = { [K in KindName]: { kind: K; d: Things[K] } }[KindName];
 
-/** Taking more than this off for one message waits until he has said yes to it. */
+/** Taking more than this off in one go waits until he has said yes to it. */
 const WITHOUT_ASKING = 10;
-/** A row in the database holds a million bytes. What it takes to undo everything one message did has to fit. */
+/** A row in the database holds a million bytes. What it takes to undo everything one call did has to fit. */
 const ROOM = 300_000;
 
-/** "c5-c7" for c5, c6 and c7. */
-const inShort = (names: string[]) => {
-  const at = names.map((n) => Number(n.slice(1)));
-  return names.length > 2 && at.every((n, i) => n === at[0] + i) ? `${names[0]}-${names.at(-1)}` : names.join(", ") || "-";
-};
-
 /** Without the amounts at its end: "Updated First Bank: $5 to $7" is "Updated First Bank". */
-const withoutAmounts = (text: string) => text.replace(/(?:: |, )(?=(?:(?!, ).)*\$)(?:(?!, ).)*/g, "");
+export const withoutAmounts = (text: string) => text.replace(/(?:: |, )(?=(?:(?!, ).)*\$)(?:(?!, ).)*/g, "");
+
+/** Eight letters and numbers that are always the same for one thing, and as good as never for two (cyrb53). */
+function hashOf(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).padStart(8, "0").slice(-8);
+}
+
+/** Where the number of a change goes, once the log has given it one. */
+const numbered = (i: number) => `change \u0000${i}\u0000`;
 
 /**
- * One message being answered: the short names the model knows things by, what has been saved for
- * it so far, and how to put any of it back. Every change goes through here, so none goes unnoted.
+ * One tool being used. Every change goes through here, so none goes unnoted: what was saved, and
+ * how to put it back. Nothing is remembered between two calls except the log (convex/changes.ts),
+ * so it doesn't matter which AI made a change or which one takes it back.
  */
 export class Session {
-  /** What was saved for this message, oldest first. */
+  /** What was saved by this call, oldest first. */
   readonly did: Saved[] = [];
-  /** It had to ask him before taking a lot off. */
-  asked = false;
-  /** Accounts he has given a balance for in this message. */
-  readonly balances: { name: string; type?: string; investmentType?: string }[] = [];
-  private taken = 0;
   private kept = 0;
   /** Something put back gets a new id. Changes from before that still have the old one. */
   private readonly newIds = new Map<string, string>();
-  private readonly known = new Map<string, { kind: KindName; id: string }>();
-  private readonly names = new Map<string, string>();
   private readonly lists = new Map<KindName, Promise<unknown>>();
+  private log?: Promise<Logged[]>;
 
-  /** `heard` is false when this was sent before the answer to the message before it was there to read. */
-  constructor(readonly ctx: ActionCtx, readonly now: Now, private readonly earlier: Doc<"sayLess">[], private readonly heard = true) {
-    for (const { did } of earlier) did.forEach((saved) => this.follow(saved));
+  constructor(readonly ctx: ActionCtx, readonly now: Now) {}
+
+  /** The latest changes, oldest first, whoever made them. */
+  changes(): Promise<Logged[]> {
+    return (this.log ??= this.ctx.runQuery(internal.changes.recent, {}).then((rows) => {
+      rows.forEach((row) => this.follow(row));
+      return rows;
+    }));
   }
 
-  private follow({ oldIds = [], ids }: Saved): void {
+  private follow({ oldIds = [], ids }: Pick<Saved, "oldIds" | "ids">): void {
     // An account that is shown again keeps its id.
     oldIds.forEach((old, i) => { if (old !== ids[i]) this.newIds.set(old, ids[i]); });
   }
@@ -61,40 +71,31 @@ export class Session {
     return next === undefined ? id : this.idNow(next);
   }
 
-  /** Everything is read again after this. He may be changing things on the page meanwhile, and that has to stay. */
-  forget(): void {
-    this.lists.clear();
+  /** Reads this kind again the next time. */
+  forget(kind: KindName): void {
+    this.lists.delete(kind);
   }
 
-  /** Everything of one kind, read once for each tool that is used. */
+  /** Everything of one kind, read once. */
   list<K extends KindName>(kind: K): Promise<Things[K][]> {
     const list = (this.lists.get(kind) ?? KINDS[kind].list(this.ctx)) as Promise<Things[K][]>;
     this.lists.set(kind, list);
     return list;
   }
 
-  /** The short name the model knows it by. Ids are long, and easy to get wrong. */
+  /** The short name an AI knows it by. Ids are long, and easy to get wrong. It never changes, so it is good in every chat. */
   ref(kind: KindName, id: string): string {
-    const key = `${kind}/${id}`;
-    const { letter } = KINDS[kind];
-    const name = this.names.get(key) ?? letter + ([...this.known.keys()].filter((n) => n[0] === letter).length + 1);
-    this.names.set(key, name);
-    this.known.set(name, { kind, id });
-    return name;
+    return `${KINDS[kind].letter}_${hashOf(`${kind}/${id}`)}`;
   }
 
-  /** The things with these names. "c4-c9" is all of c4 to c9. */
+  /** The things with these names. */
   async pick(names: string[]): Promise<Picked[]> {
-    const each = names.flatMap((name) => {
-      const range = /^([a-z])(\d{1,4})-\1?(\d{1,4})$/.exec(name);
-      return range ? Array.from({ length: Math.max(0, Number(range[3]) - Number(range[2]) + 1) }, (_, i) => range[1] + (Number(range[2]) + i)) : [name];
-    });
-    return await Promise.all([...new Set(each)].map(async (name) => {
-      const thing = this.known.get(name);
-      if (!thing) throw new Error(`there is nothing called ${startOf(name, 20)}. Use look to get the right name`);
-      const d = (await this.list(thing.kind)).find((x) => x._id === thing.id);
-      if (!d) throw new Error(`${name} isn't there any more. Use look to see what is`);
-      return { kind: thing.kind, d } as Picked;
+    return await Promise.all([...new Set(names)].map(async (name) => {
+      const kinds = (Object.keys(KINDS) as KindName[]).filter((kind) => name.startsWith(`${KINDS[kind].letter}_`));
+      const all = (await Promise.all(kinds.map(async (kind) => (await this.list(kind)).map((d) => ({ kind, d }) as Picked)))).flat();
+      const found = all.filter(({ kind, d }) => this.ref(kind, d._id) === name);
+      if (found.length !== 1) throw new Error(`there is nothing called ${startOf(name, 20)}, or not any more. Use look to get the right name`);
+      return found[0];
     }));
   }
 
@@ -120,14 +121,13 @@ export class Session {
     this.did.push(saved);
     this.follow(saved);
     this.lists.delete(saved.kind as KindName);
-    const changes = this.changes();
-    return this.line(changes[changes.length - 1], changes.length);
+    return this.line(saved, numbered(this.did.length - 1));
   }
 
   /** What is kept for undoing. Too much of it, and nothing is changed at all. */
   private keep(was: unknown[]): void {
     this.kept += JSON.stringify(was).length;
-    if (this.kept > ROOM) throw new Error("that is too much for one message. Do the rest in the next one");
+    if (this.kept > ROOM) throw new Error("that is too much for one call. Do the rest in the next one");
   }
 
   added(kind: KindName, ids: string[], text: string): string {
@@ -173,48 +173,42 @@ export class Session {
     return text;
   }
 
-  /** Whether he has been asked about taking this many off, and has answered since. */
-  checkMany(more: number): void {
-    if (this.taken + more > WITHOUT_ASKING && !(this.heard && this.earlier.at(-1)?.asked)) {
-      this.asked = true;
-      throw new Error(`that would take ${this.taken + more} things off, so it needs a yes first. Ask now, saying how many and which, and do it after the answer comes in the next message`);
-    }
-    this.taken += more;
+  /** Whether taking this many off needs his yes first. */
+  checkMany(count: number, confirmed?: boolean): void {
+    if (count > WITHOUT_ASKING && !confirmed) throw new Error(`that would take ${count} things off, so it needs their yes first. Ask now, saying how many and which. Once they have answered yes, use confirmed: true`);
   }
 
-  /** Every change made in this chat, oldest first. The model knows each by its place, from 1. */
-  private changes(): Change[] {
-    return [
-      ...this.earlier.flatMap((turn) => turn.did.map((saved, index) => ({ saved, index, row: turn._id }))),
-      ...this.did.map((saved, index) => ({ saved, index })),
-    ];
+  private line(saved: Pick<Saved, "how" | "ids" | "kind" | "text" | "undone">, change: string, text = saved.text): string {
+    const names = saved.how === "removed" ? "gone" : saved.ids.map((id) => this.ref(saved.kind as KindName, this.idNow(id)));
+    const said = typeof names === "string" ? names : names.length > 12 ? `${names.slice(0, 12).join(", ")} and ${names.length - 12} more` : names.join(", ") || "-";
+    return `${said} | ${text}${saved.undone ? " (undone since)" : ""} | ${change}`;
   }
 
-  private line({ saved }: Change, n: number, text = saved.text): string {
-    const names = saved.how === "removed" ? "gone" : inShort(saved.ids.map((id) => this.ref(saved.kind as KindName, this.idNow(id))));
-    return `${names} | ${text}${saved.undone ? " (undone since)" : ""} | change ${n}`;
+  /** The latest changes, a line each. What he has and owes stays out of it. */
+  async history(most: number): Promise<string[]> {
+    return (await this.changes()).slice(-most).map((c) => this.line(c, `by ${c.by} | change ${c.n}`, c.app === "finances" ? withoutAmounts(c.text) : undefined));
   }
 
-  /** What was saved earlier in this chat, a line each. It comes with every message, so what he has and owes stays out of it. */
-  history(): string[] {
-    return this.changes().map((change, i) => this.line(change, i + 1, change.saved.app === "finances" ? withoutAmounts(change.saved.text) : undefined));
+  /** What was saved by this call, a line each. */
+  lines(): string[] {
+    return this.did.map((saved, i) => this.line(saved, numbered(i)));
   }
 
-  /** What was saved for this message after its first `n`, a line each. */
-  since(n: number): string[] {
-    const all = this.changes();
-    const from = all.length - this.did.length + n;
-    return all.slice(from).map((change, i) => this.line(change, from + i + 1));
+  /** Puts what was saved in the log, and the numbers it gave into what the AI hears. */
+  async note(by: string, text: string): Promise<string> {
+    if (!this.did.length) return text;
+    const numbers = await this.ctx.runMutation(internal.changes.add, { by, did: this.did });
+    return text.replace(/\u0000(\d+)\u0000/g, (_, i) => String(numbers[Number(i)]));
   }
 
   /** Puts one change back the way it was before. Whatever was changed after it stays. */
   async undo(n: number): Promise<string> {
-    const change = this.changes()[n - 1];
-    if (!change) throw new Error(`there is no change ${n} in this chat`);
-    if (change.saved.undone) throw new Error(`change ${n} was already undone`);
-    const line = await this.reverse(change.saved.kind as KindName, change.saved, n);
-    change.saved.undone = true;
-    if (change.row) await this.ctx.runMutation(internal.assistant.markUndone, { id: change.row, index: change.index });
+    const change = (await this.changes()).find((c) => c.n === n);
+    if (!change) throw new Error(`there is no change ${n}, or it is too long ago. Look at changes for the latest ones`);
+    if (change.undone) throw new Error(`change ${n} was already undone`);
+    const line = await this.reverse(change.kind as KindName, { ...change, was: (await this.ctx.runQuery(internal.changes.before, { n })) ?? undefined }, n);
+    change.undone = true;
+    await this.ctx.runMutation(internal.changes.markUndone, { n });
     return line;
   }
 

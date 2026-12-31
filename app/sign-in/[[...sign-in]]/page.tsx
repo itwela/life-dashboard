@@ -1,6 +1,8 @@
 import { SignIn } from "@clerk/nextjs";
+import { afterSignIn } from "../afterSignIn";
 
-export default function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const to = afterSignIn((await searchParams).redirect_url);
   return (
     <div
       style={{
@@ -20,7 +22,7 @@ export default function Page() {
         <img src="/os/wall-night-soft.webp" alt="" style={{ position: "absolute", top: -60, left: -60, width: "calc(100% + 120px)", height: "calc(100% + 120px)", maxWidth: "none", objectFit: "cover", filter: "blur(28px) brightness(0.7)" }} />
       </picture>
       <div style={{ position: "relative" }}>
-        <SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" />
+        <SignIn fallbackRedirectUrl={to} forceRedirectUrl={to} />
       </div>
     </div>
   );

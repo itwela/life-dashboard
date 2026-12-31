@@ -468,8 +468,41 @@ export default defineSchema({
     waitUntil: v.number(), // no more tries before this
   }).index("by_sid", ["sid"]),
 
-  // ── Say Less ── a row for every message he sends: what he said, what was saved, and the answer.
-  // Kept here so an answer isn't lost when his phone locks, and the chat is the same everywhere.
+  // ── Connected AIs ── what one says about itself on its own site, the ones he let in
+  // (convex/connections.ts), and what they
+  // changed (convex/changes.ts). A key itself is never kept, only its SHA-256.
+  mcpClients: defineTable({
+    clientId: v.string(),
+    name: v.string(), // what it calls itself
+    redirects: v.array(v.string()), // the only addresses he may be sent back to
+  }).index("by_client", ["clientId"]),
+
+  mcpConnections: defineTable({
+    clientId: v.string(),
+    name: v.string(),
+    host: v.optional(v.string()), // absent = an app on his own computer
+    until: v.number(), // then it takes his PIN again
+    usedAt: v.optional(v.number()), // absent = it hasn't come back for its keys
+  }),
+
+  mcpTokens: defineTable({
+    connection: v.id("mcpConnections"),
+    kind: v.union(v.literal("code"), v.literal("access"), v.literal("refresh")),
+    hash: v.string(),
+    until: v.number(),
+    usedAt: v.optional(v.number()),
+    challenge: v.optional(v.string()), // a code only: what the AI has to prove,
+    redirectUri: v.optional(v.string()), // and where it was sent
+  }).index("by_hash", ["hash"]).index("by_connection", ["connection"]),
+
+  changes: defineTable({
+    ...savedThing.fields,
+    n: v.number(), // its number, which is how any AI can undo it
+    by: v.string(), // the AI that made it
+  }).index("by_n", ["n"]),
+
+  // ── Say Less ── the chat that was in the dashboard before AIs could connect to it. Nothing
+  // writes here any more. What was said is kept.
   sayLess: defineTable({
     said: v.string(),
     photos: v.number(), // how many came with it; the photos themselves are never kept

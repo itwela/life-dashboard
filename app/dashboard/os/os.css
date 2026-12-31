@@ -398,46 +398,19 @@
 .os-set > button:hover { box-shadow: 0 0 0 2px var(--os-focus); }
 .os-set > button em { display: flex; align-items: center; gap: 8px; color: var(--os-ink-2); font-size: 14px; }
 
-/* Say Less */
-.os-chat { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; width: 100%; }
-.os-chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 22px clamp(14px, 4%, 46px); display: flex; flex-direction: column; gap: 14px; }
-.os-chat-log p { margin: 0; }
-.os-msg { max-width: min(78%, 620px); padding: 11px 16px; border-radius: 4px; background: var(--os-card); box-shadow: 0 1px 4px rgba(20, 26, 45, 0.12); font-size: 15.5px; line-height: 1.5; align-self: flex-start; overflow-wrap: anywhere; }
-.os-msg[data-mine] { align-self: flex-end; background: #cfe0fb; color: #14213a; }
-.os[data-theme="night"] .os-msg[data-mine] { background: #28466f; color: #eef4ff; }
-.os-msg a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.os-turn { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.os-turn + .os-turn { margin-top: 10px; }
-.os-msg[data-busy] { display: flex; align-items: center; gap: 12px; color: var(--os-ink-2); }
-.os-msg-photos { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
-.os-msg-photos img { height: 116px; max-width: 100%; object-fit: cover; border-radius: 4px; }
-.os-msg-had { display: flex; align-items: center; gap: 7px; font-size: 14px; }
-.os-chat-log .os-msg-failed { align-self: flex-end; max-width: 78%; font-size: 14px; color: var(--os-bad); }
-.os-msg-failed button { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--os-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.os-did { width: min(100%, 620px); margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.os-did button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 8px 12px 8px 9px; border: 0; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--os-line); color: var(--os-ink); font-size: 14px; line-height: 1.4; text-align: left; }
-.os-did button:hover { background: var(--os-card); }
-.os-did button > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.os-did s { color: var(--os-ink-2); }
-.os-chat-hints { display: flex; flex-wrap: wrap; gap: 8px; }
-.os-chat-top { flex: none; display: flex; justify-content: flex-end; padding: 10px clamp(14px, 4%, 46px); border-bottom: 1px solid var(--os-line); }
-.os .os-chat-new { display: inline-flex; align-items: center; gap: 7px; }
-.os-chat form { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px clamp(14px, 4%, 46px) 16px; border-top: 1px solid var(--os-line); }
-.os-chat form > p { width: 100%; margin: 0; font-size: 14px; color: var(--os-bad); }
-.os-chat textarea { flex: 1; min-width: 0; max-height: 168px; padding: 10px 18px; border: 0; border-radius: 22px; background: var(--os-card); box-shadow: inset 0 0 0 1px var(--os-line); color: var(--os-ink); font: inherit; font-size: 16px; line-height: 24px; outline: 0; resize: none; }
-.os .os-chat textarea:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--os-focus); }
-.os-chat form > button { width: 44px; height: 44px; padding: 0; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--os-focus); color: #fff; }
-.os-chat form > button[data-quiet] { background: var(--os-card); color: var(--os-ink); box-shadow: inset 0 0 0 1px var(--os-line); }
-.os-chat form > button:disabled { background: var(--os-card-2); color: var(--os-ink-2); }
-.os-chat-photos { display: flex; gap: 10px; width: 100%; }
-.os-chat-photos > span { position: relative; }
-.os-chat-photos img { display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-.os-chat-photos button { position: absolute; right: -7px; top: -7px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #10111b; color: #fff; box-shadow: 0 0 0 1.5px var(--os-line); }
-.os-chat-photos button::after { content: ""; position: absolute; inset: -9px; }
-.os-typing { display: flex; gap: 5px; align-items: center; height: 22px; }
-.os-typing i { width: 5px; height: 12px; border-radius: 3px; background: var(--os-ink-2); animation: voice-wave 0.9s ease-in-out infinite; }
-.os-typing i:nth-child(2) { animation-delay: 0.2s; }
-.os-typing i:nth-child(3) { animation-delay: 0.4s; }
+/* Connected AIs, in Settings */
+.os-ai { grid-column: 1 / -1; display: grid; gap: 12px; margin-top: 20px; }
+.os-ai h2, .os-ai h3 { margin: 0; font-weight: 600; }
+.os-ai h2 { font-size: 18px; }
+.os-ai h3 { margin-top: 10px; font-size: 15.5px; }
+.os-ai p { margin: 0; max-width: 68ch; font-size: 14px; line-height: 1.5; color: var(--os-ink-2); }
+.os-ai-address, .os-ai li { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; min-height: 58px; padding: 9px 10px 9px 18px; border-radius: 8px; background: var(--os-card); box-shadow: 0 1px 3px rgba(20, 26, 45, 0.1); }
+.os-ai-address code { min-width: 0; overflow-wrap: anywhere; font: inherit; font-size: 15px; user-select: all; }
+.os-ai .os-btn { flex: none; display: inline-flex; align-items: center; gap: 7px; }
+.os-ai ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.os-ai li > span { min-width: 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
+.os-ai li strong { font-weight: 600; }
+.os-ai li em { display: block; margin-top: 2px; font-size: 13.5px; font-style: normal; color: var(--os-ink-2); }
 
 /* ── Toast: what changed, with a way back ──────────────────────────────────── */
 .os-toast {
@@ -472,6 +445,13 @@
 .os-lock-field i[data-in]::before { content: "*"; width: auto; height: auto; border-radius: 0; background: none; opacity: 1; font: 600 21px/1 var(--font-ui), monospace; transform: translateY(5px); }
 .os-lock-field[data-typing] i::before { animation: os-type 1ms calc(var(--i) * 140ms + 120ms) backwards; }
 @keyframes os-type { from { opacity: 0; } }
+/* An AI asking to be let in (app/connect) */
+.os-ask { display: grid; justify-items: center; gap: 10px; }
+.os-ask h1 { margin: 0; max-width: 20ch; font-size: 25px; font-weight: 600; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+.os-lock-who .os-ask p { max-width: 38ch; font-size: 15px; font-weight: 400; }
+/* A phone's browser keeps some of the height for its own bars, and every key has to fit in the rest. */
+@media (max-height: 780px) { .os-lock-body:has(.os-ask) { gap: 12px; } .os-lock-who:has(.os-ask) > :first-child { display: none; } .os-ask { gap: 7px; } .os-lock-body:has(.os-ask) .os-lock-who { gap: 12px; } .os-lock-body:has(.os-ask) .os-keys { --key: min(72px, 21vw, 10vh); margin-top: 0; } }
+a.os-lock-cancel { display: grid; place-items: center; text-decoration: none; }
 .os-lock-cancel { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: none; color: #fff; font-size: 15px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
 /* The keypad, wherever there might be no keyboard. */
 .os-keys { --key: min(76px, 21vw, 11vh); display: grid; grid-template-columns: repeat(3, var(--key)); gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3); margin-top: 8px; }
@@ -486,6 +466,9 @@
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 1023px) {
   .os-lock-body { flex-direction: row; gap: 48px; }
   .os-keys { --key: min(64px, 18vh); }
+  .os-lock-body:has(.os-ask) { gap: 24px; }
+  .os-lock-body:has(.os-ask) .os-keys { --key: min(64px, 18vh); }
+  .os-lock-who:has(.os-ask) { flex: 0 1 250px; }
 }
 
 /* ── Phone ─────────────────────────────────────────────────────────────────── */
