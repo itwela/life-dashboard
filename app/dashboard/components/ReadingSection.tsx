@@ -9,7 +9,6 @@ import HeldBook from "./reading/HeldBook";
 import Jacket from "./reading/Jacket";
 import { find, moved, ordered, titleOf, type Book, type Status } from "./reading/logic";
 import { useCovers } from "./reading/useCovers";
-import "./reading/reading.css";
 
 interface Props {
   books: Book[];

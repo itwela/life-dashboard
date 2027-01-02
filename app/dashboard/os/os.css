@@ -30,7 +30,7 @@
   --os-wall: url("/os/wall-day.avif");
   --os-wall-soft: url("/os/wall-day-soft.webp");
   --os-wall-at: center 55%;
-  --os-phone-wall: url("/os/phone-day.avif");
+  --os-phone-wall: url("/os/phone-day-2.avif");
   --os-phone-soft: url("/os/phone-day-soft.webp");
   --os-tablet-wall: url("/os/tablet-day.avif");
   /* What the phone's one averages at its top and bottom. */
@@ -79,7 +79,7 @@
   --os-wall: url("/os/wall-night.avif");
   --os-wall-soft: url("/os/wall-night-soft.webp");
   --os-wall-at: center 30%;
-  --os-phone-wall: url("/os/phone-night.avif");
+  --os-phone-wall: url("/os/phone-night-2.avif");
   --os-phone-soft: url("/os/phone-night-soft.webp");
   --os-tablet-wall: url("/os/tablet-night.avif");
   --os-wall-top: #54506b;
@@ -489,7 +489,6 @@ a.os-lock-cancel { display: grid; place-items: center; text-decoration: none; }
 .os-phone .os-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--os-wall-top), transparent 110px), linear-gradient(transparent calc(100% - 130px), var(--os-wall-end)); }
 .os-ph-scroll {
   position: absolute; inset: 0; overflow-y: auto; padding: max(10px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
-  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 26px), transparent);
 }
 .os-ph-status { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 4px 14px; color: #fff; font-size: 17px; font-weight: 300; text-shadow: 0 1px 5px rgba(20, 20, 50, 0.55); }
 .os-ph-status time { font-size: 20px; }

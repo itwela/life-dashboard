@@ -3,7 +3,6 @@ import { CreditCard, Landmark, PiggyBank, TrendingUp, Wallet, type LucideIcon } 
 import { Amount, BankMark, MoneyEye, MoneyShown, OwnEye, WalletMark } from "@/components/money/Money";
 import GoalArt from "./GoalArt";
 import { asOf, cardAmount, cardName, coverAmounts, formatDollars, isInHand, savingsProgress, type Shown } from "./logic";
-import "./bank.css";
 
 type Kept = Exclude<Shown["type"], "debt">;
 

@@ -52,6 +52,8 @@ export interface Shop {
 
 export function openShop(host: HTMLElement, options: { night: boolean; calm: boolean; small: boolean; lost: () => void }): Shop {
   const gl = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  // Asking whether each shader compiled makes the browser stop and wait for it.
+  gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   gl.toneMapping = ACESFilmicToneMapping;
   gl.info.autoReset = false;
   const canvas = gl.domElement;
@@ -72,7 +74,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     if (shut) { t.dispose(); throw new Error("closed"); }
     t.colorSpace = SRGBColorSpace;
     t.flipY = upright;
-    t.anisotropy = Math.min(options.small ? 8 : 16, gl.capabilities.getMaxAnisotropy());
+    t.anisotropy = Math.min(options.small ? 4 : 16, gl.capabilities.getMaxAnisotropy());
     kept.push(t);
     return t;
   }
@@ -140,7 +142,9 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
           vec3 other = vec3(0.0);
           float blur = 2.2 + 0.8 * scuff, jitter = hash(at.xz * 731.0) - 0.5;
           // Held to what a screen can show, or the lamps would leave single white dots.
-          for (int i = -4; i <= 4; i++) other += min(texture2D(mirror, uv + vec2(jitter * 0.5, float(i) + jitter * 0.8) * texel * blur).rgb, vec3(1.6)) * (1.0 - abs(float(i)) * 0.19);
+          ${options.small
+            ? "for (int i = -2; i <= 2; i++) other += min(texture2D(mirror, uv + vec2(jitter * 0.5, float(i) * 1.35 + jitter) * texel * blur).rgb, vec3(1.6)) * (1.0 - abs(float(i)) * 0.26) * 1.516;"
+            : "for (int i = -4; i <= 4; i++) other += min(texture2D(mirror, uv + vec2(jitter * 0.5, float(i) + jitter * 0.8) * texel * blur).rgb, vec3(1.6)) * (1.0 - abs(float(i)) * 0.19);"}
           float graze = pow(1.0 - clamp(-look.y, 0.0, 1.0), 3.0);
           colour = mix(colour, other / 5.2, clamp(0.05 + 0.62 * graze, 0.0, 0.7) * (0.85 + 0.15 * scuff));
           gl_FragColor = vec4(colour, 1.0);
@@ -165,7 +169,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     const over = new Mesh(new PlaneGeometry(3.6, 0.5).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: new Color(1, 1.03, 1.08).multiplyScalar(options.night ? 9 : 12) }));
     over.position.set(0, 3.4, -1.2);
     scene.add(over);
-    const next = pmrem.fromScene(scene, 0, 0.1, 60, { size: options.small ? 256 : 512, position: new Vector3(0, 1.1, 0) });
+    const next = pmrem.fromScene(scene, 0, 0.1, 60, { size: options.small ? 128 : 512, position: new Vector3(0, 1.1, 0) });
     scene.remove(over);
     over.geometry.dispose();
     over.material.dispose();
@@ -223,14 +227,14 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   }
 
   // ── Drawing ──
-  const full = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt((options.small ? 1.6e6 : 5e6) / (w * h)));
+  const full = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt((options.small ? 0.95e6 : 5e6) / (w * h)));
   let ratio = 0;
   function sharp(to: number) {
     if (Math.abs(to - ratio) < 0.01) return;
     ratio = to;
     gl.setPixelRatio(ratio);
     gl.setSize(w, h, false);
-    const mw = Math.max(16, Math.min(1024, Math.round((w * ratio) / 2))), mh = Math.max(16, Math.round((mw * h) / w));
+    const mw = Math.max(16, Math.min(1024, Math.round((w * ratio) / (options.small ? 3 : 2)))), mh = Math.max(16, Math.round((mw * h) / w));
     mirror.setSize(mw, mh);
     floorUniforms.texel.value = 1 / mh;
   }
@@ -246,6 +250,9 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       mirrorCamera.projectionMatrix.elements[8] *= -1;
       mirrorCamera.projectionMatrixInverse.copy(mirrorCamera.projectionMatrix).invert();
       mirrorCamera.position.set(camera.position.x, -camera.position.y, camera.position.z);
+      // lookAt aims from where the camera last was in the world, so it has to be moved there first.
+      mirrorCamera.updateMatrix();
+      mirrorCamera.updateMatrixWorld(true);
       mirrorCamera.lookAt(cam.x.value, -cam.y.value, cam.z.value);
       mirrorCamera.updateMatrix();
       mirrorCamera.updateMatrixWorld(true);
@@ -262,13 +269,13 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   }
 
   function wake() {
-    if (frame || shut || paused || broken || !w) return;
+    if (frame || shut || paused || broken || fetching || !w) return;
     before = 0;
     frame = requestAnimationFrame(tick);
   }
   function tick(now: number) {
     frame = 0;
-    if (shut || paused || broken) return;
+    if (shut || paused || broken || fetching) return;
     const gap = before ? now - before : 0;
     before = now;
     if (gap && gap < 250) {
@@ -286,7 +293,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   }
 
   // ── The car ──
-  let car: Object3D | null = null, ready = false, coat: MeshPhysicalMaterial | null = null, asked = 0, colour = "", reading = "";
+  let car: Object3D | null = null, ready = false, fetching = false, coat: MeshPhysicalMaterial | null = null, asked = 0, colour = "", reading = "";
   /** The small green screen on the dash. A model without a part called "odometer" just doesn't have one. */
   let screen: { picture: CanvasTexture; draw: () => void } | null = null;
   function dashScreen(mesh: Mesh) {
@@ -333,6 +340,11 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       if (m instanceof InstancedMesh) m.dispose();
     });
   }
+  function picturesOf(o: Object3D) {
+    const all = new Set<Texture>();
+    o.traverse((m) => { if (m instanceof Mesh) { const { map } = m.material as MeshStandardMaterial; if (map) all.add(map); } });
+    return all;
+  }
   /** Four wheels are one wheel drawn four times. */
   function together(root: Object3D) {
     root.updateMatrixWorld(true);
@@ -347,16 +359,33 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     }
   }
 
+  /** Gives the browser a frame to draw and to hear a tap between two heavy steps. */
+  const breathe = () => new Promise<void>((done) => setTimeout(done, 0));
+  /** The shaders for the stage and for the mirror, which are two sets, made without holding up the page. */
+  async function prepare() {
+    const was = gl.getRenderTarget();
+    gl.setRenderTarget(mirror);
+    const mirrored = gl.compileAsync(scene, mirrorCamera);
+    gl.setRenderTarget(was);
+    await Promise.all([mirrored, gl.compileAsync(scene, camera)]);
+  }
+  /** Settles once the room is lit. Only then is it known what the paint reflects, which its shader depends on. */
+  let roomLit = () => {}, roomLost = () => {};
+  const lighting = new Promise<void>((done, failed) => { roomLit = done; roomLost = () => failed(new Error("no room")); });
+  lighting.catch(() => {});
+
   const shop: Shop = {
     async show(body, paint) {
       const mine = ++asked;
+      // Nothing is drawn while the first car is on its way: the stage is still covered.
+      fetching = !!body && !car;
       if (!body) {
         if (car) { scene.remove(car); empty(car); }
         car = coat = screen = null;
         floorUniforms.car.value = 0;
         return wake();
       }
-      const next = await load(body.file);
+      const [next] = await Promise.all([load(options.small ? body.small ?? body.file : body.file), lighting]);
       if (shut || mine !== asked) return empty(next);
       together(next);
       coat = screen = null;
@@ -366,6 +395,8 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
         if (m.name === "paint") coat = m;
         if (m.name === "odometer") screen = dashScreen(o);
         if (m.transparent) m.forceSinglePass = true;
+        // On a phone only the paint keeps its second, clear coat. On rubber and seats nobody sees it, and it nearly doubles the work.
+        if (options.small && m.name !== "paint") m.clearcoat = 0;
         // The floor only mirrors what is on the outside.
         const inside = /^(inside|cloth|dash|steering|odometer)/.test(m.name);
         if (inside) m.envMapIntensity = m.name === "inside-dials" ? 0.35 : 0.75; // under a roof, and what is printed stays black
@@ -377,7 +408,13 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       scene.add(next);
       colour = "";
       shop.paint(paint);
-      await gl.compileAsync(scene, camera);
+      next.visible = false;
+      for (const picture of picturesOf(next)) { gl.initTexture(picture); await breathe(); }
+      next.visible = true;
+      if (shut || mine !== asked) return;
+      await prepare();
+      if (shut || mine !== asked) return;
+      fetching = false;
       wake();
     },
     paint(hex) {
@@ -407,6 +444,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
         floorUniforms.gain.value = light.floor;
         gl.toneMappingExposure = light.exposure;
         reflectRoom();
+        roomLit();
         wake();
       }, () => { if (!shut) options.lost(); });
     },
@@ -431,7 +469,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
       gl.setScissorTest(false);
       gl.setViewport(0, 0, w, h);
       if (!paused) { place(); draw(); }
-      return picture.toDataURL("image/webp", 0.8);
+      return picture.toDataURL(options.small ? "image/jpeg" : "image/webp", 0.8);
     },
     pause(on) {
       paused = on;
@@ -462,7 +500,7 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     sharp(full());
     aim(true);
     // In the same frame, so a resize never shows an empty stage.
-    if (!paused && !broken && ready) { place(); draw(); }
+    if (!paused && !broken && !fetching && ready) { place(); draw(); }
   });
   watch.observe(host);
 
@@ -494,7 +532,9 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoomTo(zoom * Math.exp(Math.sign(e.deltaY) * Math.min(60, Math.abs(e.deltaY)) * 0.0022)); }, { ...on, passive: false });
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); if (shut) return; broken = true; options.lost(); }, on);
 
-  Promise.all([load("/garage/room.glb"), picture("street"), picture(options.small ? "emblem-small" : "emblem", true), pair(options.night)]).then(([model, street, emblem]) => {
+  Promise.all([load("/garage/room.glb"), picture(options.small ? "street-small" : "street"), picture(options.small ? "emblem-phone" : "emblem", true), pair(options.night)]).then(async ([model, street, emblem, { walls, ground }]) => {
+    // One at a time, since each one holds up the page while it goes to the graphics chip.
+    for (const one of [street, emblem, walls, ground]) { if (shut) break; gl.initTexture(one); await breathe(); }
     if (shut) return empty(model);
     flat.street.map = street;
     floorUniforms.emblem.value = emblem;
@@ -507,6 +547,14 @@ export function openShop(host: HTMLElement, options: { night: boolean; calm: boo
     }
     ready = true;
     shop.night(options.night);
-  }).catch(() => { if (!shut) options.lost(); });
+  }).catch(() => { roomLost(); if (!shut) options.lost(); });
   return shop;
+}
+
+/** Brings what the shop needs onto the device ahead of time, so opening the Garage doesn't wait for it. */
+export function fetchShop(body: Body, night: boolean, small: boolean) {
+  const time = night ? "night" : "day";
+  const files = ["/garage/room.glb", small ? body.small ?? body.file : body.file, `/garage/room-${time}${small ? "-small" : ""}.webp`, `/garage/floor-${time}.webp`, `/garage/${small ? "street-small" : "street"}.webp`, `/garage/${small ? "emblem-phone" : "emblem"}.webp`];
+  // As low as it goes: anything he asks for himself comes first.
+  for (const file of files) void fetch(file, { priority: "low" }).then((r) => r.arrayBuffer()).catch(() => {});
 }

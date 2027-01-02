@@ -13,7 +13,7 @@ interface Props {
   miles: string;
   spot: Spot;
   night: boolean;
-  /** The Garage is on the screen. When it isn't, the 3D is closed and gives everything back. */
+  /** The Garage is on the screen. When it isn't, the 3D rests, and after a while it is closed and gives everything back. */
   open: boolean;
   /** Called each time a car is standing on the stage. */
   ready: () => void;
@@ -21,8 +21,10 @@ interface Props {
   edges: { left: number; right: number; top: number; bottom: number };
 }
 
-/** How long the window takes to slide away. The car stays in it until then. */
-const SLIDE_MS = 700;
+/** How long the shop is kept, paused, after he leaves it, so that coming straight back is instant. */
+const KEEP_MS = 120_000;
+/** The window slides in first. Setting up the 3D at the same time would make it stutter. */
+const SLIDE_MS = 380;
 
 export default function Stage({ shop, body, paint, miles, spot, night, open, ready, edges }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -31,19 +33,20 @@ export default function Stage({ shop, body, paint, miles, spot, night, open, rea
   if (open && !running) setRunning(true);
   useEffect(() => {
     if (open) return;
-    const t = window.setTimeout(() => setRunning(false), SLIDE_MS);
+    const t = window.setTimeout(() => setRunning(false), KEEP_MS);
     return () => window.clearTimeout(t);
   }, [open]);
 
   // three.js is only fetched here, the first time the Garage opens.
-  const now = useRef({ body, paint, miles, spot, night, edges, ready });
-  now.current = { body, paint, miles, spot, night, edges, ready };
+  const now = useRef({ body, paint, miles, spot, night, edges, ready, open });
+  now.current = { body, paint, miles, spot, night, edges, ready, open };
   useEffect(() => {
     if (!running) return;
     let gone = false;
     const fail = () => { if (!gone) { shop.current?.close(); shop.current = null; setState("still"); } };
     setState("loading");
-    import("./scene").then(({ openShop }) => {
+    const slid = new Promise((done) => setTimeout(done, SLIDE_MS));
+    Promise.all([import("./scene"), slid]).then(([{ openShop }]) => {
       if (gone || !host.current) return;
       const it = now.current;
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, small = matchMedia("(max-width: 1023px)").matches;
@@ -51,11 +54,11 @@ export default function Stage({ shop, body, paint, miles, spot, night, open, rea
       made.room(it.edges);
       made.miles(it.miles);
       made.look(it.spot, true);
-      made.pause(document.hidden);
+      made.pause(document.hidden || !it.open);
       if (it.body) made.show(it.body, it.paint).then(() => { if (!gone) { setState("ready"); now.current.ready(); } }, fail);
       else setState("ready");
     }).catch(fail);
-    const seen = () => shop.current?.pause(document.hidden);
+    const seen = () => shop.current?.pause(document.hidden || !now.current.open);
     document.addEventListener("visibilitychange", seen);
     return () => {
       gone = true;
@@ -64,6 +67,13 @@ export default function Stage({ shop, body, paint, miles, spot, night, open, rea
       shop.current = null;
     };
   }, [running, shop]);
+
+  // Left: it rests once the window has slid away.
+  useEffect(() => {
+    if (open) return shop.current?.pause(document.hidden);
+    const t = window.setTimeout(() => shop.current?.pause(true), SLIDE_MS);
+    return () => window.clearTimeout(t);
+  }, [open, shop]);
 
   const id = body?.id;
   const first = useRef(id);
@@ -83,7 +93,7 @@ export default function Stage({ shop, body, paint, miles, spot, night, open, rea
   return (
     <div className="gar-stage" data-state={state} role="img" aria-label={body ? `${body.name} in the shop` : "The shop, empty"}>
       <div className="gar-3d" ref={host} />
-      {state === "still" && body && (
+      {body && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={night ? body.still.night : body.still.day} alt="" />
       )}

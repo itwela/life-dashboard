@@ -1,6 +1,5 @@
 "use client";
 
-import "./business/business.css";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { Check, ChevronDown, ChevronLeft, ExternalLink, FileText, Minus, Pencil, Plus } from "lucide-react";

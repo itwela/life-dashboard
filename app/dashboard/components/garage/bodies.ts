@@ -15,6 +15,8 @@ export interface Body {
   id: string;
   name: string;
   file: string;
+  /** The same car with fewer triangles, for a phone (scripts/garage/lighter.mjs). Made again whenever `file` is. */
+  small?: string;
   /** Shown when 3D can't run: one by day and one by night. */
   still: { day: string; night: string };
   /** Not the real shape of any car, and the page says so. */
@@ -83,6 +85,7 @@ export const BODIES: Body[] = [
     id: "corolla-le-2014",
     name: "2014 Toyota Corolla L",
     file: "/garage/corolla-2014-his.glb",
+    small: "/garage/corolla-2014-his-small.glb",
     still: { day: "/garage/corolla-his-day.webp", night: "/garage/corolla-his-night.webp" },
     credit: {
       title: "2014 Toyota Corolla E180 EU (with interior)",

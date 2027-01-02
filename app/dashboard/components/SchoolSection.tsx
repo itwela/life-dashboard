@@ -1,6 +1,5 @@
 "use client";
 
-import "./school/school.css";
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import type { Doc, Id } from "@/convex/_generated/dataModel";

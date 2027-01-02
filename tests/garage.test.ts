@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
+import { statSync } from "node:fs";
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
-import { TABS } from "../app/dashboard/components/garage/logic";
-import { SPOTS } from "../app/dashboard/components/garage/bodies";
+import { TABS, whatItTakes } from "../app/dashboard/components/garage/logic";
+import { BODIES, SPOTS } from "../app/dashboard/components/garage/bodies";
 import { addMonths, bars, carTitle, clash, cleanVin, dueNext, estimate, PARTS, sayDays, sayMiles, spent, wearOf, workOn, type Records } from "../convex/garageLogic";
 import { CLERK_ISSUER, OWNER_CLERK_USER_ID } from "../convex/lib/ownerId";
 import schema from "../convex/schema";
@@ -255,4 +256,21 @@ test("an estimate adds up what has one, and says how many don't", () => {
 test("the fluids bar shows the worst of them, by name", () => {
   const plans = [{ part: "coolant", flaggedOn: "2030-01-02" }, { part: "transmission", atMiles: 900_000 }];
   expect(bars(records({ plans }), TODAY).find((b) => b.name === "Fluids")).toMatchObject({ part: "coolant", state: "now", says: expect.stringMatching(/^Coolant: /) });
+});
+
+describe("what a part takes, shown on its own screen", () => {
+  test("is the first sentence of the note when that names a type", () => {
+    expect(whatItTakes("Oil type: 0W-20 full synthetic, about 4.4 quarts with a new oil filter. Say no to flushes.")).toBe("Oil type: 0W-20 full synthetic, about 4.4 quarts with a new oil filter.");
+    expect(whatItTakes("Oil type: 0W-20.")).toBe("Oil type: 0W-20.");
+  });
+  test("is nothing for any other note", () => {
+    for (const note of [undefined, "", "Do it yourself, don't pay a shop.", "Do this first. Oil type: 5W-30."]) expect(whatItTakes(note)).toBeUndefined();
+  });
+});
+
+describe("the phone's copy of a car", () => {
+  test("is there, and is lighter than the full one", () => {
+    const size = (file: string) => statSync(new URL(`../public${file}`, import.meta.url)).size;
+    for (const { file, small } of BODIES) if (small) expect(size(small)).toBeLessThan(size(file));
+  });
 });

@@ -47,3 +47,6 @@ export function typed(raw: string): number | null | undefined {
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
+
+/** The first sentence of a part's note when it names what the part takes, like "Oil type: 0W-20 full synthetic, about 4.4 quarts." */
+export const whatItTakes = (note: string | undefined): string | undefined => note?.match(/^[^.:]{0,24}\btype: .+?\.(?=\s|$)/i)?.[0];

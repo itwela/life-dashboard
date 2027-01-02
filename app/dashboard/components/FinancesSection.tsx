@@ -11,7 +11,6 @@ import { Amount, MoneyEye, MoneyHud, OwnEye } from "@/components/money/Money";
 import { AskFirst, BanksDialog, BlankCard, KIND_OPTIONS, LiveForm, type Banks, type TakenOff } from "./bank/Banks";
 import { AccountCard } from "./bank/cards";
 import { addUp, asOf, bankTrouble, isInHand, splitEmpty, waitingText, type Shown } from "./bank/logic";
-import "./bank/bank.css";
 
 const INVESTMENT_TYPES = [
   { value: "brokerage", label: "Brokerage" },

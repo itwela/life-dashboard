@@ -1,6 +1,5 @@
 "use client";
 
-import "./progress.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useIsLaptop, useShortcuts } from "@/app/dashboard/os/hooks";

@@ -1,6 +1,5 @@
 "use client";
 
-import "./garage/garage.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronLeft, Plus } from "lucide-react";
@@ -11,7 +10,7 @@ import { useIsLaptop, useShortcuts } from "../os/hooks";
 import { cardAmount, coverAmounts } from "./bank/logic";
 import { bodyOf, NO_PAINT, PAINTS, SHOP_NAME, spotOf, type Place } from "./garage/bodies";
 import { CarForm, MilesForm, PlanForm, WorkForm, type Say } from "./garage/forms";
-import { recordsOf, sectionName, TABS, tag, type Car, type Garage, type Job, type Miles, type Section } from "./garage/logic";
+import { recordsOf, sectionName, TABS, tag, whatItTakes, type Car, type Garage, type Job, type Miles, type Section } from "./garage/logic";
 import type { Shop } from "./garage/scene";
 import Stage from "./garage/Stage";
 
@@ -114,13 +113,15 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
     if (!e.priced) return "";
     return `${e.low || e.high ? "about " : ""}${range(e.low, e.high)}${parts.length > 1 && e.unpriced ? `, ${e.unpriced} without a price` : ""}`;
   };
+  /** What to buy or ask for, out of the first line of the note on the part: "Oil type: 0W-20 full synthetic, …". */
+  const needs = (s: Section | null) => (s && isPart(s) ? whatItTakes(records.plans.find((p) => p.part === s)?.note) : undefined);
   const capital = (t: string) => t[0].toUpperCase() + t.slice(1);
   const priceOf = (part: string) => { const g = guessOf([part]); return g ? <p className="gar-guess">{capital(g)}</p> : undefined; };
   const pressed = due.filter((w) => pressing(w.state)).map((w) => w.part), later = due.filter((w) => !pressing(w.state)).map((w) => w.part);
   const aboutOf = (s: Section): ReactNode => {
     if (isPart(s)) {
       const w = wear(s);
-      return <>{w.says}.{guessOf([s]) && ` ${capital(guessOf([s]))}.`}{w.last && <> Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}.</>}</>;
+      return <>{needs(s) && <b>{needs(s)} </b>}{w.says}.{guessOf([s]) && ` ${capital(guessOf([s]))}.`}{w.last && <> Last: <Words>{w.last.title}</Words>, {day(w.last.date)}{w.last.shop && `, ${w.last.shop}`}.</>}</>;
     }
     return {
       due: due.length ? `What needs doing first.${guessOf(pressed) && ` Due now or soon: ${guessOf(pressed)}.`}${guessOf(later) && ` Later: ${guessOf(later)}.`}` : "Set when a part is due and it shows up here.",
@@ -201,12 +202,15 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
   const look = `${standing} ${car?.paint} ${isDark}`;
   useEffect(() => {
     if (!standing || !wanted || !shop.current) return;
-    const made: Record<string, string> = {};
-    for (const p of wanted.split(" ")) {
-      const taken = shop.current.snap(spotOf(body ?? bodyOf(undefined), p as Place));
-      if (taken) made[`${look} ${p}`] = taken;
-    }
-    setPictures((old) => ({ ...old, ...made }));
+    // One at a time, once the camera has mostly arrived, and never one that is already there.
+    const left = wanted.split(" ").filter((p) => !pictures[`${look} ${p}`]);
+    let timer = window.setTimeout(function next() {
+      const p = left.shift();
+      const taken = p && shop.current?.snap(spotOf(body ?? bodyOf(undefined), p as Place));
+      if (taken) setPictures((old) => ({ ...old, [`${look} ${p}`]: taken }));
+      if (left.length) timer = window.setTimeout(next, 50);
+    }, 350);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, look]);
 
@@ -324,6 +328,7 @@ export default function GarageSection({ garage, today, isDark, open, say, leave 
                 {tile.price}
                 <div><h3>{tile.name}</h3><p className="gar-count" aria-hidden><b>{picked + 1}</b> / {tiles.length}</p></div>
                 {tile.sub && <p>{tile.sub}</p>}
+                {tile.id !== "plan" && needs(section) && <p className="gar-needs">{needs(section)}</p>}
               </div>
             ) : <div className="gar-what"><h3>Nothing planned</h3><p>Open a part and set when it&apos;s due.</p></div>}
             <div className="gar-tiles hide-scrollbar" ref={strip}>

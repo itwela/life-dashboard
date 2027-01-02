@@ -1,6 +1,5 @@
 "use client";
 
-import "./fitness/fitness.css";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAction } from "convex/react";
 import { Check, Hourglass } from "lucide-react";

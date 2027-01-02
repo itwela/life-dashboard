@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -10,24 +11,9 @@ import { holidaysOf, photoOf } from "../../convex/holidays";
 import { dueNext } from "../../convex/garageLogic";
 import { bareTitle, isOpen, moneyOf, timeOf } from "../../convex/calendarLogic";
 import { ChevronRight, Moon, Sun } from "lucide-react";
-import SchoolSection from "./components/SchoolSection";
-import FinancesSection from "./components/FinancesSection";
 import { usePictures } from "./usePictures";
-import ReadingSection from "./components/ReadingSection";
-import WorkoutsSection from "./components/WorkoutsSection";
-import ProjectsSection from "./components/ProjectsSection";
-import GarageSection from "./components/GarageSection";
-import BusinessSection from "./components/BusinessSection";
-import { BODIES } from "./components/garage/bodies";
+import { BODIES, bodyOf } from "./components/garage/bodies";
 import { recordsOf } from "./components/garage/logic";
-import TodosSection from "./components/TodosSection";
-import RecordsSection from "./components/RecordsSection";
-import AvatarEditor from "./components/AvatarEditor";
-import CheckInView from "./components/CheckInView";
-import CalendarView from "@/components/CalendarView";
-import DailyBriefingPanel from "./components/DailyBriefingPanel";
-import Goals from "./components/bank/Goals";
-import MoneyFlow from "./components/bank/MoneyFlow";
 import { addUp, cardAmount, goalsInOrder, isInHand, withLive } from "./components/bank/logic";
 import { CashForm } from "./components/bank/Banks";
 import { inARow, sessionsOf, thisWeek, type FuelSession } from "./components/fitness/logic";
@@ -43,7 +29,61 @@ import AppWindow from "./os/Window";
 import { MoneyShown, useMoneyEye } from "@/components/money/Money";
 import { Avatar } from "./os/ui";
 import type { GaugeStat, HomeData, Reminder, TodayEvent } from "./os/types";
+// Every app's styles, here and not in the apps: an app comes later than the page, and the order they load in decides which one wins.
+import "./components/school/school.css";
+import "@/components/money/money.css";
+import "./components/bank/bank.css";
+import "./components/progress/progress.css";
+import "./components/reading/reading.css";
+import "./components/fitness/fitness.css";
+import "./components/garage/garage.css";
+import "./components/business/business.css";
+import "@/components/calendar/calendar.css";
 import "./os/os.css";
+
+// ── The apps ── each one's code comes on its own, so the home screen doesn't wait for all of them.
+const code = {
+  SchoolSection: () => import("./components/SchoolSection"),
+  FinancesSection: () => import("./components/FinancesSection"),
+  ReadingSection: () => import("./components/ReadingSection"),
+  WorkoutsSection: () => import("./components/WorkoutsSection"),
+  ProjectsSection: () => import("./components/ProjectsSection"),
+  GarageSection: () => import("./components/GarageSection"),
+  BusinessSection: () => import("./components/BusinessSection"),
+  TodosSection: () => import("./components/TodosSection"),
+  RecordsSection: () => import("./components/RecordsSection"),
+  AvatarEditor: () => import("./components/AvatarEditor"),
+  CheckInView: () => import("./components/CheckInView"),
+  CalendarView: () => import("@/components/CalendarView"),
+  DailyBriefingPanel: () => import("./components/DailyBriefingPanel"),
+  Goals: () => import("./components/bank/Goals"),
+  MoneyFlow: () => import("./components/bank/MoneyFlow"),
+};
+const SchoolSection = dynamic(code.SchoolSection, { ssr: false });
+const FinancesSection = dynamic(code.FinancesSection, { ssr: false });
+const ReadingSection = dynamic(code.ReadingSection, { ssr: false });
+const WorkoutsSection = dynamic(code.WorkoutsSection, { ssr: false });
+const ProjectsSection = dynamic(code.ProjectsSection, { ssr: false });
+const GarageSection = dynamic(code.GarageSection, { ssr: false });
+const BusinessSection = dynamic(code.BusinessSection, { ssr: false });
+const TodosSection = dynamic(code.TodosSection, { ssr: false });
+const RecordsSection = dynamic(code.RecordsSection, { ssr: false });
+const AvatarEditor = dynamic(code.AvatarEditor, { ssr: false });
+const CheckInView = dynamic(code.CheckInView, { ssr: false });
+const CalendarView = dynamic(code.CalendarView, { ssr: false });
+const DailyBriefingPanel = dynamic(code.DailyBriefingPanel, { ssr: false });
+const Goals = dynamic(code.Goals, { ssr: false });
+const MoneyFlow = dynamic(code.MoneyFlow, { ssr: false });
+
+/** What to fetch once home is up and the phone has nothing else to do, so that every app then opens at once. */
+async function fetchApps() {
+  for (const load of Object.values(code)) await load().catch(() => {});
+}
+/** Safari has no requestIdleCallback. */
+const whenIdle = (run: () => void) => {
+  const t = window.setTimeout(run, 900);
+  return () => window.clearTimeout(t);
+};
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -58,7 +98,7 @@ const HOLIDAY_PHOTOS = [
 ];
 /** How long the lock screen stays up at most if a query is slow to answer. */
 const MAX_LOADING_MS = 6000;
-const MIN_LOADING_MS = 1100;
+const MIN_LOADING_MS = 300;
 
 // ── The lock screen, and what is behind it ────────────────────────────────────
 
@@ -219,10 +259,23 @@ function Dashboard({ profile, app, setApp, isDark, toggleTheme, up, setReady, lo
   // The calendar's holiday photos too, once home is up: the small ones come to 130 KB in all.
   useEffect(() => {
     if (!up) return;
-    for (const size of ["s", "l"] as const) {
-      for (const { id } of holidaysOf(new Date().getFullYear())) Object.assign(new Image(), { fetchPriority: "low", src: photoOf(id, size) });
-    }
-  }, [up]);
+    return whenIdle(() => {
+      void fetchApps();
+      // A phone fetches a big one when he opens that day.
+      for (const size of isLaptop ? (["s", "l"] as const) : (["s"] as const)) {
+        for (const { id } of holidaysOf(new Date().getFullYear())) Object.assign(new Image(), { fetchPriority: "low", src: photoOf(id, size) });
+      }
+    });
+  }, [up, isLaptop]);
+
+  // And what the Garage is made of, about 1 MB, which then stays on the device for a month.
+  const carBody = garage?.cars.length ? garage.cars[0].body : null;
+  useEffect(() => {
+    if (!up || carBody === null || isLaptop === null) return;
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const t = window.setTimeout(() => void import("./components/garage/scene").then(({ fetchShop }) => fetchShop(bodyOf(carBody), isDark, !isLaptop), () => {}), 2_500);
+    return () => window.clearTimeout(t);
+  }, [up, carBody, isDark, isLaptop]);
 
   // ── Derived data ──
   const sums                = addUp(accounts);

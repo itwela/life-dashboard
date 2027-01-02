@@ -1,7 +1,6 @@
 // components/CalendarView.tsx
 "use client";
 
-import "./calendar/calendar.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Plus, Smile, X } from "lucide-react";
