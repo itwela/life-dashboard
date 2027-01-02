@@ -1189,6 +1189,37 @@ describe("business", () => {
     expect(await find(owner, "business", "submarine")).toMatch(/nothing/i);
   });
 
+  test("the lines on a client's card can be changed one at a time, added, taken off and undone", async () => {
+    const { owner, biz, all } = await business();
+    const lines = [{ label: "Paid so far", value: "$150", tone: "good" as const }, { label: "Left", value: "$50", tone: "wait" as const }, { label: "Ask", value: "Jo" }];
+    const sam = await owner.mutation(api.biz.savePerson, { biz, name: "Sam's Kiln", about: "Glazes", pays: true, lines });
+    const now = async () => (await all()).people.find((p) => p._id === sam)!;
+    const shown = await find(owner, "business");
+    expect(shown).toContain("Paid so far: $150 (good) | Left: $50 (wait) | Ask: Jo");
+    const id = nameOf(shown, "Sam's Kiln");
+    const save = (card: object[]) => use(owner, "save_person", { id, card });
+
+    const paid = await save([{ label: "paid so far", value: "$200" }, { label: "Left", value: null }, { label: "Due in June", value: "$75", color: "wait" }]);
+    expect(paid.text).toContain("Paid so far changed, Left taken off, Due in June added");
+    expect(await now()).toMatchObject({ about: "Glazes", pays: true });
+    expect((await now()).lines).toEqual([{ label: "Paid so far", value: "$200", tone: "good" }, { label: "Ask", value: "Jo" }, { label: "Due in June", value: "$75", tone: "wait" }]);
+
+    expect((await use(owner, "undo", { changes: [1] })).failed).toBeFalsy();
+    expect((await now()).lines).toEqual(lines);
+
+    await save([{ label: "Left", value: "$0", color: "none" }]);
+    expect((await now()).lines![1]).toEqual({ label: "Left", value: "$0" });
+    await save(lines.map(({ label }) => ({ label, value: null })));
+    expect((await now()).lines).toBeUndefined();
+
+    // What it can't do is said, and nothing is saved.
+    for (const card of [[{ label: "Left", value: null }], [{ label: "Left: all", value: "$5" }], Array.from({ length: 9 }, (_, i) => ({ label: `Line ${i}`, value: "x" }))]) expect((await save(card)).failed).toBe(true);
+    expect((await now()).lines).toBeUndefined();
+
+    await use(owner, "save_person", { name: "Ada", card: [{ label: "Left", value: "$20" }] });
+    expect((await all()).people.find((p) => p.name === "Ada")!.lines).toEqual([{ label: "Left", value: "$20" }]);
+  });
+
   test("everything it saves can be changed and undone", async () => {
     const { owner, all } = await business();
     const plain = async () => { const { moves, people, papers, phones } = await all(); return [moves, people, papers, phones].map((rows) => rows.map(({ updatedAt, ...r }) => r)); };

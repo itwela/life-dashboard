@@ -207,7 +207,7 @@ export const LOOKS: Record<string, Look> = {
           part("Papers", mine(papers, (p) => [p.title, p.hint, p.note]).map((p) => line(s.ref("paper", p._id), p.title, { have: "have it", fix: "needs fixing", need: "still needed" }[p.state], p.hint, note(p.note, 1)))),
           part("People", who.map((p) => {
             const rows = (p.prices ?? []).filter((x) => who.length <= FEW && !!q.words && (has(q, b.name, p.name) || has(q, x.item)));
-            return line(s.ref("person", p._id), p.name, p.what, p.hint, p.place, p.pays && "pays", cut(p.about, 600), ...(p.lines ?? []).map((l) => `${l.label}: ${l.value}`), p.link && `link: ${p.link}`,
+            return line(s.ref("person", p._id), p.name, p.what, p.hint, p.place, p.pays && "pays", cut(p.about, 600), ...(p.lines ?? []).map((l) => `${l.label}: ${l.value}${l.tone ? ` (${l.tone})` : ""}`), p.link && `link: ${p.link}`,
               !!p.prices?.length && `${p.prices.length} prices${p.pricedOn ? `, checked ${p.pricedOn}` : ""}`, rows.map((x) => `${x.item} ${GRADES.filter((g) => x[g] !== undefined).map((g) => `${g} ${formatDollars(x[g]!)}`).join(", ")}`).join("; "));
           })),
           part("Phones", its.map((p) => line(s.ref("phone", p._id), p.model, p.storage, p.grade, p.paid !== undefined && `${formatDollars(p.paid)} paid`, p.boughtOn && `bought ${p.boughtOn}`, p.soldOn && `sold ${p.soldOn}`, p.soldFor !== undefined && `for ${formatDollars(p.soldFor)}`, p.soldTo && `to ${p.soldTo}`, note(p.notes, its.length)))),

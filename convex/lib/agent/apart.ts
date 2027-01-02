@@ -15,7 +15,7 @@ const CALLED: Record<string, string> = {
 /** The way it looks to him: nothing and empty are the same, and so are the spaces around the words. */
 const plainly = (v: unknown): unknown => {
   if (typeof v === "string") return v.trim() || null;
-  if (Array.isArray(v)) return v.length ? v : null;
+  if (Array.isArray(v)) return v.length ? v.map(plainly) : null;
   return v && typeof v === "object" ? Object.entries(v).filter(([, x]) => x !== undefined).sort() : (v ?? null);
 };
 const alike = (a: unknown, b: unknown) => JSON.stringify(plainly(a)) === JSON.stringify(plainly(b));

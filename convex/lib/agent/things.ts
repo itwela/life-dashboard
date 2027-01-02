@@ -287,7 +287,7 @@ export const KINDS: { [K in KindName]: Kind<Things[K]> } = {
     app: "business", letter: "h", many: "people",
     list: async (ctx) => (await ctx.runQuery(api.biz.getAll, {})).people,
     short: (p) => p.name,
-    write: (ctx, { _id: id, biz }, { name, hint, what, about, link, pays }) => ctx.runMutation(api.biz.savePerson, { id, biz, name: name ?? undefined, hint, what, about, link, pays }),
+    write: (ctx, { _id: id, biz }, { name, hint, what, about, link, pays, lines }) => ctx.runMutation(api.biz.savePerson, { id, biz, name: name ?? undefined, hint, what, about, link, pays, lines }),
     ...offAndOn<Things["person"]>(),
   },
   paper: {

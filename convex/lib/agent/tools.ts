@@ -3,7 +3,7 @@ import { formatDollars } from "../../bankLogic";
 import { named, ownTime, sameThing, timeOf, timeText, titleWords, withTime, type EventStatus } from "../../calendarLogic";
 import { addDays } from "../../memberLogic";
 import { PARTS, partName, sayMiles } from "../../garageLogic";
-import { GRADES } from "../../bizLogic";
+import { GRADES, sameItem } from "../../bizLogic";
 import { amount, clock, count, day, fields, flag, list, oneOf, orNone, readInput, startOf, text, type Shape } from "../shape";
 import { SCOPE } from "../../mcpLogic";
 import { checkLink, JOURNAL, MONEY, NOTES } from "../validate";
@@ -53,6 +53,30 @@ const saidNotes = (old: string | undefined, add?: string, instead?: string | nul
 /** Only what was given. */
 const given = <T extends object>(patch: T) => Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 const needSomething = (patch: object) => { if (!Object.keys(patch).length) throw new Error("that changes nothing. Say what should be different"); };
+
+type CardLine = NonNullable<Things["person"]["lines"]>[number];
+const cardLine = fields(
+  { label: text("What the line is, like \"Paid so far\". The same label as a line that is there changes that one", 40), value: orNone(text("What it says, like \"$1,500\". null takes the line off", 80)) },
+  { color: oneOf(["good", "wait", "none"], "good is green, wait is for something still owed or waited on. Left out, it stays as it is") },
+);
+/** The lines on someone's card with these put in, and what that did. The others stay as they are. */
+function withLines(old: CardLine[] | undefined, card: ReturnType<typeof cardLine.read>[]) {
+  const lines = [...(old ?? [])], did: string[] = [];
+  for (const { label, value, color } of card) {
+    // The page writes a line as "label: value", so this would come apart there.
+    if (/[:\n]/.test(label) || value?.includes("\n")) throw new Error("a card line is one line, with no colon in its label");
+    const at = lines.findIndex((l) => sameItem(l.label, label)), was = lines[at] as CardLine | undefined;
+    if (value === null) {
+      if (!was) throw new Error(`there is no line called ${label} on the card`);
+      lines.splice(at, 1);
+    } else {
+      const tone = color === undefined ? was?.tone : color === "none" ? undefined : color;
+      lines.splice(was ? at : lines.length, 1, { label: was?.label ?? label, value, ...(tone && { tone }) });
+    }
+    did.push(field(was?.label ?? label, value, was?.value) as string);
+  }
+  return { lines, did };
+}
 
 const LITTLE = /^(the|a|an|my|of|and|in|to|for)$/;
 const mainWords = (s: string) => titleWords(s).split(" ").filter((w) => w && !LITTLE.test(w));
@@ -689,23 +713,26 @@ export const TOOLS: Record<string, Tool<unknown>> = {
 
   save_person: tool({
     title: "Save a person or company in Business",
-    description: "Add someone one of their businesses deals with, like a client, supplier or buyer, or change one (with id). Whatever is left out stays. null takes it off.",
+    description: "Add someone one of their businesses deals with, like a client, supplier or buyer, or change one (with id). Whatever is left out stays. null takes it off. When a client pays, change the lines on their card that say what is paid and what is left.",
     input: fields({}, {
       id, business: which("business"), name: text(undefined, 120), what: orNone(text("What they are to the business, in a few words", 80)), hint: orNone(text("One short line to remember them by", 80)),
-      about: orNone(text("More about them", 600)), link: orNone(text("Their web address", 2_000)), pays: orNone(flag("true when money comes from them")), again,
+      about: orNone(text("More about them", 600)), link: orNone(text("Their web address", 2_000)), pays: orNone(flag("true when money comes from them")),
+      card: list(cardLine, 1, 16, "Lines on their card to add, change or take off, like what they have paid and what is left. Only the ones that change: the others stay"), again,
     }),
-    async run(s, { id, business, again, ...rest }) {
-      const patch = given(rest), { name } = rest;
+    async run(s, { id, business, again, card, ...rest }) {
+      const { name } = rest;
       if (id) {
         const [person] = await s.only("person", [id]);
+        const { lines, did } = withLines(person.lines, card ?? []);
+        const patch = given({ ...rest, lines: card && lines });
         needSomething(patch);
-        return await s.change("person", [person], () => patch, () => `Changed ${person.name}: ${said(name && `now called ${name}`, field("what they are", rest.what, person.what), field("hint", rest.hint, person.hint), field("about", rest.about, person.about), field("link", rest.link, person.link), rest.pays !== undefined && (rest.pays ? "pays" : "doesn't pay"))}`);
+        return await s.change("person", [person], () => patch, () => `Changed ${person.name}: ${said(name && `now called ${name}`, field("what they are", rest.what, person.what), field("hint", rest.hint, person.hint), field("about", rest.about, person.about), field("link", rest.link, person.link), rest.pays !== undefined && (rest.pays ? "pays" : "doesn't pay"), ...did)}`);
       }
       if (!name) throw new Error("a new one needs a name");
       const biz = await theOne(s, "biz", business);
       const same = again ? undefined : (await s.list("person")).find((p) => p.biz === biz._id && alike(p.name, name));
       if (same) throw new Error(`${s.ref("person", same._id)} | ${same.name} is already there. Use its id to change it, or again: true when this is a different one`);
-      return s.added("person", [await s.ctx.runMutation(api.biz.savePerson, { biz: biz._id, ...patch })], `Added ${name} to ${biz.name}`);
+      return s.added("person", [await s.ctx.runMutation(api.biz.savePerson, { biz: biz._id, ...given(rest), ...(card && { lines: withLines(undefined, card).lines }) })], `Added ${name} to ${biz.name}`);
     },
   }),
 
